@@ -4,6 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using RealisticRivers.Core;
 using RealisticRivers.Vanilla;
+using Vintagestory.API.Common;
 
 namespace RealisticRivers.Planner
 {
@@ -28,6 +29,15 @@ namespace RealisticRivers.Planner
         /// <summary>Vanilla rainfall, 0 to 255.</summary>
         public byte[] Rain { get; }
 
+        /// <summary>
+        /// Relative erodibility of the rock under each cell, by depth (see <see cref="StreamPowerErosion.Layers"/>);
+        /// null until <see cref="Sample"/> is asked for rock.
+        /// </summary>
+        public float[] Erodibility { get; private set; }
+
+        /// <summary>Blocks cut from each cell by erosion (0 or more); all zero until <see cref="Erode"/> runs.</summary>
+        public float[] Cut { get; }
+
         /// <summary>Water cells that take river flow out of the grid: the sea and large lakes (see <see cref="Route"/>).</summary>
         public bool[] Outlets { get; private set; }
 
@@ -50,6 +60,7 @@ namespace RealisticRivers.Planner
             Heights = new float[width * height];
             Sea = new bool[width * height];
             Rain = new byte[width * height];
+            Cut = new float[width * height];
         }
 
         public double CellAreaKm2 => (double)CellSize * CellSize / 1_000_000.0;
@@ -73,9 +84,15 @@ namespace RealisticRivers.Planner
             return cellZ * Width + cellX;
         }
 
-        /// <summary>Samples every cell, in parallel; each thread uses its own set of vanilla generators.</summary>
-        public void Sample(TerrainSampler sampler, int threads, CancellationToken cancel)
+        /// <summary>
+        /// Samples every cell, in parallel; each thread uses its own set of vanilla generators. With
+        /// <paramref name="withRock"/> it also predicts the rock layers under each cell for erosion.
+        /// </summary>
+        public void Sample(TerrainSampler sampler, int threads, CancellationToken cancel, bool withRock = false)
         {
+            RockSampler rocks = withRock ? new RockSampler(sampler) : null;
+            Dictionary<int, float> rockErodibility = withRock ? ErodibilityByBlock(sampler.Settings) : null;
+            Erodibility = withRock ? new float[Width * Height * StreamPowerErosion.Layers] : null;
             using var noiseSets = new ThreadLocal<WorldgenNoiseSet>(() => new WorldgenNoiseSet(sampler.Settings));
             int seaLevel = sampler.Settings.SeaLevel;
             var options = new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, threads), CancellationToken = cancel };
@@ -90,8 +107,101 @@ namespace RealisticRivers.Planner
                     Heights[cell] = column.SurfaceY;
                     Sea[cell] = column.SurfaceY < seaLevel - 1;
                     Rain[cell] = (byte)Math.Clamp(column.Rain, 0, 255);
+                    if (rocks != null)
+                    {
+                        FillErodibility(rocks.RockColumn(noise, x, z, column.SurfaceY), column.SurfaceY, cell, rockErodibility);
+                    }
                 }
             });
+        }
+
+        private void FillErodibility(int[] rockByY, int surfaceY, int cell, Dictionary<int, float> rockErodibility)
+        {
+            for (int layer = 0; layer < StreamPowerErosion.Layers; layer++)
+            {
+                int y = surfaceY - layer * StreamPowerErosion.LayerThickness - StreamPowerErosion.LayerThickness / 2;
+                int rock = rockByY[Math.Clamp(y, 0, rockByY.Length - 1)];
+                Erodibility[cell * StreamPowerErosion.Layers + layer] = rockErodibility.TryGetValue(rock, out float value) ? value : RockErodibility.Unknown;
+            }
+        }
+
+        /// <summary>Erodibility of every rock block vanilla's strata can place; the filler rock counts as granite.</summary>
+        private static Dictionary<int, float> ErodibilityByBlock(VanillaWorldgenSettings settings)
+        {
+            var result = new Dictionary<int, float> { [settings.DefaultRockId] = RockErodibility.For("granite") };
+            foreach (RockStratum stratum in settings.Strata?.Variants ?? Array.Empty<RockStratum>())
+            {
+                result[stratum.BlockId] = RockErodibility.For(stratum.BlockCode?.Path);
+            }
+
+            return result;
+        }
+
+        /// <summary>
+        /// How many times wider than one cell the valleys erosion cuts are, each side. Not in the source; two cells
+        /// (128 blocks) gives valley sides that lean back from the river at hill-like slopes.
+        /// </summary>
+        public const int ValleyWideningPasses = 2;
+
+        /// <summary>
+        /// Cuts valleys into the sampled heights with stream power erosion (see <see cref="StreamPowerErosion"/>).
+        /// Land is never cut below sea level or by more than <paramref name="maxCut"/> blocks; water cells are left
+        /// alone. Fills <see cref="Cut"/> and lowers <see cref="Heights"/>, so routing afterwards follows the valleys.
+        /// </summary>
+        public void Erode(double strength, int maxCut, int seaLevel, double minOutletKm2, int seed)
+        {
+            if (strength <= 0 || Erodibility == null)
+            {
+                return;
+            }
+
+            int count = Width * Height;
+            var original = (float[])Heights.Clone();
+            var floor = new float[count];
+            var wetArea = new double[count];
+            double cellArea = CellAreaKm2;
+            for (int i = 0; i < count; i++)
+            {
+                floor[i] = Sea[i] ? Heights[i] : Math.Max(Heights[i] - maxCut, Math.Min(Heights[i], seaLevel));
+                wetArea[i] = cellArea * RainWeight(Rain[i]);
+            }
+
+            bool[] outlets = LargeWater(minOutletKm2);
+            StreamPowerErosion.Run(Width, Height, Heights, outlets, floor, wetArea, Erodibility, strength, FlatPreference(seed));
+            for (int i = 0; i < count; i++)
+            {
+                Cut[i] = original[i] - Heights[i];
+            }
+
+            StreamPowerErosion.WidenValleys(Width, Height, Cut, Sea, ValleyWideningPasses);
+            for (int i = 0; i < count; i++)
+            {
+                Cut[i] = Math.Clamp(Cut[i], 0, original[i] - floor[i]);
+                Heights[i] = original[i] - Cut[i];
+            }
+        }
+
+        /// <summary>
+        /// Blocks cut at a block position, interpolated between the cell centres around it (0 outside the grid).
+        /// </summary>
+        public double CutAt(double blockX, double blockZ)
+        {
+            double gx = (blockX - OriginX) / CellSize - 0.5;
+            double gz = (blockZ - OriginZ) / CellSize - 0.5;
+            int x0 = (int)Math.Floor(gx);
+            int z0 = (int)Math.Floor(gz);
+            double fx = gx - x0;
+            double fz = gz - z0;
+            double a = CutClamped(x0, z0);
+            double b = CutClamped(x0 + 1, z0);
+            double c = CutClamped(x0, z0 + 1);
+            double d = CutClamped(x0 + 1, z0 + 1);
+            return (a * (1 - fx) + b * fx) * (1 - fz) + (c * (1 - fx) + d * fx) * fz;
+        }
+
+        private float CutClamped(int cellX, int cellZ)
+        {
+            return Cut[Math.Clamp(cellZ, 0, Height - 1) * Width + Math.Clamp(cellX, 0, Width - 1)];
         }
 
         /// <summary>

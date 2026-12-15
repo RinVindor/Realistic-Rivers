@@ -2,6 +2,7 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using RealisticRivers.Commands;
+using RealisticRivers.Core;
 using RealisticRivers.Testing;
 using RealisticRivers.Vanilla;
 using Vintagestory.API.Common;
@@ -30,6 +31,15 @@ namespace RealisticRivers.Planner
         public VanillaWorldgenSettings Settings { get; private set; }
         public TerrainSampler Sampler { get; private set; }
         public RockSampler Rocks { get; private set; }
+
+        /// <summary>
+        /// Predicted ground of a column after erosion, from vanilla's predicted height. Plans tiles if needed, so call
+        /// it off the main thread.
+        /// </summary>
+        public int ErodedSurface(int vanillaSurfaceY, int blockX, int blockZ)
+        {
+            return ErosionShift.NewSurface(vanillaSurfaceY, Tiles.CutAt(blockX, blockZ), Settings.SeaLevel);
+        }
         public WorldRiverSettings World { get; private set; }
 
         /// <summary>Planned river tiles; null while the planner is off.</summary>

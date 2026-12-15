@@ -48,6 +48,68 @@ namespace RealisticRivers.Planner
             return Get(TileXOf(blockX), TileXOf(blockZ));
         }
 
+        /// <summary>
+        /// Width, in blocks, of the band each side of a tile edge where the erosion cut of the two tiles is blended, so
+        /// the land has no step where tiles meet. Not in the source; wide enough to hide differences between tiles.
+        /// </summary>
+        public const int EdgeBlend = 256;
+
+        /// <summary>
+        /// Blocks of ground erosion removes at a block column, blended across tile edges. Plans neighbouring tiles
+        /// when the column is near an edge. Blocks the calling thread.
+        /// </summary>
+        public double CutAt(int blockX, int blockZ)
+        {
+            if (world.ErosionStrength <= 0)
+            {
+                return 0;
+            }
+
+            Span<(int Tile, double Weight)> alongX = stackalloc (int, double)[2];
+            Span<(int Tile, double Weight)> alongZ = stackalloc (int, double)[2];
+            int countX = EdgeWeights(blockX, sampler.Settings.MapSizeX, alongX);
+            int countZ = EdgeWeights(blockZ, sampler.Settings.MapSizeZ, alongZ);
+            double cut = 0;
+            for (int i = 0; i < countX; i++)
+            {
+                for (int j = 0; j < countZ; j++)
+                {
+                    cut += alongX[i].Weight * alongZ[j].Weight * Get(alongX[i].Tile, alongZ[j].Tile).Grid.CutAt(blockX + 0.5, blockZ + 0.5);
+                }
+            }
+
+            return cut;
+        }
+
+        private int EdgeWeights(int block, int mapSize, Span<(int Tile, double Weight)> weights)
+        {
+            int size = world.TileSize;
+            int tile = TerrainSampler.FloorDiv(block, size);
+            double offset = block + 0.5 - (double)tile * size;
+            int lastTile = (mapSize - 1) / size;
+            int neighbour = tile;
+            double share = 0;
+            if (offset < EdgeBlend && tile > 0)
+            {
+                neighbour = tile - 1;
+                share = 0.5 * (1 - offset / EdgeBlend);
+            }
+            else if (offset > size - EdgeBlend && tile < lastTile)
+            {
+                neighbour = tile + 1;
+                share = 0.5 * (1 - (size - offset) / EdgeBlend);
+            }
+
+            weights[0] = (tile, 1 - share);
+            if (share <= 0)
+            {
+                return 1;
+            }
+
+            weights[1] = (neighbour, share);
+            return 2;
+        }
+
         /// <summary>A tile, planning it first if needed. Blocks the calling thread; never call it on the main thread.</summary>
         public RiverTile Get(int tileX, int tileZ)
         {

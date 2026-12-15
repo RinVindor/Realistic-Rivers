@@ -10,3 +10,6 @@ River science and algorithms the mod's numbers and methods come from:
 - Chow, V. T. (1959). *Open-Channel Hydraulics*. McGraw-Hill. Used for Manning's equation and the roughness of natural channels.
 - Hjulström, F. (1935). Studies of the morphological activity of rivers as illustrated by the River Fyris. *Bulletin of the Geological Institute of Upsala* 25. Used for the flow speeds that leave gravel or sand on a river bed.
 - Montgomery, D. R. and Buffington, J. M. (1997). Channel-reach morphology in mountain drainage basins. *GSA Bulletin* 109(5), 596-611. Used for the slope at which reaches become rapids.
+- Braun, J. and Willett, S. D. (2013). A very efficient O(n), implicit and parallel method to solve the stream power equation governing fluvial incision and landscape evolution. *Geomorphology* 180-181, 170-179. Used for the erosion solver.
+- Whipple, K. X. and Tucker, G. E. (1999). Dynamics of the stream-power river incision model. *Journal of Geophysical Research* 104(B8), 17661-17674. Used for the drainage area exponent.
+- Sklar, L. S. and Dietrich, W. E. (2001). Sediment and rock strength controls on river incision into bedrock. *Geology* 29(12), 1087-1090. Used to rank how easily each rock erodes.

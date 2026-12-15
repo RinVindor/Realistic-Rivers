@@ -6,7 +6,7 @@ namespace RealisticRivers
         public const string FileName = "realisticrivers.json";
 
         /// <summary>Layout version of this file; raise it and migrate when a default changes.</summary>
-        public const int CurrentVersion = 2;
+        public const int CurrentVersion = 3;
 
         public int ConfigVersion { get; set; } = CurrentVersion;
 
@@ -18,6 +18,15 @@ namespace RealisticRivers
 
         /// <summary>Multiplies every river's width. Locked into each world.</summary>
         public double RiverWidthScale { get; set; } = 1.0;
+
+        /// <summary>
+        /// How strongly rivers cut valleys into the land before they are carved: 0 off, 1 default, up to 5. Locked into
+        /// each world.
+        /// </summary>
+        public double ErosionStrength { get; set; } = 1.0;
+
+        /// <summary>Deepest valley erosion may cut, in blocks. Locked into each world.</summary>
+        public int ErosionMaxCutDepth { get; set; } = 60;
 
         /// <summary>Threads the planner may use. 0 picks half the processor cores.</summary>
         public int PlannerThreads { get; set; }
@@ -49,9 +58,12 @@ namespace RealisticRivers
         public void Migrate()
         {
             // Version 1 had a whole-world basin map setting, which is gone; its other settings carry over unchanged.
+            // Version 3 added the erosion settings, which start at their defaults.
             ConfigVersion = CurrentVersion;
             RiverMinDrainageKm2 = System.Math.Clamp(RiverMinDrainageKm2, 0.05, 1000);
             RiverWidthScale = System.Math.Clamp(RiverWidthScale, 0.1, 10);
+            ErosionStrength = System.Math.Clamp(ErosionStrength, 0, 5);
+            ErosionMaxCutDepth = System.Math.Clamp(ErosionMaxCutDepth, 0, 200);
             PlannerThreads = System.Math.Clamp(PlannerThreads, 0, 64);
             TileCacheSize = System.Math.Clamp(TileCacheSize, 4, 400);
             MapMinRiverKm2 = System.Math.Clamp(MapMinRiverKm2, 0.01, 10000);

@@ -263,6 +263,9 @@ namespace RealisticRivers.Testing
             int exact = 0;
             int close = 0;
             long totalError = 0;
+            int erodedColumns = 0;
+            int maxErosionCut = 0;
+            long totalErosionCut = 0;
 
             RiverTile tile = null;
             for (int localZ = 0; localZ < side; localZ++)
@@ -296,7 +299,7 @@ namespace RealisticRivers.Testing
                     (byte r, byte g, byte b) colour;
                     if (river.InChannel && river.WaterY >= seaLevel - 1)
                     {
-                        int vanillaGround = planner.Sampler.ExactColumn(noise, x, z).SurfaceY;
+                        int vanillaGround = planner.ErodedSurface(planner.Sampler.ExactColumn(noise, x, z).SurfaceY, x, z);
                         if (vanillaGround >= seaLevel - 1)
                         {
                             channelColumns++;
@@ -344,7 +347,13 @@ namespace RealisticRivers.Testing
 
                     if (!river.Found && localX % PredictionStep == 0 && localZ % PredictionStep == 0)
                     {
-                        int error = Math.Abs(planner.Sampler.ExactColumn(noise, x, z).SurfaceY - area.GroundY[column]);
+                        int vanilla = planner.Sampler.ExactColumn(noise, x, z).SurfaceY;
+                        int predicted = planner.ErodedSurface(vanilla, x, z);
+                        int error = Math.Abs(predicted - area.GroundY[column]);
+                        int cut = vanilla - predicted;
+                        erodedColumns += cut > 0 ? 1 : 0;
+                        maxErosionCut = Math.Max(maxErosionCut, cut);
+                        totalErosionCut += cut;
                         compared++;
                         totalError += error;
                         exact += error == 0 ? 1 : 0;
@@ -375,8 +384,13 @@ namespace RealisticRivers.Testing
             }
 
             summary.AppendLine($"Water above sea level outside any planned river or bank: {strayWater} columns, {strayNearRivers} of them within {LeakReach} blocks of a bank (possible leaks; the rest are vanilla ponds and springs).");
+            if (compared > 0)
+            {
+                summary.AppendLine($"Erosion away from rivers: {100.0 * erodedColumns / compared:0.#}% of sampled columns lowered, mean {(double)totalErosionCut / compared:0.#} blocks, deepest {maxErosionCut}.");
+            }
+
             summary.AppendLine(compared > 0
-                ? $"Terrain away from rivers vs prediction ({compared} columns): {100.0 * exact / compared:0.#}% exact, {100.0 * close / compared:0.#}% within 2 blocks, mean error {(double)totalError / compared:0.##}."
+                ? $"Terrain away from rivers vs prediction (after erosion) ({compared} columns): {100.0 * exact / compared:0.#}% exact, {100.0 * close / compared:0.#}% within 2 blocks, mean error {(double)totalError / compared:0.##}."
                 : "Terrain away from rivers: nothing to compare.");
             summary.Append($"Map: {Path.Combine(folder, name + ".png")} (light blue = river water, red = planned channel without water, tan = banks, magenta = stray water, dark blue = sea or lake).");
             File.WriteAllText(Path.Combine(folder, name + ".txt"), summary.ToString());

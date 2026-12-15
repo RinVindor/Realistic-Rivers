@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.0
+- Erosion: before rivers are planned, each 16 km tile is worn down by rivers with the stream power model (Braun and Willett 2013). Hills get gullies and valleys, cut deeper in soft rock (shale, chalk, claystone, sandstone) than in hard rock (granite, chert, basalt). Land is never cut below sea level or deeper than 60 blocks.
+- A new worldgen step lowers each new chunk column to the eroded height right after vanilla builds the land, so rock layers, caves, soil and plants all follow the new valleys. Tile edges are blended so the land has no seams.
+- Rivers are planned and carved on the eroded land.
+- New settings `ErosionStrength` and `ErosionMaxCutDepth`, locked into each world. Worlds started with an earlier version keep erosion off.
+- `here`, `verify` and the test run compare with the eroded height; the test run reports how much land was lowered.
+
 ## 0.4.1
 - River banks now meet the water at its own level, like a lake shore, then rise gently (half a block per block for the first few blocks) before the steeper valley sides. Animals and players can walk out of the river and drink from it instead of facing a one-block step.
 - Where a river crosses a lake, the lake is left as it is instead of having a channel and banks cut across its shallows.

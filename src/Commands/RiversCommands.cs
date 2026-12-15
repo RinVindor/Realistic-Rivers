@@ -199,7 +199,7 @@ namespace RealisticRivers.Commands
             {
                 double discharge = RiverHydraulics.Discharge(tile.AreaKm2[nearest]);
                 report.AppendLine($"Nearest planned river: {distance:0} blocks {Direction(tile.X[nearest] - pos.X, tile.Z[nearest] - pos.Z)}, at x {tile.X[nearest]:0}, z {tile.Z[nearest]:0}.");
-                report.AppendLine($"There: {tile.HalfWidth[nearest] * 2:0.#} blocks wide, {tile.Depth[nearest]} deep, water surface y {tile.WaterY[nearest]} (vanilla ground y {tile.GroundY[nearest]}), drains {tile.AreaKm2[nearest]:0.#} km² rain-weighted, about {discharge:0.#} m³/s, flowing {tile.Velocity[nearest]:0.##} m/s on a slope of 1 in {(tile.Slope[nearest] > 0 ? 1 / tile.Slope[nearest] : 9999):0}.");
+                report.AppendLine($"There: {tile.HalfWidth[nearest] * 2:0.#} blocks wide, {tile.Depth[nearest]} deep, water surface y {tile.WaterY[nearest]} (ground y {tile.GroundY[nearest]} after erosion), drains {tile.AreaKm2[nearest]:0.#} km² rain-weighted, about {discharge:0.#} m³/s, flowing {tile.Velocity[nearest]:0.##} m/s on a slope of 1 in {(tile.Slope[nearest] > 0 ? 1 / tile.Slope[nearest] : 9999):0}.");
             }
 
             RiverColumn column = tile.Query(pos.X, pos.Z);
@@ -214,13 +214,14 @@ namespace RealisticRivers.Commands
 
             var noise = new WorldgenNoiseSet(planner.Settings);
             ColumnEstimate predicted = planner.Sampler.ExactColumn(noise, pos.X, pos.Z);
-            report.Append($"Predicted vanilla surface y {predicted.SurfaceY}");
+            int eroded = planner.ErodedSurface(predicted.SurfaceY, pos.X, pos.Z);
+            report.Append($"Predicted vanilla surface y {predicted.SurfaceY}, after erosion y {eroded} ({planner.Tiles.CutAt(pos.X, pos.Z):0.#} blocks cut)");
             report.AppendLine(actualSurface >= 0 ? $", actual y {actualSurface} (after rivers)." : " (chunk not loaded).");
             string landform = planner.Settings.Landforms.LandFormsByIndex[predicted.LandformIndex].Code;
             report.AppendLine($"Landform: {landform}. Rain: {predicted.Rain}/255. Salt water: {(predicted.SaltWater ? "yes" : "no")}.");
 
-            int[] rocks = planner.Rocks.RockColumn(noise, pos.X, pos.Z, predicted.SurfaceY);
-            int rockY = actualRockY >= 0 && actualRockY < rocks.Length ? actualRockY : predicted.SurfaceY;
+            int[] rocks = planner.Rocks.RockColumn(noise, pos.X, pos.Z, eroded);
+            int rockY = actualRockY >= 0 && actualRockY < rocks.Length ? actualRockY : eroded;
             string predictedRock = RockSampler.RockName(api.World, rocks[Math.Clamp(rockY, 0, rocks.Length - 1)]);
             report.Append($"Predicted rock at y {rockY}: {predictedRock}");
             report.Append(actualRockY >= 0 ? $", actual {actualRock}." : ".");
@@ -379,7 +380,8 @@ namespace RealisticRivers.Commands
             foreach (VerifySample sample in samples)
             {
                 ColumnEstimate column = planner.Sampler.ExactColumn(noise, sample.X, sample.Z);
-                int error = Math.Abs(column.SurfaceY - sample.ActualY);
+                int predictedY = planner.ErodedSurface(column.SurfaceY, sample.X, sample.Z);
+                int error = Math.Abs(predictedY - sample.ActualY);
                 totalError += error;
                 if (error == 0)
                 {
@@ -395,12 +397,12 @@ namespace RealisticRivers.Commands
                 {
                     worstError = error;
                     worst = sample;
-                    worst.PredictedY = column.SurfaceY;
+                    worst.PredictedY = predictedY;
                 }
 
-                if (sample.ActualRockY >= 0 && sample.ActualRockY <= column.SurfaceY)
+                if (sample.ActualRockY >= 0 && sample.ActualRockY <= predictedY)
                 {
-                    int[] rocks = planner.Rocks.RockColumn(noise, sample.X, sample.Z, column.SurfaceY);
+                    int[] rocks = planner.Rocks.RockColumn(noise, sample.X, sample.Z, predictedY);
                     rockChecked++;
                     if (RockSampler.RockName(api.World, rocks[sample.ActualRockY]) == sample.ActualRock)
                     {

@@ -15,7 +15,7 @@ namespace RealisticRivers.Planner
         public const string SaveKey = "realisticrivers:worldsettings";
 
         /// <summary>Layout version of the stored settings.</summary>
-        public const int CurrentVersion = 1;
+        public const int CurrentVersion = 2;
 
         public int Version { get; set; } = CurrentVersion;
 
@@ -37,6 +37,16 @@ namespace RealisticRivers.Planner
         /// <summary>Land around a tile, in blocks, that is routed with it so rivers crossing the tile edge agree.</summary>
         public int Halo { get; set; } = 4096;
 
+        /// <summary>
+        /// Multiplies how long erosion works on the land before rivers are planned: 0 leaves vanilla's land as it is,
+        /// 1 is the default, 2 cuts valleys about twice as deep (up to <see cref="MaxCutDepth"/>). Worlds whose
+        /// settings were locked before erosion existed keep 0, so their new chunks match the old ones.
+        /// </summary>
+        public double ErosionStrength { get; set; } = 1.0;
+
+        /// <summary>Deepest cut erosion may make into the land, in blocks.</summary>
+        public int MaxCutDepth { get; set; } = 60;
+
         /// <summary>Distance between planned points along a river, in blocks.</summary>
         public int SampleSpacing { get; set; } = 8;
 
@@ -47,6 +57,8 @@ namespace RealisticRivers.Planner
                 CarveRivers = config.CarveRivers,
                 MinDrainageKm2 = config.RiverMinDrainageKm2,
                 WidthScale = config.RiverWidthScale,
+                ErosionStrength = config.ErosionStrength,
+                MaxCutDepth = config.ErosionMaxCutDepth,
             };
         }
 
@@ -59,6 +71,8 @@ namespace RealisticRivers.Planner
             TileSize = Math.Max(2048, TileSize / 2048 * 2048);
             Halo = Math.Clamp(Halo, 0, TileSize) / CellSize * CellSize;
             SampleSpacing = Math.Clamp(SampleSpacing, 2, 32);
+            ErosionStrength = Math.Clamp(ErosionStrength, 0, 5);
+            MaxCutDepth = Math.Clamp(MaxCutDepth, 0, 200);
         }
 
         /// <summary>The settings stored in the save, or the mod config's values stored there now if the save has none.</summary>
@@ -88,13 +102,19 @@ namespace RealisticRivers.Planner
                 return settings;
             }
 
+            if (settings.Version < 2)
+            {
+                // Locked before erosion existed: chunks already generated there were not eroded.
+                settings.ErosionStrength = 0;
+            }
+
             settings.Validate();
             return settings;
         }
 
         public override string ToString()
         {
-            return $"rivers {(CarveRivers ? "on" : "off")}, from {MinDrainageKm2:0.##} km² of drainage, width x{WidthScale:0.##}, tiles {TileSize} blocks with {Halo}-block margin, {CellSize}-block routing cells";
+            return $"rivers {(CarveRivers ? "on" : "off")}, from {MinDrainageKm2:0.##} km² of drainage, width x{WidthScale:0.##}, tiles {TileSize} blocks with {Halo}-block margin, {CellSize}-block routing cells, erosion x{ErosionStrength:0.##} (cuts up to {MaxCutDepth} blocks)";
         }
     }
 }

@@ -55,7 +55,9 @@ namespace RealisticRivers.Planner
             int height = Math.Max(2, (endZ - originZ) / cell);
 
             var grid = new PlanningGrid(originX, originZ, cell, width, height);
-            grid.Sample(sampler, threads, cancel);
+            grid.Sample(sampler, threads, cancel, world.ErosionStrength > 0);
+            grid.Erode(world.ErosionStrength, world.MaxCutDepth, settings.SeaLevel, MinOutletLakeKm2, settings.Seed);
+            cancel.ThrowIfCancellationRequested();
             grid.Route(true, MinOutletLakeKm2, settings.Seed);
             cancel.ThrowIfCancellationRequested();
 
@@ -113,7 +115,7 @@ namespace RealisticRivers.Planner
                 lines[i] = Meander(resampled, world, sampler.Settings.Seed, chain.Parent >= 0);
             }
 
-            int[][] ground = PredictGround(sampler, lines, threads, cancel);
+            int[][] ground = PredictGround(sampler, grid, lines, threads, cancel);
             int seaLevel = sampler.Settings.SeaLevel;
             points.SeaLevel = seaLevel;
             var junctionWater = new int[chains.Count][];
@@ -306,8 +308,11 @@ namespace RealisticRivers.Planner
             return needed;
         }
 
-        /// <summary>Exact predicted vanilla ground height at every point, computed in parallel.</summary>
-        private static int[][] PredictGround(TerrainSampler sampler, List<PathPoint>[] lines, int threads, CancellationToken cancel)
+        /// <summary>
+        /// Exact predicted ground height at every point, computed in parallel: vanilla's height lowered by this tile's
+        /// erosion cut.
+        /// </summary>
+        private static int[][] PredictGround(TerrainSampler sampler, PlanningGrid grid, List<PathPoint>[] lines, int threads, CancellationToken cancel)
         {
             var ground = new int[lines.Length][];
             var work = new List<(int Line, int Point)>();
@@ -331,7 +336,10 @@ namespace RealisticRivers.Planner
             {
                 (int line, int point) = work[index];
                 PathPoint position = lines[line][point];
-                ground[line][point] = sampler.ExactColumn(noiseSets.Value, (int)Math.Floor(position.X), (int)Math.Floor(position.Z)).SurfaceY;
+                int x = (int)Math.Floor(position.X);
+                int z = (int)Math.Floor(position.Z);
+                int vanilla = sampler.ExactColumn(noiseSets.Value, x, z).SurfaceY;
+                ground[line][point] = ErosionShift.NewSurface(vanilla, grid.CutAt(x + 0.5, z + 0.5), sampler.Settings.SeaLevel);
             });
 
             return ground;
