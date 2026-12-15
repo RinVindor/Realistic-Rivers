@@ -1,0 +1,73 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <AssemblyName>RealisticRivers</AssemblyName>
+    <RootNamespace>RealisticRivers</RootNamespace>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <!-- Game install folder. Set by the VINTAGE_STORY environment variable from the game installer. -->
+    <VintageStoryDir Condition="'$(VintageStoryDir)' == ''">$(VINTAGE_STORY)</VintageStoryDir>
+    <ModsDir>$(APPDATA)\VintagestoryData\Mods</ModsDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="VintagestoryAPI">
+      <HintPath>$(VintageStoryDir)\VintagestoryAPI.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="VSEssentials">
+      <HintPath>$(VintageStoryDir)\Mods\VSEssentials.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="VSSurvivalMod">
+      <HintPath>$(VintageStoryDir)\Mods\VSSurvivalMod.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="0Harmony">
+      <HintPath>$(VintageStoryDir)\Lib\0Harmony.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="cairo-sharp">
+      <HintPath>$(VintageStoryDir)\Lib\cairo-sharp.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Newtonsoft.Json">
+      <HintPath>$(VintageStoryDir)\Lib\Newtonsoft.Json.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="protobuf-net">
+      <HintPath>$(VintageStoryDir)\Lib\protobuf-net.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="resources\**" CopyToOutputDirectory="PreserveNewest" Link="%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <!-- After a Release build, zip the mod as realisticrivers_<version>.zip (version from modinfo.json)
+       and put it in the game's Mods folder, removing any older Realistic Rivers zips there first. -->
+  <Target Name="PackageMod" AfterTargets="Build" Condition="'$(Configuration)' == 'Release'">
+    <PropertyGroup>
+      <PackDir>$(ProjectDir)bin\package\</PackDir>
+      <ModInfoText>$([System.IO.File]::ReadAllText('$(ProjectDir)resources\modinfo.json'))</ModInfoText>
+      <ModVersion>$([System.Text.RegularExpressions.Regex]::Match($(ModInfoText), '"version"\s*:\s*"([^"]+)"').Groups[1].Value)</ModVersion>
+      <ZipPath>$(ModsDir)\realisticrivers_$(ModVersion).zip</ZipPath>
+    </PropertyGroup>
+    <ItemGroup>
+      <OldModZips Include="$(ModsDir)\realisticrivers.zip;$(ModsDir)\realisticrivers_*.zip;$(ModsDir)\realisticrivers-*.zip" />
+      <ModAssets Include="$(OutDir)assets\**\*" />
+      <ModIcon Include="$(OutDir)modicon.png" Condition="Exists('$(OutDir)modicon.png')" />
+    </ItemGroup>
+    <RemoveDir Directories="$(PackDir)" />
+    <Copy SourceFiles="$(OutDir)RealisticRivers.dll;$(OutDir)modinfo.json;@(ModIcon)" DestinationFolder="$(PackDir)" />
+    <Copy SourceFiles="@(ModAssets)" DestinationFiles="@(ModAssets->'$(PackDir)assets\%(RecursiveDir)%(Filename)%(Extension)')" />
+    <MakeDir Directories="$(ModsDir)" />
+    <Delete Files="@(OldModZips)" />
+    <ZipDirectory SourceDirectory="$(PackDir)" DestinationFile="$(ZipPath)" />
+    <Message Importance="high" Text="Mod packaged to $(ZipPath)" />
+  </Target>
+
+</Project>
