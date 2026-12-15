@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Threading;
 using RealisticRivers.Core;
 using RealisticRivers.Planner;
@@ -23,6 +25,17 @@ namespace RealisticRivers.Gen
         private long chunksCarved;
 
         public long ChunksCarved => Interlocked.Read(ref chunksCarved);
+
+        /// <summary>
+        /// Channel columns whose bed lies below sea level, by chunk, waiting for <see cref="RiverRefillSystem"/>:
+        /// vanilla's soil layer pass raises such ground in dry climates, which would fill the river in.
+        /// </summary>
+        internal ConcurrentDictionary<long, List<SunkenColumn>> SunkenBeds { get; } = new ConcurrentDictionary<long, List<SunkenColumn>>();
+
+        internal static long ChunkKey(int chunkX, int chunkZ)
+        {
+            return ((long)chunkX << 32) | (uint)chunkZ;
+        }
 
         public override bool ShouldLoad(EnumAppSide forSide)
         {
@@ -104,6 +117,7 @@ namespace RealisticRivers.Gen
             int baseX = request.ChunkX * ChunkSize;
             int baseZ = request.ChunkZ * ChunkSize;
             bool changed = false;
+            List<SunkenColumn> sunken = null;
             int highestRain = mapChunk.YMax;
             bool markRivers = planner.Config.DebugMarkRivers && markerBlockId != 0;
 
@@ -131,6 +145,12 @@ namespace RealisticRivers.Gen
                         data[index] = markerBlockId;
                     }
 
+                    if (waterTop > solidTop && solidTop < seaLevel)
+                    {
+                        sunken ??= new List<SunkenColumn>();
+                        sunken.Add(new SunkenColumn { Column = column, BedTop = solidTop, WaterTop = waterTop, Marked = markRivers });
+                    }
+
                     terrainHeight[column] = (ushort)solidTop;
                     int rainTop = Math.Max(solidTop, waterTop);
                     rainHeight[column] = (ushort)rainTop;
@@ -140,6 +160,11 @@ namespace RealisticRivers.Gen
             }
 
             mapChunk.YMax = (ushort)highestRain;
+            if (sunken != null)
+            {
+                SunkenBeds[ChunkKey(request.ChunkX, request.ChunkZ)] = sunken;
+            }
+
             return changed;
         }
 
@@ -180,9 +205,37 @@ namespace RealisticRivers.Gen
             }
         }
 
+        /// <summary>Puts a sunken channel column back after vanilla's soil layers: bed, water, and the marker if on.</summary>
+        internal void Refill(IServerChunk[] chunks, SunkenColumn sunken)
+        {
+            int localX = sunken.Column % ChunkSize;
+            int localZ = sunken.Column / ChunkSize;
+            for (int y = sunken.BedTop + 1; y <= sunken.WaterTop; y++)
+            {
+                IChunkBlocks data = chunks[y / ChunkSize].Data;
+                int index = ChunkIndex3d(localX, y % ChunkSize, localZ);
+                bool marker = sunken.Marked && y == sunken.WaterTop;
+                data[index] = marker ? markerBlockId : 0;
+                data.SetFluid(index, marker ? 0 : waterBlockId);
+            }
+
+            IMapChunk mapChunk = chunks[0].MapChunk;
+            mapChunk.WorldGenTerrainHeightMap[sunken.Column] = (ushort)sunken.BedTop;
+            mapChunk.RainHeightMap[sunken.Column] = (ushort)sunken.WaterTop;
+        }
+
         private static int ChunkIndex3d(int x, int y, int z)
         {
             return (y * ChunkSize + z) * ChunkSize + x;
         }
+    }
+
+    /// <summary>A carved channel column whose bed is below sea level.</summary>
+    internal struct SunkenColumn
+    {
+        public int Column;
+        public int BedTop;
+        public int WaterTop;
+        public bool Marked;
     }
 }

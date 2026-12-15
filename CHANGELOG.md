@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.4
+- Fixed dry river reaches near sea level (often below a lake): vanilla's soil layer pass raises ground below sea level in dry climates and filled those channels with rock. Such channels are now restored right after that pass.
+
 ## 0.3.3
 - Test run: finds river water hidden under overhanging trees, plants or snow, checks it is at the planned level, and splits stray water into possible leaks near rivers and vanilla ponds elsewhere.
 
