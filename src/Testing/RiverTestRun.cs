@@ -258,6 +258,7 @@ namespace RealisticRivers.Testing
             int channelWrongLevel = 0;
             int strayNearRivers = 0;
             int strayWater = 0;
+            var shoreSteps = new int[3];
             int compared = 0;
             int exact = 0;
             int close = 0;
@@ -283,6 +284,12 @@ namespace RealisticRivers.Testing
                     }
 
                     RiverColumn river = tile.Query(x, z);
+                    if (river.InLake)
+                    {
+                        // Stretches that cross a lake are left as the lake; judge them as ordinary ground.
+                        river.Found = false;
+                    }
+
                     int waterY = area.WaterY[column];
                     bool water = waterY >= 0;
                     int surface = area.SurfaceY[column];
@@ -299,6 +306,7 @@ namespace RealisticRivers.Testing
                             iced += area.Ice[column] ? 1 : 0;
                             if (water && Math.Abs(waterY - river.WaterY) <= 1)
                             {
+                                CountShore(area, localX, localZ, waterY, shoreSteps);
                                 channelWithWater++;
                                 channelCovered += area.Water[column] ? 0 : 1;
                             }
@@ -350,23 +358,58 @@ namespace RealisticRivers.Testing
             string name = $"testrun_{centreX}_{centreZ}";
             PngWriter.Write(Path.Combine(folder, name + ".png"), side, side, rgb);
 
-            var text = new StringBuilder();
-            text.AppendLine($"Realistic Rivers test run around x {centreX}, z {centreZ}: {generated} of {side * side} columns generated.");
-            text.AppendLine(channelColumns > 0
+            var summary = new StringBuilder();
+            summary.AppendLine($"Realistic Rivers test run around x {centreX}, z {centreZ}: {generated} of {side * side} columns generated.");
+            summary.AppendLine(channelColumns > 0
                 ? $"Planned channel on land: {channelColumns} columns, {100.0 * channelWithWater / channelColumns:0.#}% hold water at the planned level ({channelCovered} of them under trees, plants or snow), {channelWrongLevel} hold water at another level, {channelColumns - channelWithWater - channelWrongLevel} are dry."
                 : "Planned channel on land: none in this area.");
             if (channelColumns > 0)
             {
-                text.AppendLine($"Channel bed (top block): {100.0 * gravelBeds / channelColumns:0.#}% gravel, {100.0 * sandBeds / channelColumns:0.#}% sand, {100.0 * rockBeds / channelColumns:0.#}% bare rock, the rest other blocks or boulders. Frozen surface: {100.0 * iced / channelColumns:0.#}%.");
+                summary.AppendLine($"Channel bed (top block): {100.0 * gravelBeds / channelColumns:0.#}% gravel, {100.0 * sandBeds / channelColumns:0.#}% sand, {100.0 * rockBeds / channelColumns:0.#}% bare rock, the rest other blocks or boulders. Frozen surface: {100.0 * iced / channelColumns:0.#}%.");
             }
 
-            text.AppendLine($"Water above sea level outside any planned river or bank: {strayWater} columns, {strayNearRivers} of them within {LeakReach} blocks of a bank (possible leaks; the rest are vanilla ponds and springs).");
-            text.AppendLine(compared > 0
+            int shoreSides = shoreSteps[0] + shoreSteps[1] + shoreSteps[2];
+            if (shoreSides > 0)
+            {
+                summary.AppendLine($"Shore beside the water: {100.0 * shoreSteps[0] / shoreSides:0.#}% level with the water, {100.0 * shoreSteps[1] / shoreSides:0.#}% one block up, {100.0 * shoreSteps[2] / shoreSides:0.#}% two or more blocks up ({shoreSides} edges).");
+            }
+
+            summary.AppendLine($"Water above sea level outside any planned river or bank: {strayWater} columns, {strayNearRivers} of them within {LeakReach} blocks of a bank (possible leaks; the rest are vanilla ponds and springs).");
+            summary.AppendLine(compared > 0
                 ? $"Terrain away from rivers vs prediction ({compared} columns): {100.0 * exact / compared:0.#}% exact, {100.0 * close / compared:0.#}% within 2 blocks, mean error {(double)totalError / compared:0.##}."
                 : "Terrain away from rivers: nothing to compare.");
-            text.Append($"Map: {Path.Combine(folder, name + ".png")} (light blue = river water, red = planned channel without water, tan = banks, magenta = stray water, dark blue = sea or lake).");
-            File.WriteAllText(Path.Combine(folder, name + ".txt"), text.ToString());
-            return text.ToString();
+            summary.Append($"Map: {Path.Combine(folder, name + ".png")} (light blue = river water, red = planned channel without water, tan = banks, magenta = stray water, dark blue = sea or lake).");
+            File.WriteAllText(Path.Combine(folder, name + ".txt"), summary.ToString());
+            return summary.ToString();
+        }
+
+        private static readonly (int Dx, int Dz)[] NeighbourSides = { (1, 0), (-1, 0), (0, 1), (0, -1) };
+
+        /// <summary>
+        /// Counts the dry ground next to a river water column by how far it stands above the water's top block:
+        /// 0 = level (walk straight out), 1 = one block up, 2 = two or more.
+        /// </summary>
+        private static void CountShore(GeneratedArea area, int localX, int localZ, int waterY, int[] steps)
+        {
+            int side = area.Side;
+            foreach ((int dx, int dz) in NeighbourSides)
+            {
+                int nx = localX + dx;
+                int nz = localZ + dz;
+                if (nx < 0 || nz < 0 || nx >= side || nz >= side)
+                {
+                    continue;
+                }
+
+                int neighbour = nz * side + nx;
+                if (!area.Generated[neighbour] || area.WaterY[neighbour] >= 0)
+                {
+                    continue;
+                }
+
+                int step = area.GroundY[neighbour] - waterY;
+                steps[Math.Clamp(step, 0, 2)]++;
+            }
         }
 
         private static bool NearRiver(RiverTile tile, int x, int z)

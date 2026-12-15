@@ -28,6 +28,9 @@ namespace RealisticRivers.Planner
         /// <summary>Predicted vanilla ground height at each point.</summary>
         public int[] GroundY { get; }
 
+        /// <summary>The world's sea level; vanilla lakes have their surface one block below it.</summary>
+        public int SeaLevel { get; }
+
         /// <summary>Rain-weighted drainage area at each point, in km².</summary>
         public float[] AreaKm2 { get; }
 
@@ -59,6 +62,7 @@ namespace RealisticRivers.Planner
             Depth = points.Depth.ToArray();
             WaterY = points.WaterY.ToArray();
             GroundY = points.GroundY.ToArray();
+            SeaLevel = points.SeaLevel;
             AreaKm2 = points.AreaKm2.ToArray();
             Slope = points.Slope.ToArray();
             Velocity = points.Velocity.ToArray();
@@ -121,6 +125,7 @@ namespace RealisticRivers.Planner
                     result.WaterY = WaterY[nearer];
                     result.Depth = (int)Math.Round(Depth[start] + (Depth[end] - Depth[start]) * t);
                     result.Point = nearer;
+                    result.InLake = InWater(start) && InWater(end);
                 }
             }
 
@@ -130,6 +135,12 @@ namespace RealisticRivers.Planner
             }
 
             return result;
+        }
+
+        /// <summary>True when the plan's ground at a point lies under the level of lakes and the sea.</summary>
+        public bool InWater(int point)
+        {
+            return GroundY[point] < SeaLevel - 1;
         }
 
         /// <summary>The planned point nearest to a block position, searching every point (for commands, not worldgen).</summary>

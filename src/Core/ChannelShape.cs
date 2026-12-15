@@ -12,7 +12,23 @@ namespace RealisticRivers.Core
         public const double LeveeReach = 2;
 
         /// <summary>
-        /// Valley side steepness: blocks of rise per block of distance from the channel edge. Not in the source;
+        /// Width of the level shore beside the water, in blocks beyond the channel edge: ground here is cut down to the
+        /// water's own level, like a vanilla lake shore, so animals and players can walk straight out of the river and
+        /// drink from it. Not in the source; chosen so every channel has at least one level ring of shore.
+        /// </summary>
+        public const double ShoreWidth = 1.5;
+
+        /// <summary>Horizontal reach of the gentle lower bank beyond the shore, in blocks.</summary>
+        public const double GentleBankReach = 4;
+
+        /// <summary>
+        /// Lower bank steepness: blocks of rise per block of distance. Not in the source; half a block per block, so
+        /// the first steps up from the water come every second block instead of every block.
+        /// </summary>
+        public const double GentleBankSlope = 0.5;
+
+        /// <summary>
+        /// Valley side steepness above the lower bank: blocks of rise per block of distance. Not in the source;
         /// chosen so banks are walkable slopes rather than walls.
         /// </summary>
         public const double BankSlope = 1.0;
@@ -28,10 +44,16 @@ namespace RealisticRivers.Core
             return waterY - localDepth;
         }
 
-        /// <summary>Highest ground allowed at a distance beyond the channel edge, so the valley sides slope up from the water.</summary>
+        /// <summary>
+        /// Highest ground allowed at a distance beyond the channel edge: level with the water on the shore, then a
+        /// gentle lower bank, then valley sides that slope up from it.
+        /// </summary>
         public static int BankTop(double distanceFromEdge, int waterY)
         {
-            return waterY + (int)Math.Ceiling(Math.Max(0, distanceFromEdge) * BankSlope);
+            double beyondShore = Math.Max(0, distanceFromEdge - ShoreWidth);
+            double gentle = Math.Min(beyondShore, GentleBankReach);
+            double steep = Math.Max(0, beyondShore - GentleBankReach);
+            return waterY + (int)Math.Ceiling(gentle * GentleBankSlope + steep * BankSlope);
         }
     }
 }

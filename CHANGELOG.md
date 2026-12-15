@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.1
+- River banks now meet the water at its own level, like a lake shore, then rise gently (half a block per block for the first few blocks) before the steeper valley sides. Animals and players can walk out of the river and drink from it instead of facing a one-block step.
+- Where a river crosses a lake, the lake is left as it is instead of having a channel and banks cut across its shallows.
+- The test run reports how high the ground beside the water stands.
+
 ## 0.4.0
 - Every river now has a flow speed from its slope and depth (Manning's equation). `/realisticrivers here` shows it.
 - River beds are loose material of the local rock: gravel where the water runs fast, sand where it runs slowly (Hjulström 1935).

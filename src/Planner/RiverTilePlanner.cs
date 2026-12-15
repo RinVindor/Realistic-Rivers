@@ -21,6 +21,8 @@ namespace RealisticRivers.Planner
         public List<float> Slope { get; } = new List<float>();
         public List<float> Velocity { get; } = new List<float>();
         public List<int> ChainStart { get; } = new List<int>();
+
+        public int SeaLevel { get; set; }
     }
 
     /// <summary>
@@ -113,6 +115,7 @@ namespace RealisticRivers.Planner
 
             int[][] ground = PredictGround(sampler, lines, threads, cancel);
             int seaLevel = sampler.Settings.SeaLevel;
+            points.SeaLevel = seaLevel;
             var junctionWater = new int[chains.Count][];
             for (int i = 0; i < chains.Count; i++)
             {
