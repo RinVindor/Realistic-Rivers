@@ -6,7 +6,7 @@ Realistic Rivers adds river systems to world generation that behave like rivers 
 - Vintage Story 1.22.7 or 1.23.x (one zip runs on both).
 
 ## Status
-Version 0.3.1 cuts the first rivers into newly generated land. The mod predicts the terrain vanilla will generate, works out where water drains in 16 km tiles, and carves each river into its chunks with a channel sized from its drainage area, water whose level only steps down towards the sea, and sloped banks. Rivers wind across flat ground and bend in gentle meanders sized from their width. Not yet done: lakes, rapids, river bed materials, ice on cold rivers, flowing current and erosion of the surrounding land.
+Version 0.3.2 cuts the first rivers into newly generated land. The mod predicts the terrain vanilla will generate, works out where water drains in 16 km tiles, and carves each river into its chunks with a channel sized from its drainage area, water whose level only steps down towards the sea, and sloped banks. Rivers wind across flat ground and bend in gentle meanders sized from their width. Not yet done: lakes, rapids, river bed materials, ice on cold rivers, flowing current and erosion of the surrounding land.
 
 Rivers only appear in chunks generated after the mod is added. Mods that replace or reshape vanilla terrain generation make the rivers miss the land they were planned for.
 
@@ -20,6 +20,7 @@ All need the `controlserver` privilege.
 | `/realisticrivers map detail` | Draws a close drainage map around you (32-block cells) to `VintagestoryData/RealisticRivers/detailmap_<x>_<z>.png`. |
 | `/realisticrivers here` | The nearest planned river (distance, width, depth, water level, drainage), plus the predicted and actual ground height and rock. |
 | `/realisticrivers find [minWidth]` | Teleports you to the nearest planned river in your tile that is at least `minWidth` blocks wide (default 4). |
+| `/realisticrivers testrun [radiusChunks] [minWidth]` | Generates the land around the nearest river at least `minWidth` blocks wide (default 16 chunks each way, 6 blocks), then saves `testrun_<x>_<z>.png` (what was really built, with the plan laid over it) and a text report to `VintagestoryData/RealisticRivers/`. Works from the server console. |
 | `/realisticrivers markers [on\|off]` | Test worlds only. With `on`, rivers in newly generated chunks get a dark marker block on top instead of water, so the whole network stands out on the world map. Saved in the config. |
 | `/realisticrivers verify [radius]` | Compares predicted ground height and top rock with the loaded chunks within `radius` chunks (default 3). |
 
@@ -37,6 +38,9 @@ All need the `controlserver` privilege.
 | `DebugMarkRivers` | false | Test worlds only: top rivers with a dark marker block so they show on the world map (see `markers`). |
 | `MapMinRiverKm2` | 0.5 | Smallest drainage area, in km², drawn as a river on the detail map. |
 | `DetailMapSizeKm` | 8 | Width of the detail map in km. |
+
+## Automatic test run
+For a test server only: a file `ModConfig/realisticrivers-autotest.json` containing `{ "Enabled": true }` makes the server run one test run near the world spawn as soon as the world is ready, then shut down. Optional settings: `RadiusChunks` (16), `MinRiverWidth` (6), `ShutDownWhenDone` (true). The mod never creates this file.
 
 ## Building
 1. Install the .NET 10 SDK.

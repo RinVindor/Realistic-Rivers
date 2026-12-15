@@ -2,6 +2,7 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using RealisticRivers.Commands;
+using RealisticRivers.Testing;
 using RealisticRivers.Vanilla;
 using Vintagestory.API.Common;
 using Vintagestory.API.Common.Entities;
@@ -53,6 +54,7 @@ namespace RealisticRivers.Planner
             sapi = api;
             Config = LoadConfig(api);
             api.Event.InitWorldGenerator(OnInitWorldGen, "standard");
+            api.Event.ServerRunPhase(EnumServerRunPhase.RunGame, OnRunGame);
             new RiversCommands(this, api).Register();
         }
 
@@ -72,6 +74,48 @@ namespace RealisticRivers.Planner
             config.Migrate();
             api.StoreModConfig(config, RiversConfig.FileName);
             return config;
+        }
+
+        /// <summary>Runs the automatic test when a test data folder asks for it (see <see cref="AutoTestConfig"/>).</summary>
+        private void OnRunGame()
+        {
+            AutoTestConfig autoTest = null;
+            try
+            {
+                autoTest = sapi.LoadModConfig<AutoTestConfig>(AutoTestConfig.FileName);
+            }
+            catch (Exception e)
+            {
+                sapi.Logger.Error("[realisticrivers] Could not read {0}: {1}", AutoTestConfig.FileName, e.Message);
+            }
+
+            if (autoTest == null || !autoTest.Enabled)
+            {
+                return;
+            }
+
+            TryStart();
+            if (UnavailableReason != null)
+            {
+                sapi.Logger.Error("[realisticrivers] Automatic test run skipped: {0}.", UnavailableReason);
+                return;
+            }
+
+            EntityPos spawn = sapi.World.DefaultSpawnPosition;
+            int x = spawn != null ? (int)spawn.X : Settings.MapSizeX / 2;
+            int z = spawn != null ? (int)spawn.Z : Settings.MapSizeZ / 2;
+            sapi.Logger.Notification("[realisticrivers] Automatic test run starting near x {0}, z {1}.", x, z);
+            var run = new RiverTestRun(this, sapi, autoTest.RadiusChunks, autoTest.MinRiverWidth,
+                message => sapi.Logger.Notification("[realisticrivers] {0}", message),
+                () =>
+                {
+                    if (autoTest.ShutDownWhenDone)
+                    {
+                        sapi.Logger.Notification("[realisticrivers] Automatic test run finished; shutting down.");
+                        sapi.Server.ShutDown();
+                    }
+                });
+            run.Start(x, z);
         }
 
         private void OnInitWorldGen()

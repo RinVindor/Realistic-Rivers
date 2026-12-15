@@ -6,6 +6,7 @@ using System.Text;
 using RealisticRivers.Core;
 using RealisticRivers.Gen;
 using RealisticRivers.Planner;
+using RealisticRivers.Testing;
 using RealisticRivers.Vanilla;
 using Vintagestory.API.Common;
 using Vintagestory.API.MathTools;
@@ -17,7 +18,7 @@ namespace RealisticRivers.Commands
     public sealed class RiversCommands
     {
         public const string RootCommand = "realisticrivers";
-        private const string DataFolder = "RealisticRivers";
+        public const string DataFolder = "RealisticRivers";
         private const int DetailCellSize = 32;
         private const int VerifyStep = 8;
 
@@ -55,6 +56,11 @@ namespace RealisticRivers.Commands
                     .RequiresPlayer()
                     .WithArgs(parsers.OptionalDouble("minWidth", 4))
                     .HandleWith(OnFind)
+                .EndSubCommand()
+                .BeginSubCommand("testrun")
+                    .WithDescription("Generates the land around the nearest river, then saves a map of what was built and a report to the game's data folder")
+                    .WithArgs(parsers.OptionalInt("radiusChunks", 16), parsers.OptionalDouble("minWidth", 6))
+                    .HandleWith(OnTestRun)
                 .EndSubCommand()
                 .BeginSubCommand("markers")
                     .WithDescription("Test worlds only: with 'on', newly generated rivers get a dark marker block on top instead of water so they stand out on the world map")
@@ -260,6 +266,28 @@ namespace RealisticRivers.Commands
             });
 
             return TextCommandResult.Success("Searching for a river.");
+        }
+
+        private TextCommandResult OnTestRun(TextCommandCallingArgs args)
+        {
+            planner.TryStart();
+            if (planner.UnavailableReason != null)
+            {
+                return TextCommandResult.Error("River planner is off: " + planner.UnavailableReason + ".");
+            }
+
+            IServerPlayer player = args.Caller.Player as IServerPlayer;
+            int groupId = args.Caller.FromChatGroupId;
+            Vec3d position = args.Caller.Pos;
+            int x = position != null ? (int)position.X : planner.Settings.MapSizeX / 2;
+            int z = position != null ? (int)position.Z : planner.Settings.MapSizeZ / 2;
+            var run = new RiverTestRun(planner, api, (int)args[0], (double)args[1], message =>
+            {
+                api.Logger.Notification("[realisticrivers] {0}", message);
+                Reply(player, groupId, message);
+            }, null);
+            run.Start(x, z);
+            return TextCommandResult.Success("Test run started; progress goes to the server log" + (player != null ? " and to you." : "."));
         }
 
         private TextCommandResult OnMarkers(TextCommandCallingArgs args)

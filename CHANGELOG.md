@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.2
+- New `/realisticrivers testrun`: generates the land around a river and saves a map of what was really built, with the plan laid over it, plus a report (share of the planned channel holding water, stray water, terrain match away from rivers).
+- Automatic test run for test servers, switched on by `ModConfig/realisticrivers-autotest.json`.
+
 ## 0.3.1
 - Rivers no longer run in long straight lines across flat or filled ground: water there follows a smooth pattern from the world seed.
 - Gentle meanders: every river swings sideways with a wavelength and amplitude set by its width (Leopold and Wolman 1960), varying along its length.
