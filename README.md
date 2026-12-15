@@ -6,27 +6,34 @@ Realistic Rivers adds river systems to world generation that behave like rivers 
 - Vintage Story 1.22.7 or 1.23.x (one zip runs on both).
 
 ## Status
-Version 0.2.0 plans rivers but does not place them yet. It predicts the terrain vanilla will generate, works out where water drains, and draws maps of it, so the plan can be checked before any blocks change.
+Version 0.3.0 cuts the first rivers into newly generated land. The mod predicts the terrain vanilla will generate, works out where water drains in 16 km tiles, and carves each river into its chunks with a channel sized from its drainage area, water whose level only steps down towards the sea, and sloped banks. Not yet done: lakes, rapids, river bed materials, meanders, ice on cold rivers, flowing current and erosion of the surrounding land.
+
+Rivers only appear in chunks generated after the mod is added. Mods that replace or reshape vanilla terrain generation make the rivers miss the land they were planned for.
 
 ## Commands
 All need the `controlserver` privilege.
 
 | Command | What it does |
 |---|---|
-| `/realisticrivers status` | Whether the planner is running and the state of the whole-world basin map. |
-| `/realisticrivers map` | Draws the whole-world basin map to `VintagestoryData/RealisticRivers/basinmap.png`. |
-| `/realisticrivers map detail` | Draws a close map around you (32-block cells) with predicted rivers to `VintagestoryData/RealisticRivers/detailmap_<x>_<z>.png`. |
-| `/realisticrivers here` | The planned basin and river size where you stand, plus the predicted and actual ground height and rock. |
+| `/realisticrivers status` | Whether the planner is running, this world's river settings, and how many tiles are planned. |
+| `/realisticrivers map` | Draws the planned rivers of the 16 km tile you are in to `VintagestoryData/RealisticRivers/tilemap_<x>_<z>.png`. |
+| `/realisticrivers map detail` | Draws a close drainage map around you (32-block cells) to `VintagestoryData/RealisticRivers/detailmap_<x>_<z>.png`. |
+| `/realisticrivers here` | The nearest planned river (distance, width, depth, water level, drainage), plus the predicted and actual ground height and rock. |
+| `/realisticrivers find [minWidth]` | Teleports you to the nearest planned river in your tile that is at least `minWidth` blocks wide (default 4). |
 | `/realisticrivers verify [radius]` | Compares predicted ground height and top rock with the loaded chunks within `radius` chunks (default 3). |
 
 ## Config
-`ModConfig/realisticrivers.json`, created on first start:
+`ModConfig/realisticrivers.json`, created on first start. The three river settings are copied into a world the first time the mod runs in it and stay fixed for that world, so rivers always line up across old and new chunks. Change them before creating a new world.
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `BasinMapMaxCells` | 512 | Most cells across the world in the basin map. Higher is finer and slower to build. |
+| `CarveRivers` | true | Whether new worlds get rivers. Locked into each world. |
+| `RiverMinDrainageKm2` | 0.5 | Smallest rain-weighted drainage area, in km², that becomes a river. Lower gives more, smaller streams. Locked into each world. |
+| `RiverWidthScale` | 1.0 | Multiplies every river's width. Locked into each world. |
 | `PlannerThreads` | 0 | Threads the planner may use; 0 uses half the processor cores. |
-| `MapMinRiverKm2` | 0.5 | Smallest drainage area, in km², drawn as a river on the maps. |
+| `TileCacheSize` | 12 | Planned 16 km tiles kept in memory (each takes a few seconds to plan and roughly 5 to 10 MB). |
+| `PlanAheadOfPlayers` | true | Plans the tiles around players in the background so chunk generation rarely waits. |
+| `MapMinRiverKm2` | 0.5 | Smallest drainage area, in km², drawn as a river on the detail map. |
 | `DetailMapSizeKm` | 8 | Width of the detail map in km. |
 
 ## Building

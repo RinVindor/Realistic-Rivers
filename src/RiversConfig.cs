@@ -6,17 +6,29 @@ namespace RealisticRivers
         public const string FileName = "realisticrivers.json";
 
         /// <summary>Layout version of this file; raise it and migrate when a default changes.</summary>
-        public const int CurrentVersion = 1;
+        public const int CurrentVersion = 2;
 
         public int ConfigVersion { get; set; } = CurrentVersion;
 
-        /// <summary>Most cells across the world in the whole-world basin map. More is finer but slower to build.</summary>
-        public int BasinMapMaxCells { get; set; } = 512;
+        /// <summary>Whether new worlds get rivers. Locked into each world the first time the mod runs in it.</summary>
+        public bool CarveRivers { get; set; } = true;
+
+        /// <summary>Smallest rain-weighted drainage area, in km², that becomes a river. Locked into each world.</summary>
+        public double RiverMinDrainageKm2 { get; set; } = 0.5;
+
+        /// <summary>Multiplies every river's width. Locked into each world.</summary>
+        public double RiverWidthScale { get; set; } = 1.0;
 
         /// <summary>Threads the planner may use. 0 picks half the processor cores.</summary>
         public int PlannerThreads { get; set; }
 
-        /// <summary>Smallest drainage area, in km², drawn as a river on the debug maps.</summary>
+        /// <summary>Planned 16 km tiles kept in memory.</summary>
+        public int TileCacheSize { get; set; } = 12;
+
+        /// <summary>Plan the tiles around players in the background before their chunks generate.</summary>
+        public bool PlanAheadOfPlayers { get; set; } = true;
+
+        /// <summary>Smallest drainage area, in km², drawn as a river on the detail map.</summary>
         public double MapMinRiverKm2 { get; set; } = 0.5;
 
         /// <summary>Side length, in km, of the detail map drawn by "/realisticrivers map detail".</summary>
@@ -30,9 +42,12 @@ namespace RealisticRivers
         /// <summary>Brings an older file up to date and clamps values to safe ranges.</summary>
         public void Migrate()
         {
+            // Version 1 had a whole-world basin map setting, which is gone; its other settings carry over unchanged.
             ConfigVersion = CurrentVersion;
-            BasinMapMaxCells = System.Math.Clamp(BasinMapMaxCells, 64, 2048);
+            RiverMinDrainageKm2 = System.Math.Clamp(RiverMinDrainageKm2, 0.05, 1000);
+            RiverWidthScale = System.Math.Clamp(RiverWidthScale, 0.1, 10);
             PlannerThreads = System.Math.Clamp(PlannerThreads, 0, 64);
+            TileCacheSize = System.Math.Clamp(TileCacheSize, 4, 400);
             MapMinRiverKm2 = System.Math.Clamp(MapMinRiverKm2, 0.01, 10000);
             DetailMapSizeKm = System.Math.Clamp(DetailMapSizeKm, 1, 32);
         }

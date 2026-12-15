@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using RealisticRivers.Core;
@@ -21,11 +22,14 @@ namespace RealisticRivers.Planner
         /// <summary>Predicted surface height of each cell's sample column.</summary>
         public float[] Heights { get; }
 
-        /// <summary>Cells that are open sea (salt water) in vanilla terrain.</summary>
+        /// <summary>Cells whose ground is below sea level, which vanilla fills with sea or lake water.</summary>
         public bool[] Sea { get; }
 
         /// <summary>Vanilla rainfall, 0 to 255.</summary>
         public byte[] Rain { get; }
+
+        /// <summary>Water cells that take river flow out of the grid: the sea and large lakes (see <see cref="Route"/>).</summary>
+        public bool[] Outlets { get; private set; }
 
         public int[] Receivers { get; private set; }
         public float[] FilledHeights { get; private set; }
@@ -70,7 +74,7 @@ namespace RealisticRivers.Planner
         }
 
         /// <summary>Samples every cell, in parallel; each thread uses its own set of vanilla generators.</summary>
-        public void Sample(TerrainSampler sampler, bool exact, int threads, CancellationToken cancel)
+        public void Sample(TerrainSampler sampler, int threads, CancellationToken cancel)
         {
             using var noiseSets = new ThreadLocal<WorldgenNoiseSet>(() => new WorldgenNoiseSet(sampler.Settings));
             int seaLevel = sampler.Settings.SeaLevel;
@@ -81,19 +85,24 @@ namespace RealisticRivers.Planner
                 for (int cellX = 0; cellX < Width; cellX++)
                 {
                     (int x, int z) = SamplePoint(cellX, cellZ);
-                    ColumnEstimate column = exact ? sampler.ExactColumn(noise, x, z) : sampler.CoarseColumn(noise, x, z);
+                    ColumnEstimate column = sampler.ExactColumn(noise, x, z);
                     int cell = cellZ * Width + cellX;
                     Heights[cell] = column.SurfaceY;
-                    Sea[cell] = column.SaltWater && column.SurfaceY < seaLevel - 1;
+                    Sea[cell] = column.SurfaceY < seaLevel - 1;
                     Rain[cell] = (byte)Math.Clamp(column.Rain, 0, 255);
                 }
             });
         }
 
-        /// <summary>Routes flow to the sea (and, when asked, off the grid edge) and sums drainage areas.</summary>
-        public void Route(bool edgesAreOutlets)
+        /// <summary>
+        /// Routes flow and sums drainage areas. Water ends in the sea, in lakes of at least
+        /// <paramref name="minOutletKm2"/>, and (when asked) off the grid edge. Smaller ponds are crossed by the rivers
+        /// that reach them, so they do not cut the drainage network into thousands of tiny basins.
+        /// </summary>
+        public void Route(bool edgesAreOutlets, double minOutletKm2)
         {
-            FlowRouting.Route(Width, Height, Heights, Sea, edgesAreOutlets, out float[] filled, out int[] receivers, out int[] order);
+            Outlets = LargeWater(minOutletKm2);
+            FlowRouting.Route(Width, Height, Heights, Outlets, edgesAreOutlets, out float[] filled, out int[] receivers, out int[] order);
             FilledHeights = filled;
             Receivers = receivers;
 
@@ -108,6 +117,65 @@ namespace RealisticRivers.Planner
 
             DrainageKm2 = FlowRouting.Accumulate(receivers, order, area);
             WetDrainageKm2 = FlowRouting.Accumulate(receivers, order, wetArea);
+        }
+
+        /// <summary>Water cells in connected bodies of at least the given area, or touching the grid edge.</summary>
+        private bool[] LargeWater(double minKm2)
+        {
+            int count = Width * Height;
+            var result = new bool[count];
+            var seen = new bool[count];
+            var body = new List<int>();
+            var stack = new Stack<int>();
+            for (int start = 0; start < count; start++)
+            {
+                if (!Sea[start] || seen[start])
+                {
+                    continue;
+                }
+
+                body.Clear();
+                bool touchesEdge = false;
+                seen[start] = true;
+                stack.Push(start);
+                while (stack.Count > 0)
+                {
+                    int cell = stack.Pop();
+                    body.Add(cell);
+                    int x = cell % Width;
+                    int z = cell / Width;
+                    touchesEdge |= x == 0 || z == 0 || x == Width - 1 || z == Height - 1;
+                    for (int dz = -1; dz <= 1; dz++)
+                    {
+                        for (int dx = -1; dx <= 1; dx++)
+                        {
+                            int nx = x + dx;
+                            int nz = z + dz;
+                            if (nx < 0 || nz < 0 || nx >= Width || nz >= Height)
+                            {
+                                continue;
+                            }
+
+                            int neighbour = nz * Width + nx;
+                            if (Sea[neighbour] && !seen[neighbour])
+                            {
+                                seen[neighbour] = true;
+                                stack.Push(neighbour);
+                            }
+                        }
+                    }
+                }
+
+                if (touchesEdge || body.Count * CellAreaKm2 >= minKm2)
+                {
+                    foreach (int cell in body)
+                    {
+                        result[cell] = true;
+                    }
+                }
+            }
+
+            return result;
         }
 
         /// <summary>

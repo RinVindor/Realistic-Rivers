@@ -4,27 +4,35 @@ using System.Threading.Tasks;
 using RealisticRivers.Commands;
 using RealisticRivers.Vanilla;
 using Vintagestory.API.Common;
+using Vintagestory.API.Common.Entities;
 using Vintagestory.API.Server;
 
 namespace RealisticRivers.Planner
 {
     /// <summary>
-    /// Owns the river planner on the server: reads vanilla's worldgen settings once vanilla has set them up, then
-    /// loads or builds the whole-world basin map in the background.
+    /// Owns the river planner on the server: reads vanilla's worldgen settings once vanilla has set them up, locks
+    /// the river settings into the world, and plans river tiles on demand, ahead of players where it can.
     /// </summary>
     public class RiverPlannerSystem : ModSystem
     {
-        /// <summary>Savegame data key of the stored basin map.</summary>
-        public const string BasinMapSaveKey = "realisticrivers:basinmap";
+        /// <summary>How often tiles around players are checked and planned ahead, in milliseconds.</summary>
+        private const int PrefetchIntervalMs = 3000;
+
+        /// <summary>Tiles within this many blocks of a player are planned ahead of chunk generation.</summary>
+        private const int PrefetchReach = 2048;
 
         private ICoreServerAPI sapi;
         private CancellationTokenSource cancel;
-        private Task<BasinMap> basinTask;
+        private long prefetchListener;
 
         public RiversConfig Config { get; private set; }
         public VanillaWorldgenSettings Settings { get; private set; }
         public TerrainSampler Sampler { get; private set; }
         public RockSampler Rocks { get; private set; }
+        public WorldRiverSettings World { get; private set; }
+
+        /// <summary>Planned river tiles; null while the planner is off.</summary>
+        public TileCache Tiles { get; private set; }
 
         /// <summary>Why planning is unavailable in this world, or null when it is running.</summary>
         public string UnavailableReason { get; private set; } = "the world has not been set up for generation yet";
@@ -96,86 +104,46 @@ namespace RealisticRivers.Planner
                 return;
             }
 
+            World = WorldRiverSettings.LoadOrLock(sapi, Config, out bool newlyLocked);
+            sapi.Logger.Notification("[realisticrivers] {0} river settings for this world: {1}.", newlyLocked ? "Locked in" : "Loaded", World);
+
             Sampler = new TerrainSampler(Settings);
             Rocks = new RockSampler(Sampler);
-            UnavailableReason = null;
-            StartBasinMap();
-        }
-
-        private void StartBasinMap()
-        {
-            cancel?.Cancel();
             cancel = new CancellationTokenSource();
-            int cellSize = BasinMap.ChooseCellSize(Settings.MapSizeX, Settings.MapSizeZ, Config.BasinMapMaxCells);
-            string key = BasinMap.KeyFor(Settings, cellSize);
-
-            BasinMap saved = null;
-            try
-            {
-                saved = BasinMap.Deserialize(sapi.WorldManager.SaveGame.GetData(BasinMapSaveKey), key);
-            }
-            catch (Exception e)
-            {
-                sapi.Logger.Warning("[realisticrivers] Saved basin map could not be read and will be rebuilt: {0}", e.Message);
-            }
-
-            if (saved != null)
-            {
-                sapi.Logger.Notification("[realisticrivers] Loaded the saved basin map ({0} x {1} cells of {2} blocks).", saved.Grid.Width, saved.Grid.Height, cellSize);
-                basinTask = Task.FromResult(saved);
-                return;
-            }
-
-            int threads = Config.EffectiveThreads();
-            CancellationToken token = cancel.Token;
-            sapi.Logger.Notification("[realisticrivers] Building the basin map ({0}-block cells, {1} threads).", cellSize, threads);
-            basinTask = Task.Run(() => BasinMap.Build(Sampler, cellSize, threads, token), token);
-            basinTask.ContinueWith(OnBasinMapBuilt, TaskScheduler.Default);
+            Tiles = new TileCache(Sampler, World, Config.EffectiveThreads(), Config.TileCacheSize, cancel.Token);
+            UnavailableReason = null;
+            prefetchListener = sapi.Event.RegisterGameTickListener(OnPrefetchTick, PrefetchIntervalMs);
         }
 
-        private void OnBasinMapBuilt(Task<BasinMap> task)
+        /// <summary>Plans the tiles around online players before their chunks are generated, so chunk generation rarely waits.</summary>
+        private void OnPrefetchTick(float deltaSeconds)
         {
-            if (task.IsCanceled)
+            if (Tiles == null || !World.CarveRivers || !Config.PlanAheadOfPlayers)
             {
                 return;
             }
 
-            if (task.IsFaulted)
+            foreach (IPlayer player in sapi.World.AllOnlinePlayers)
             {
-                sapi.Logger.Error("[realisticrivers] Building the basin map failed: {0}", task.Exception?.GetBaseException());
-                return;
+                EntityPos pos = player.Entity?.Pos;
+                if (pos == null)
+                {
+                    continue;
+                }
+
+                int x = (int)pos.X;
+                int z = (int)pos.Z;
+                Tiles.Prefetch(Tiles.TileXOf(x), Tiles.TileXOf(z));
+                for (int dz = -1; dz <= 1; dz++)
+                {
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        int tileX = Tiles.TileXOf(x + dx * PrefetchReach);
+                        int tileZ = Tiles.TileXOf(z + dz * PrefetchReach);
+                        Tiles.Prefetch(tileX, tileZ);
+                    }
+                }
             }
-
-            BasinMap map = task.Result;
-            sapi.Logger.Notification("[realisticrivers] Basin map built in {0:0.0} s ({1} x {2} cells).", map.BuildSeconds, map.Grid.Width, map.Grid.Height);
-            byte[] data = map.Serialize();
-            sapi.Event.EnqueueMainThreadTask(() => sapi.WorldManager.SaveGame.StoreData(BasinMapSaveKey, data), "realisticrivers-store-basinmap");
-        }
-
-        /// <summary>The basin map once it is ready, otherwise null.</summary>
-        public BasinMap BasinMapIfReady => basinTask != null && basinTask.IsCompletedSuccessfully ? basinTask.Result : null;
-
-        /// <summary>Short state of the basin map for the status command.</summary>
-        public string BasinMapState()
-        {
-            if (basinTask == null)
-            {
-                return "not started";
-            }
-
-            if (basinTask.IsFaulted)
-            {
-                return "failed (see server-main.log)";
-            }
-
-            if (!basinTask.IsCompleted)
-            {
-                return "building";
-            }
-
-            BasinMap map = basinTask.Result;
-            string source = map.LoadedFromSave ? "loaded from the save" : "built this session";
-            return $"ready, {map.Grid.Width} x {map.Grid.Height} cells of {map.Grid.CellSize} blocks, {source}, took {map.BuildSeconds:0.0} s to build";
         }
 
         /// <summary>Runs planner work off the main thread and hands the result back on the main thread.</summary>
@@ -191,7 +159,7 @@ namespace RealisticRivers.Planner
                 catch (Exception e)
                 {
                     sapi.Logger.Error("[realisticrivers] Planner task failed: {0}", e);
-                    message = "Failed: " + e.Message;
+                    message = "Failed: " + e.GetBaseException().Message;
                 }
 
                 sapi.Event.EnqueueMainThreadTask(() => onDone(message), "realisticrivers-report");
@@ -200,6 +168,11 @@ namespace RealisticRivers.Planner
 
         public override void Dispose()
         {
+            if (sapi != null && prefetchListener != 0)
+            {
+                sapi.Event.UnregisterGameTickListener(prefetchListener);
+            }
+
             cancel?.Cancel();
             cancel = null;
         }

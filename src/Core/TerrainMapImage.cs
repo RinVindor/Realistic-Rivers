@@ -78,6 +78,39 @@ namespace RealisticRivers.Core
             }
         }
 
+        /// <summary>Draws a straight line between two grid positions (fractions of a cell allowed).</summary>
+        public void Segment(double fromGridX, double fromGridZ, double toGridX, double toGridZ, int thickness, byte r, byte g, byte b)
+        {
+            double startX = fromGridX * pixelsPerCell;
+            double startZ = fromGridZ * pixelsPerCell;
+            double endX = toGridX * pixelsPerCell;
+            double endZ = toGridZ * pixelsPerCell;
+            int steps = Math.Max(1, (int)Math.Ceiling(Math.Max(Math.Abs(endX - startX), Math.Abs(endZ - startZ))));
+            int reach = Math.Max(0, thickness / 2);
+            for (int step = 0; step <= steps; step++)
+            {
+                double t = (double)step / steps;
+                int px = (int)(startX + (endX - startX) * t);
+                int pz = (int)(startZ + (endZ - startZ) * t);
+                for (int dz = -reach; dz <= reach; dz++)
+                {
+                    for (int dx = -reach; dx <= reach; dx++)
+                    {
+                        SetPixel(px + dx, pz + dz, r, g, b);
+                    }
+                }
+            }
+        }
+
+        /// <summary>Draws the outline of a rectangle given in grid positions.</summary>
+        public void Outline(double minGridX, double minGridZ, double maxGridX, double maxGridZ, byte r, byte g, byte b)
+        {
+            Segment(minGridX, minGridZ, maxGridX, minGridZ, 1, r, g, b);
+            Segment(maxGridX, minGridZ, maxGridX, maxGridZ, 1, r, g, b);
+            Segment(maxGridX, maxGridZ, minGridX, maxGridZ, 1, r, g, b);
+            Segment(minGridX, maxGridZ, minGridX, minGridZ, 1, r, g, b);
+        }
+
         private static (byte, byte, byte) CellColour(float[] heights, bool[] isSea, int gridWidth, int gridHeight, int x, int z, int seaLevel, int mapHeight, double cellSizeBlocks)
         {
             int cell = z * gridWidth + x;

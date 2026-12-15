@@ -1,0 +1,100 @@
+using System;
+using System.Text;
+using Newtonsoft.Json;
+using Vintagestory.API.Server;
+
+namespace RealisticRivers.Planner
+{
+    /// <summary>
+    /// River settings that are locked into a world the first time the mod runs in it. Chunks are carved as they
+    /// generate, so changing these later would leave rivers that stop at the edge of already generated land.
+    /// </summary>
+    public sealed class WorldRiverSettings
+    {
+        /// <summary>Savegame data key of the stored settings.</summary>
+        public const string SaveKey = "realisticrivers:worldsettings";
+
+        /// <summary>Layout version of the stored settings.</summary>
+        public const int CurrentVersion = 1;
+
+        public int Version { get; set; } = CurrentVersion;
+
+        /// <summary>Whether rivers are cut into newly generated chunks.</summary>
+        public bool CarveRivers { get; set; } = true;
+
+        /// <summary>Smallest rain-weighted drainage area, in km², that becomes a river.</summary>
+        public double MinDrainageKm2 { get; set; } = 0.5;
+
+        /// <summary>Multiplies every river's width.</summary>
+        public double WidthScale { get; set; } = 1.0;
+
+        /// <summary>Side of one river tile, in blocks. Each tile is planned on its own.</summary>
+        public int TileSize { get; set; } = 16384;
+
+        /// <summary>Side of one flow routing cell, in blocks.</summary>
+        public int CellSize { get; set; } = 64;
+
+        /// <summary>Land around a tile, in blocks, that is routed with it so rivers crossing the tile edge agree.</summary>
+        public int Halo { get; set; } = 4096;
+
+        /// <summary>Distance between planned points along a river, in blocks.</summary>
+        public int SampleSpacing { get; set; } = 8;
+
+        public static WorldRiverSettings FromConfig(RiversConfig config)
+        {
+            return new WorldRiverSettings
+            {
+                CarveRivers = config.CarveRivers,
+                MinDrainageKm2 = config.RiverMinDrainageKm2,
+                WidthScale = config.RiverWidthScale,
+            };
+        }
+
+        /// <summary>Clamps values to safe ranges and keeps the tile layout whole numbers of cells and chunks.</summary>
+        public void Validate()
+        {
+            MinDrainageKm2 = Math.Clamp(MinDrainageKm2, 0.05, 1000);
+            WidthScale = Math.Clamp(WidthScale, 0.1, 10);
+            CellSize = Math.Clamp(CellSize, 16, 256) / 16 * 16;
+            TileSize = Math.Max(2048, TileSize / 2048 * 2048);
+            Halo = Math.Clamp(Halo, 0, TileSize) / CellSize * CellSize;
+            SampleSpacing = Math.Clamp(SampleSpacing, 2, 32);
+        }
+
+        /// <summary>The settings stored in the save, or the mod config's values stored there now if the save has none.</summary>
+        public static WorldRiverSettings LoadOrLock(ICoreServerAPI api, RiversConfig config, out bool newlyLocked)
+        {
+            newlyLocked = false;
+            WorldRiverSettings settings = null;
+            byte[] data = api.WorldManager.SaveGame.GetData(SaveKey);
+            if (data != null)
+            {
+                try
+                {
+                    settings = JsonConvert.DeserializeObject<WorldRiverSettings>(Encoding.UTF8.GetString(data));
+                }
+                catch (JsonException e)
+                {
+                    api.Logger.Error("[realisticrivers] Stored river settings could not be read, using the mod config: {0}", e.Message);
+                }
+            }
+
+            if (settings == null)
+            {
+                settings = FromConfig(config);
+                settings.Validate();
+                api.WorldManager.SaveGame.StoreData(SaveKey, Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(settings)));
+                newlyLocked = true;
+                return settings;
+            }
+
+            settings.Validate();
+            return settings;
+        }
+
+        public override string ToString()
+        {
+            return $"rivers {(CarveRivers ? "on" : "off")}, from {MinDrainageKm2:0.##} km² of drainage, width x{WidthScale:0.##}, tiles {TileSize} blocks with {Halo}-block margin, {CellSize}-block routing cells";
+        }
+    }
+}

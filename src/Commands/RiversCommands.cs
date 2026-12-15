@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Text;
 using RealisticRivers.Core;
+using RealisticRivers.Gen;
 using RealisticRivers.Planner;
 using RealisticRivers.Vanilla;
 using Vintagestory.API.Common;
@@ -36,18 +37,24 @@ namespace RealisticRivers.Commands
                 .WithDescription("Realistic Rivers planner tools")
                 .RequiresPrivilege(Privilege.controlserver)
                 .BeginSubCommand("status")
-                    .WithDescription("Shows whether the river planner is running and the state of the basin map")
+                    .WithDescription("Shows whether the river planner is running, this world's river settings and planned tiles")
                     .HandleWith(OnStatus)
                 .EndSubCommand()
                 .BeginSubCommand("map")
-                    .WithDescription("Draws the whole-world basin map, or with 'detail' a close map around you, as a PNG in the game's data folder")
+                    .WithDescription("Draws the planned rivers of the 16 km tile you are in, or with 'detail' a close drainage map around you, as a PNG in the game's data folder")
                     .WithArgs(parsers.OptionalWord("detail"))
                     .HandleWith(OnMap)
                 .EndSubCommand()
                 .BeginSubCommand("here")
-                    .WithDescription("Shows the planned basin, river size and predicted terrain where you stand")
+                    .WithDescription("Shows the nearest planned river and the predicted terrain where you stand")
                     .RequiresPlayer()
                     .HandleWith(OnHere)
+                .EndSubCommand()
+                .BeginSubCommand("find")
+                    .WithDescription("Teleports you to the nearest planned river in your tile at least this many blocks wide")
+                    .RequiresPlayer()
+                    .WithArgs(parsers.OptionalDouble("minWidth", 4))
+                    .HandleWith(OnFind)
                 .EndSubCommand()
                 .BeginSubCommand("verify")
                     .WithDescription("Compares predicted terrain height and rock with the loaded chunks around you")
@@ -66,9 +73,14 @@ namespace RealisticRivers.Commands
             }
 
             VanillaWorldgenSettings settings = planner.Settings;
+            TileCache tiles = planner.Tiles;
+            (int held, int ready) = tiles.Counts();
+            long carved = api.ModLoader.GetModSystem<RiverCarverSystem>()?.ChunksCarved ?? 0;
             var report = new StringBuilder();
             report.AppendLine($"River planner is on. World {settings.MapSizeX} x {settings.MapSizeZ} blocks, height {settings.MapSizeY}, sea level {settings.SeaLevel}.");
-            report.Append("Basin map: ").Append(planner.BasinMapState()).Append('.');
+            report.AppendLine($"This world's river settings: {planner.World}.");
+            string average = tiles.TilesBuilt > 0 ? $", {tiles.TotalBuildSeconds / tiles.TilesBuilt:0.0} s each on average" : "";
+            report.Append($"Tiles: {ready} ready, {held - ready} planning; {tiles.TilesBuilt} planned this session{average}. Chunks given rivers this session: {carved}.");
             return TextCommandResult.Success(report.ToString());
         }
 
@@ -98,30 +110,25 @@ namespace RealisticRivers.Commands
                 return TextCommandResult.Success($"Drawing a {sizeKm} km detail map around you; this can take a minute.");
             }
 
-            BasinMap basin = planner.BasinMapIfReady;
-            if (basin == null)
+            if (position == null)
             {
-                return TextCommandResult.Error("The basin map is " + planner.BasinMapState() + "; try again shortly.");
+                return TextCommandResult.Error("The tile map is drawn around a player; run it in game.");
             }
 
-            planner.RunInBackground(() => DrawBasinMap(folder, basin, position), message => Reply(player, groupId, message));
-            return TextCommandResult.Success("Drawing the basin map.");
+            planner.RunInBackground(() => DrawTileMap(folder, position), message => Reply(player, groupId, message));
+            return TextCommandResult.Success("Drawing the planned rivers of your tile; if the tile is not planned yet this takes a few seconds.");
         }
 
-        private string DrawBasinMap(string folder, BasinMap basin, Vec3d position)
+        private string DrawTileMap(string folder, Vec3d position)
         {
-            PlanningGrid grid = basin.Grid;
-            int pixelsPerCell = Math.Max(1, 1000 / Math.Max(grid.Width, grid.Height));
-            TerrainMapImage image = TerrainMapImage.Render(grid.Width, grid.Height, grid.Heights, grid.Sea, grid.Receivers, grid.DrainageKm2,
-                Math.Max(planner.Config.MapMinRiverKm2, grid.CellAreaKm2 * 8), planner.Settings.SeaLevel, planner.Settings.MapSizeY, grid.CellSize, pixelsPerCell);
-            if (position != null)
-            {
-                image.Marker(position.X / grid.CellSize, position.Z / grid.CellSize);
-            }
-
-            string path = Path.Combine(folder, "basinmap.png");
+            RiverTile tile = planner.Tiles.GetForBlock((int)position.X, (int)position.Z);
+            PlanningGrid grid = tile.Grid;
+            int pixelsPerCell = Math.Max(1, 1024 / Math.Max(grid.Width, grid.Height));
+            TerrainMapImage image = RiverTileImage.Render(tile, planner.Settings.SeaLevel, planner.Settings.MapSizeY, pixelsPerCell);
+            image.Marker(RiverTileImage.GridX(grid, position.X), RiverTileImage.GridZ(grid, position.Z));
+            string path = Path.Combine(folder, $"tilemap_{tile.TileX}_{tile.TileZ}.png");
             PngWriter.Write(path, image.Width, image.Height, image.Rgb);
-            return $"Basin map saved to {path} ({grid.Width} x {grid.Height} cells of {grid.CellSize} blocks; red cross = you).";
+            return $"Tile map saved to {path}: {tile.ChainCount} river stretches, {tile.ChunkCountWithRivers} chunks with rivers, planned in {tile.BuildSeconds:0.0} s. White square = tile edge, red cross = you.";
         }
 
         private string DrawDetailMap(string folder, Vec3d position, int sizeKm)
@@ -132,8 +139,8 @@ namespace RealisticRivers.Commands
             int originX = Math.Max(0, (int)position.X - half);
             int originZ = Math.Max(0, (int)position.Z - half);
             var grid = new PlanningGrid(originX, originZ, DetailCellSize, cells, cells);
-            grid.Sample(planner.Sampler, true, planner.Config.EffectiveThreads(), default);
-            grid.Route(true);
+            grid.Sample(planner.Sampler, planner.Config.EffectiveThreads(), default);
+            grid.Route(true, RiverTilePlanner.MinOutletLakeKm2);
 
             int pixelsPerCell = Math.Max(1, 1024 / cells);
             TerrainMapImage image = TerrainMapImage.Render(grid.Width, grid.Height, grid.Heights, grid.Sea, grid.Receivers, grid.DrainageKm2,
@@ -160,69 +167,107 @@ namespace RealisticRivers.Commands
             }
 
             BlockPos pos = args.Caller.Pos.AsBlockPos;
+            int actualSurface = ActualSurfaceY(pos.X, pos.Z, out int actualRockY, out string actualRock);
+            IServerPlayer player = args.Caller.Player as IServerPlayer;
+            int groupId = args.Caller.FromChatGroupId;
+            planner.RunInBackground(() => DescribeHere(pos, actualSurface, actualRockY, actualRock), message => Reply(player, groupId, message));
+            return TextCommandResult.Success("Looking up the planned rivers here.");
+        }
+
+        private string DescribeHere(BlockPos pos, int actualSurface, int actualRockY, string actualRock)
+        {
             var report = new StringBuilder();
             report.AppendLine($"At x {pos.X}, z {pos.Z}:");
-
-            BasinMap basin = planner.BasinMapIfReady;
-            if (basin == null)
+            RiverTile tile = planner.Tiles.GetForBlock(pos.X, pos.Z);
+            int nearest = tile.NearestPoint(pos.X + 0.5, pos.Z + 0.5, 0, out double distance);
+            if (nearest < 0)
             {
-                report.AppendLine("Basin map: " + planner.BasinMapState() + ".");
+                report.AppendLine("No planned river in this tile.");
             }
             else
             {
-                AppendBasinCell(report, basin.Grid, pos);
+                double discharge = RiverHydraulics.Discharge(tile.AreaKm2[nearest]);
+                report.AppendLine($"Nearest planned river: {distance:0} blocks {Direction(tile.X[nearest] - pos.X, tile.Z[nearest] - pos.Z)}, at x {tile.X[nearest]:0}, z {tile.Z[nearest]:0}.");
+                report.AppendLine($"There: {tile.HalfWidth[nearest] * 2:0.#} blocks wide, {tile.Depth[nearest]} deep, water surface y {tile.WaterY[nearest]} (vanilla ground y {tile.GroundY[nearest]}), drains {tile.AreaKm2[nearest]:0.#} km² rain-weighted, about {discharge:0.#} m³/s.");
+            }
+
+            RiverColumn column = tile.Query(pos.X, pos.Z);
+            if (column.InChannel)
+            {
+                report.AppendLine("You are inside its channel.");
+            }
+            else if (column.Found)
+            {
+                report.AppendLine($"You are on its bank, {column.DistanceFromEdge:0} blocks from the water's edge.");
             }
 
             var noise = new WorldgenNoiseSet(planner.Settings);
-            ColumnEstimate column = planner.Sampler.ExactColumn(noise, pos.X, pos.Z);
-            int actualSurface = ActualSurfaceY(pos.X, pos.Z, out int actualRockY, out string actualRock);
-            report.Append($"Predicted vanilla surface y {column.SurfaceY}");
-            report.AppendLine(actualSurface >= 0 ? $", actual y {actualSurface}." : " (chunk not loaded).");
-            string landform = planner.Settings.Landforms.LandFormsByIndex[column.LandformIndex].Code;
-            report.AppendLine($"Landform: {landform}. Rain: {column.Rain}/255. Salt water: {(column.SaltWater ? "yes" : "no")}.");
+            ColumnEstimate predicted = planner.Sampler.ExactColumn(noise, pos.X, pos.Z);
+            report.Append($"Predicted vanilla surface y {predicted.SurfaceY}");
+            report.AppendLine(actualSurface >= 0 ? $", actual y {actualSurface} (after rivers)." : " (chunk not loaded).");
+            string landform = planner.Settings.Landforms.LandFormsByIndex[predicted.LandformIndex].Code;
+            report.AppendLine($"Landform: {landform}. Rain: {predicted.Rain}/255. Salt water: {(predicted.SaltWater ? "yes" : "no")}.");
 
-            int[] rocks = planner.Rocks.RockColumn(noise, pos.X, pos.Z, column.SurfaceY);
-            int rockY = actualRockY >= 0 && actualRockY < rocks.Length ? actualRockY : column.SurfaceY;
+            int[] rocks = planner.Rocks.RockColumn(noise, pos.X, pos.Z, predicted.SurfaceY);
+            int rockY = actualRockY >= 0 && actualRockY < rocks.Length ? actualRockY : predicted.SurfaceY;
             string predictedRock = RockSampler.RockName(api.World, rocks[Math.Clamp(rockY, 0, rocks.Length - 1)]);
             report.Append($"Predicted rock at y {rockY}: {predictedRock}");
             report.Append(actualRockY >= 0 ? $", actual {actualRock}." : ".");
-            return TextCommandResult.Success(report.ToString());
+            return report.ToString();
         }
 
-        private static void AppendBasinCell(StringBuilder report, PlanningGrid grid, BlockPos pos)
+        private TextCommandResult OnFind(TextCommandCallingArgs args)
         {
-            int cell = grid.CellAt(pos.X, pos.Z);
-            if (cell < 0)
+            planner.TryStart();
+            if (planner.UnavailableReason != null)
             {
-                report.AppendLine("Outside the basin map.");
-                return;
+                return TextCommandResult.Error("River planner is off: " + planner.UnavailableReason + ".");
             }
 
-            if (grid.Sea[cell])
+            double minWidth = Math.Max(0, (double)args[0]);
+            IServerPlayer player = args.Caller.Player as IServerPlayer;
+            if (player?.Entity == null)
             {
-                report.AppendLine($"Basin map cell ({grid.CellSize} blocks): open sea.");
-                return;
+                return TextCommandResult.Error("Run this in game.");
             }
 
-            double wetArea = grid.WetDrainageKm2[cell];
-            double discharge = RiverHydraulics.Discharge(wetArea);
-            report.AppendLine($"Basin map cell ({grid.CellSize} blocks): est. height {grid.Heights[cell]:0}, drains {grid.DrainageKm2[cell]:0} km² ({wetArea:0} km² rain-weighted), flows {FlowDirection(grid, cell)}.");
-            report.AppendLine($"A river leaving this cell: about {discharge:0.#} m³/s, {RiverHydraulics.Width(discharge):0} blocks wide, {RiverHydraulics.Depth(discharge):0.#} deep.");
+            int groupId = args.Caller.FromChatGroupId;
+            Vec3d position = args.Caller.Pos;
+            Vec3d target = null;
+            planner.RunInBackground(() =>
+            {
+                RiverTile tile = planner.Tiles.GetForBlock((int)position.X, (int)position.Z);
+                int nearest = tile.NearestPoint(position.X, position.Z, minWidth, out double distance);
+                if (nearest < 0)
+                {
+                    return $"No planned river at least {minWidth:0.#} blocks wide in this tile.";
+                }
+
+                target = new Vec3d(tile.X[nearest], tile.WaterY[nearest] + 2, tile.Z[nearest]);
+                return $"Teleporting {distance:0} blocks to a river {tile.HalfWidth[nearest] * 2:0.#} blocks wide, water at y {tile.WaterY[nearest]}. If the land there is not generated yet it is carved as it loads.";
+            }, message =>
+            {
+                Reply(player, groupId, message);
+                if (target != null)
+                {
+                    player.Entity.TeleportTo(target);
+                }
+            });
+
+            return TextCommandResult.Success("Searching for a river.");
         }
 
-        private static string FlowDirection(PlanningGrid grid, int cell)
+        private static string Direction(double dx, double dz)
         {
-            int receiver = grid.Receivers[cell];
-            if (receiver == FlowRouting.NoReceiver)
+            if (Math.Abs(dx) < 1 && Math.Abs(dz) < 1)
             {
-                return "off the map";
+                return "away";
             }
 
-            int dx = receiver % grid.Width - cell % grid.Width;
-            int dz = receiver / grid.Width - cell / grid.Width;
-            string northSouth = dz < 0 ? "north" : dz > 0 ? "south" : "";
-            string eastWest = dx > 0 ? "east" : dx < 0 ? "west" : "";
-            return northSouth + eastWest;
+            double angle = Math.Atan2(dz, dx) * 180 / Math.PI;
+            string[] names = { "east", "south-east", "south", "south-west", "west", "north-west", "north", "north-east" };
+            int sector = (int)Math.Round(angle / 45.0);
+            return names[((sector % 8) + 8) % 8] + " of you";
         }
 
         private TextCommandResult OnVerify(TextCommandCallingArgs args)
