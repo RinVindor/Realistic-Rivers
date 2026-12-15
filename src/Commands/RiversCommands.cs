@@ -56,6 +56,11 @@ namespace RealisticRivers.Commands
                     .WithArgs(parsers.OptionalDouble("minWidth", 4))
                     .HandleWith(OnFind)
                 .EndSubCommand()
+                .BeginSubCommand("markers")
+                    .WithDescription("Test worlds only: with 'on', newly generated rivers get a dark marker block on top instead of water so they stand out on the world map")
+                    .WithArgs(parsers.OptionalWord("onOrOff"))
+                    .HandleWith(OnMarkers)
+                .EndSubCommand()
                 .BeginSubCommand("verify")
                     .WithDescription("Compares predicted terrain height and rock with the loaded chunks around you")
                     .RequiresPlayer()
@@ -140,7 +145,7 @@ namespace RealisticRivers.Commands
             int originZ = Math.Max(0, (int)position.Z - half);
             var grid = new PlanningGrid(originX, originZ, DetailCellSize, cells, cells);
             grid.Sample(planner.Sampler, planner.Config.EffectiveThreads(), default);
-            grid.Route(true, RiverTilePlanner.MinOutletLakeKm2);
+            grid.Route(true, RiverTilePlanner.MinOutletLakeKm2, planner.Settings.Seed);
 
             int pixelsPerCell = Math.Max(1, 1024 / cells);
             TerrainMapImage image = TerrainMapImage.Render(grid.Width, grid.Height, grid.Heights, grid.Sea, grid.Receivers, grid.DrainageKm2,
@@ -255,6 +260,20 @@ namespace RealisticRivers.Commands
             });
 
             return TextCommandResult.Success("Searching for a river.");
+        }
+
+        private TextCommandResult OnMarkers(TextCommandCallingArgs args)
+        {
+            string choice = args[0] as string;
+            if (string.Equals(choice, "on", StringComparison.OrdinalIgnoreCase) || string.Equals(choice, "off", StringComparison.OrdinalIgnoreCase))
+            {
+                planner.Config.DebugMarkRivers = string.Equals(choice, "on", StringComparison.OrdinalIgnoreCase);
+                api.StoreModConfig(planner.Config, RiversConfig.FileName);
+            }
+
+            return TextCommandResult.Success(planner.Config.DebugMarkRivers
+                ? "River markers are on: rivers in chunks generated from now on are topped with a dark marker block instead of water. Already generated chunks do not change. Turn this off for worlds you want to keep."
+                : "River markers are off: rivers are filled with water.");
         }
 
         private static string Direction(double dx, double dz)

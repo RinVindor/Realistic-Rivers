@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.1
+- Rivers no longer run in long straight lines across flat or filled ground: water there follows a smooth pattern from the world seed.
+- Gentle meanders: every river swings sideways with a wavelength and amplitude set by its width (Leopold and Wolman 1960), varying along its length.
+- New test command `/realisticrivers markers on|off` and config `DebugMarkRivers`: tops rivers with a dark marker block so they stand out on the world map.
+- Worlds started with 0.3.0 get different river paths in chunks generated after updating.
+
 ## 0.3.0
 - Rivers are now carved into newly generated chunks: channels sized from drainage area, still water whose level steps down towards the sea, tributaries that meet their main river at its level, and sloped banks.
 - Rivers are planned in 16 km tiles (with 4 km of land around each tile) instead of one coarse whole-world map. Tiles are planned when needed and ahead of players.

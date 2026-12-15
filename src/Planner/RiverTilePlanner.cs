@@ -52,7 +52,7 @@ namespace RealisticRivers.Planner
 
             var grid = new PlanningGrid(originX, originZ, cell, width, height);
             grid.Sample(sampler, threads, cancel);
-            grid.Route(true, MinOutletLakeKm2);
+            grid.Route(true, MinOutletLakeKm2, settings.Seed);
             cancel.ThrowIfCancellationRequested();
 
             var points = new RiverTileBuilder();
@@ -105,7 +105,8 @@ namespace RealisticRivers.Planner
                     smooth[smooth.Count - 1] = new PathPoint(onParent.X, onParent.Z, end.AreaKm2);
                 }
 
-                lines[i] = smooth.Count >= 2 ? Polyline.Resample(smooth, world.SampleSpacing) : smooth;
+                List<PathPoint> resampled = smooth.Count >= 2 ? Polyline.Resample(smooth, world.SampleSpacing) : smooth;
+                lines[i] = Meander(resampled, world, sampler.Settings.Seed, chain.Parent >= 0);
             }
 
             int[][] ground = PredictGround(sampler, lines, threads, cancel);
@@ -154,6 +155,92 @@ namespace RealisticRivers.Planner
                     points.AreaKm2.Add((float)line[p].AreaKm2);
                 }
             }
+        }
+
+        /// <summary>
+        /// Bends a centre line into gentle meanders: a sideways offset that swings with a wavelength and amplitude set
+        /// by the river's width, kept within half a routing cell so the river stays in its valley. A tributary's end
+        /// stays on its parent's line.
+        /// Source: Leopold and Wolman (1960), "River meanders", Geological Society of America Bulletin 71(6):
+        /// wavelength 10.9 W^1.01, amplitude 2.7 W^1.1 (W = channel width).
+        /// </summary>
+        /// <summary>
+        /// Largest sideways swing as a share of the wavelength. Not in the source; below Leopold and Wolman's 0.25 so
+        /// small streams, whose wavelength is held at two routing cells, do not turn into tight zigzags.
+        /// </summary>
+        private const double MaxSwingPerWavelength = 0.15;
+
+        private static List<PathPoint> Meander(List<PathPoint> line, WorldRiverSettings world, int seed, bool endOnParent)
+        {
+            int count = line.Count;
+            if (count < 3)
+            {
+                return line;
+            }
+
+            double maxAmplitude = world.CellSize * 0.375;
+            double minWavelength = world.CellSize * 2;
+            double taper = world.CellSize * 0.75;
+            double phase = ValueNoise.Hash(seed, (int)Math.Floor(line[0].X), (int)Math.Floor(line[0].Z)) * 2 * Math.PI;
+            double phase0 = phase * 10;
+            double secondPhase = ValueNoise.Hash(seed + 1, (int)Math.Floor(line[0].X), (int)Math.Floor(line[0].Z)) * 2 * Math.PI;
+            var offsets = new double[count];
+            double travelled = 0;
+            double totalLength = 0;
+            for (int i = 1; i < count; i++)
+            {
+                totalLength += Distance(line[i - 1], line[i]);
+            }
+
+            for (int i = 0; i < count; i++)
+            {
+                double width = Math.Max(1, RiverHydraulics.Width(RiverHydraulics.Discharge(line[i].AreaKm2)) * world.WidthScale);
+                if (i > 0)
+                {
+                    double step = Distance(line[i - 1], line[i]);
+                    travelled += step;
+                    double wavelength = Math.Max(minWavelength, 10.9 * Math.Pow(width, 1.01));
+                    phase += 2 * Math.PI * step / wavelength;
+                }
+
+                // Real bends are irregular: the swing grows and fades along the river (slow noise along its length).
+                double wavelengthHere = Math.Max(minWavelength, 10.9 * Math.Pow(width, 1.01));
+                double envelope = 0.35 + 0.65 * ValueNoise.Sample(seed + 2, travelled / wavelengthHere, phase0, 3);
+                double amplitude = envelope * Math.Min(Math.Min(maxAmplitude, 2.7 * Math.Pow(width, 1.1)), wavelengthHere * MaxSwingPerWavelength);
+                double fade = Math.Min(1, travelled / taper);
+                if (endOnParent)
+                {
+                    fade = Math.Min(fade, (totalLength - travelled) / taper);
+                }
+
+                offsets[i] = amplitude * Math.Clamp(fade, 0, 1) * (0.75 * Math.Sin(phase) + 0.25 * Math.Sin(1.73 * phase + secondPhase));
+            }
+
+            var result = new List<PathPoint>(count);
+            for (int i = 0; i < count; i++)
+            {
+                PathPoint before = line[Math.Max(0, i - 2)];
+                PathPoint after = line[Math.Min(count - 1, i + 2)];
+                double dx = after.X - before.X;
+                double dz = after.Z - before.Z;
+                double length = Math.Sqrt(dx * dx + dz * dz);
+                if (length <= 0)
+                {
+                    result.Add(line[i]);
+                    continue;
+                }
+
+                result.Add(new PathPoint(line[i].X - dz / length * offsets[i], line[i].Z + dx / length * offsets[i], line[i].AreaKm2));
+            }
+
+            return result;
+        }
+
+        private static double Distance(PathPoint a, PathPoint b)
+        {
+            double dx = b.X - a.X;
+            double dz = b.Z - a.Z;
+            return Math.Sqrt(dx * dx + dz * dz);
         }
 
         /// <summary>Chains with a cell near the tile, plus every chain they flow into (whose water levels they need).</summary>

@@ -1,0 +1,14 @@
+{
+	"code": "rivermarker",
+	"attributes": {
+		"mapColorCode": "ink"
+	},
+	"drawtype": "Cube",
+	"blockmaterial": "Stone",
+	"textures": {
+		"all": { "base": "game:block/stone/flint" }
+	},
+	"creativeinventory": { "general": ["*"] },
+	"resistance": 1,
+	"lightAbsorption": 99
+}

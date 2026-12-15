@@ -18,6 +18,7 @@ namespace RealisticRivers.Gen
         private ICoreServerAPI sapi;
         private RiverPlannerSystem planner;
         private int waterBlockId;
+        private int markerBlockId;
         private int failuresLogged;
         private long chunksCarved;
 
@@ -48,6 +49,7 @@ namespace RealisticRivers.Gen
         {
             Block water = sapi.World.GetBlock(new AssetLocation("game:water-still-7"));
             waterBlockId = water?.BlockId ?? 0;
+            markerBlockId = sapi.World.GetBlock(new AssetLocation("realisticrivers:rivermarker"))?.BlockId ?? 0;
             if (waterBlockId == 0)
             {
                 sapi.Logger.Error("[realisticrivers] The water block game:water-still-7 was not found; rivers will not be carved.");
@@ -103,6 +105,7 @@ namespace RealisticRivers.Gen
             int baseZ = request.ChunkZ * ChunkSize;
             bool changed = false;
             int highestRain = mapChunk.YMax;
+            bool markRivers = planner.Config.DebugMarkRivers && markerBlockId != 0;
 
             for (int localZ = 0; localZ < ChunkSize; localZ++)
             {
@@ -120,6 +123,14 @@ namespace RealisticRivers.Gen
                     int solidTop = Math.Clamp(carve.SolidTop, 1, topY);
                     int waterTop = Math.Min(carve.WaterTop, topY);
                     ApplyColumn(chunks, localX, localZ, groundY, solidTop, waterTop);
+                    if (markRivers && waterTop > solidTop)
+                    {
+                        IChunkBlocks data = chunks[waterTop / ChunkSize].Data;
+                        int index = ChunkIndex3d(localX, waterTop % ChunkSize, localZ);
+                        data.SetFluid(index, 0);
+                        data[index] = markerBlockId;
+                    }
+
                     terrainHeight[column] = (ushort)solidTop;
                     int rainTop = Math.Max(solidTop, waterTop);
                     rainHeight[column] = (ushort)rainTop;

@@ -28,6 +28,12 @@ namespace RealisticRivers
         /// <summary>Plan the tiles around players in the background before their chunks generate.</summary>
         public bool PlanAheadOfPlayers { get; set; } = true;
 
+        /// <summary>
+        /// Test worlds only: tops every river channel with a dark marker block instead of water, so the rivers stand
+        /// out on the in-game world map. Affects chunks generated while it is on.
+        /// </summary>
+        public bool DebugMarkRivers { get; set; }
+
         /// <summary>Smallest drainage area, in km², drawn as a river on the detail map.</summary>
         public double MapMinRiverKm2 { get; set; } = 0.5;
 

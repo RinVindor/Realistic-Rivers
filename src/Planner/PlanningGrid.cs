@@ -99,10 +99,11 @@ namespace RealisticRivers.Planner
         /// <paramref name="minOutletKm2"/>, and (when asked) off the grid edge. Smaller ponds are crossed by the rivers
         /// that reach them, so they do not cut the drainage network into thousands of tiny basins.
         /// </summary>
-        public void Route(bool edgesAreOutlets, double minOutletKm2)
+        /// <param name="seed">World seed, for the pattern water follows across flat ground.</param>
+        public void Route(bool edgesAreOutlets, double minOutletKm2, int seed)
         {
             Outlets = LargeWater(minOutletKm2);
-            FlowRouting.Route(Width, Height, Heights, Outlets, edgesAreOutlets, out float[] filled, out int[] receivers, out int[] order);
+            FlowRouting.Route(Width, Height, Heights, Outlets, edgesAreOutlets, FlatPreference(seed), out float[] filled, out int[] receivers, out int[] order);
             FilledHeights = filled;
             Receivers = receivers;
 
@@ -117,6 +118,28 @@ namespace RealisticRivers.Planner
 
             DrainageKm2 = FlowRouting.Accumulate(receivers, order, area);
             WetDrainageKm2 = FlowRouting.Accumulate(receivers, order, wetArea);
+        }
+
+        /// <summary>
+        /// Wavelength, in blocks, of the pattern water follows across flat ground. Not in the source; about the size of
+        /// vanilla's smaller hills, so streams wander over a plain instead of crossing it in straight lines.
+        /// </summary>
+        public const double FlatPatternBlocks = 384;
+
+        /// <summary>Smooth noise per cell from world position, so every tile sees the same pattern.</summary>
+        private float[] FlatPreference(int seed)
+        {
+            var preference = new float[Width * Height];
+            for (int cellZ = 0; cellZ < Height; cellZ++)
+            {
+                for (int cellX = 0; cellX < Width; cellX++)
+                {
+                    (int x, int z) = SamplePoint(cellX, cellZ);
+                    preference[cellZ * Width + cellX] = ValueNoise.Sample(seed, x, z, FlatPatternBlocks);
+                }
+            }
+
+            return preference;
         }
 
         /// <summary>Water cells in connected bodies of at least the given area, or touching the grid edge.</summary>

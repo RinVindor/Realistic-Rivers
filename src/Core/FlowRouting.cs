@@ -27,14 +27,18 @@ namespace RealisticRivers.Core
         /// <param name="filledHeights">Heights with depressions raised to their spill level, plus a small rise so water always runs downhill.</param>
         /// <param name="receivers">Index of the neighbour each cell drains into, or <see cref="NoReceiver"/>.</param>
         /// <param name="order">Cells in the order they were reached from the outlets, so every cell comes after its receiver.</param>
-        public static void Route(int width, int height, float[] heights, bool[] isOutlet, bool edgesAreOutlets, out float[] filledHeights, out int[] receivers, out int[] order)
+        /// <param name="flatPreference">
+        /// Optional value per cell, used only on flat and filled ground: there the cells with lower values are reached
+        /// first, so water follows the low values instead of running in straight lines from the spill point.
+        /// </param>
+        public static void Route(int width, int height, float[] heights, bool[] isOutlet, bool edgesAreOutlets, float[] flatPreference, out float[] filledHeights, out int[] receivers, out int[] order)
         {
             int count = width * height;
             filledHeights = new float[count];
             receivers = new int[count];
             order = new int[count];
             var visited = new bool[count];
-            var open = new PriorityQueue<int, (float, int)>();
+            var open = new PriorityQueue<int, (float, float, int)>();
             int sequence = 0;
             int orderCount = 0;
 
@@ -48,7 +52,7 @@ namespace RealisticRivers.Core
                     visited[i] = true;
                     receivers[i] = NoReceiver;
                     filledHeights[i] = heights[i];
-                    open.Enqueue(i, (heights[i], sequence++));
+                    open.Enqueue(i, (heights[i], 0f, sequence++));
                 }
             }
 
@@ -76,9 +80,23 @@ namespace RealisticRivers.Core
 
                     visited[neighbour] = true;
                     receivers[neighbour] = cell;
-                    float raised = MathF.BitIncrement(cellHeight);
-                    filledHeights[neighbour] = Math.Max(heights[neighbour], raised);
-                    open.Enqueue(neighbour, (filledHeights[neighbour], sequence++));
+                    if (heights[neighbour] > cellHeight)
+                    {
+                        filledHeights[neighbour] = heights[neighbour];
+                        open.Enqueue(neighbour, (heights[neighbour], 0f, sequence++));
+                    }
+                    else if (flatPreference != null)
+                    {
+                        // Flat or filled: same level as the cell it drains into, ordered by preference.
+                        filledHeights[neighbour] = cellHeight;
+                        open.Enqueue(neighbour, (cellHeight, flatPreference[neighbour], sequence++));
+                    }
+                    else
+                    {
+                        // A tiny rise keeps water running away from the spill point.
+                        filledHeights[neighbour] = MathF.BitIncrement(cellHeight);
+                        open.Enqueue(neighbour, (filledHeights[neighbour], 0f, sequence++));
+                    }
                 }
             }
 
