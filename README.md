@@ -6,7 +6,7 @@ Realistic Rivers adds river systems to world generation that behave like rivers 
 - Vintage Story 1.22.7 or 1.23.x (one zip runs on both).
 
 ## Status
-Version 0.3.2 cuts the first rivers into newly generated land. The mod predicts the terrain vanilla will generate, works out where water drains in 16 km tiles, and carves each river into its chunks with a channel sized from its drainage area, water whose level only steps down towards the sea, and sloped banks. Rivers wind across flat ground and bend in gentle meanders sized from their width. Not yet done: lakes, rapids, river bed materials, ice on cold rivers, flowing current and erosion of the surrounding land.
+Version 0.3.3 cuts the first rivers into newly generated land. The mod predicts the terrain vanilla will generate, works out where water drains in 16 km tiles, and carves each river into its chunks with a channel sized from its drainage area, water whose level only steps down towards the sea, and sloped banks. Rivers wind across flat ground and bend in gentle meanders sized from their width. Not yet done: lakes, rapids, river bed materials, ice on cold rivers, flowing current and erosion of the surrounding land.
 
 Rivers only appear in chunks generated after the mod is added. Mods that replace or reshape vanilla terrain generation make the rivers miss the land they were planned for.
 

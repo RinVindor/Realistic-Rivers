@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.3
+- Test run: finds river water hidden under overhanging trees, plants or snow, checks it is at the planned level, and splits stray water into possible leaks near rivers and vanilla ponds elsewhere.
+
 ## 0.3.2
 - New `/realisticrivers testrun`: generates the land around a river and saves a map of what was really built, with the plan laid over it, plus a report (share of the planned channel holding water, stray water, terrain match away from rivers).
 - Automatic test run for test servers, switched on by `ModConfig/realisticrivers-autotest.json`.

@@ -23,6 +23,12 @@ namespace RealisticRivers.Testing
         private const int StallLimitSeconds = 180;
         private const int PredictionStep = 4;
 
+        /// <summary>How far below the rain height to look for water hidden under trees, plants or snow.</summary>
+        private const int MaxCoverDepth = 40;
+
+        /// <summary>Stray water this close to a planned river's bank counts as a possible leak.</summary>
+        private const int LeakReach = 16;
+
         private readonly RiverPlannerSystem planner;
         private readonly ICoreServerAPI api;
         private readonly int radiusChunks;
@@ -155,9 +161,9 @@ namespace RealisticRivers.Testing
                         columns.GroundY[column] = mapChunk.WorldGenTerrainHeightMap[i];
                         int rainY = mapChunk.RainHeightMap[i];
                         pos.Set(originX + localX, rainY, originZ + localZ);
-                        Block fluid = blocks.GetBlock(pos, BlockLayersAccess.Fluid);
                         columns.SurfaceY[column] = rainY;
-                        columns.Water[column] = fluid != null && fluid.IsLiquid();
+                        columns.WaterY[column] = TopWaterY(blocks, pos, rainY);
+                        columns.Water[column] = columns.WaterY[column] == rainY;
                     }
                 }
             }
@@ -168,6 +174,34 @@ namespace RealisticRivers.Testing
                 report(message);
                 Finish();
             });
+        }
+
+        /// <summary>
+        /// Highest water block in a column, looking down from the rain height through leaves, plants and air (so a
+        /// river under overhanging trees still counts), or -1 when solid ground comes first.
+        /// </summary>
+        private static int TopWaterY(IBlockAccessor blocks, BlockPos pos, int rainY)
+        {
+            for (int y = rainY; y > Math.Max(0, rainY - MaxCoverDepth); y--)
+            {
+                pos.Y = y;
+                Block fluid = blocks.GetBlock(pos, BlockLayersAccess.Fluid);
+                if (fluid != null && fluid.IsLiquid())
+                {
+                    return y;
+                }
+
+                Block solid = blocks.GetBlock(pos, BlockLayersAccess.Solid);
+                bool cover = solid == null || solid.BlockId == 0 || solid.BlockMaterial == EnumBlockMaterial.Leaves
+                    || solid.BlockMaterial == EnumBlockMaterial.Plant || solid.BlockMaterial == EnumBlockMaterial.Wood
+                    || solid.BlockMaterial == EnumBlockMaterial.Snow;
+                if (!cover)
+                {
+                    return -1;
+                }
+            }
+
+            return -1;
         }
 
         private void Finish()
@@ -185,6 +219,9 @@ namespace RealisticRivers.Testing
             int generated = 0;
             int channelColumns = 0;
             int channelWithWater = 0;
+            int channelCovered = 0;
+            int channelWrongLevel = 0;
+            int strayNearRivers = 0;
             int strayWater = 0;
             int compared = 0;
             int exact = 0;
@@ -211,7 +248,8 @@ namespace RealisticRivers.Testing
                     }
 
                     RiverColumn river = tile.Query(x, z);
-                    bool water = area.Water[column];
+                    int waterY = area.WaterY[column];
+                    bool water = waterY >= 0;
                     int surface = area.SurfaceY[column];
                     (byte r, byte g, byte b) colour;
                     if (river.InChannel && river.WaterY >= seaLevel - 1)
@@ -220,9 +258,14 @@ namespace RealisticRivers.Testing
                         if (vanillaGround >= seaLevel - 1)
                         {
                             channelColumns++;
-                            if (water)
+                            if (water && Math.Abs(waterY - river.WaterY) <= 1)
                             {
                                 channelWithWater++;
+                                channelCovered += area.Water[column] ? 0 : 1;
+                            }
+                            else if (water)
+                            {
+                                channelWrongLevel++;
                             }
                         }
 
@@ -230,10 +273,11 @@ namespace RealisticRivers.Testing
                     }
                     else if (water)
                     {
-                        bool above = surface >= seaLevel;
+                        bool above = waterY >= seaLevel;
                         if (above && !river.Found)
                         {
                             strayWater++;
+                            strayNearRivers += NearRiver(tile, x, z) ? 1 : 0;
                         }
 
                         colour = above && !river.Found ? ((byte)255, (byte)0, (byte)255) : ((byte)20, (byte)40, (byte)110);
@@ -270,15 +314,31 @@ namespace RealisticRivers.Testing
             var text = new StringBuilder();
             text.AppendLine($"Realistic Rivers test run around x {centreX}, z {centreZ}: {generated} of {side * side} columns generated.");
             text.AppendLine(channelColumns > 0
-                ? $"Planned channel on land: {channelColumns} columns, {100.0 * channelWithWater / channelColumns:0.#}% hold water."
+                ? $"Planned channel on land: {channelColumns} columns, {100.0 * channelWithWater / channelColumns:0.#}% hold water at the planned level ({channelCovered} of them under trees, plants or snow), {channelWrongLevel} hold water at another level, {channelColumns - channelWithWater - channelWrongLevel} are dry."
                 : "Planned channel on land: none in this area.");
-            text.AppendLine($"Water above sea level outside any planned river or bank: {strayWater} columns.");
+            text.AppendLine($"Water above sea level outside any planned river or bank: {strayWater} columns, {strayNearRivers} of them within {LeakReach} blocks of a bank (possible leaks; the rest are vanilla ponds and springs).");
             text.AppendLine(compared > 0
                 ? $"Terrain away from rivers vs prediction ({compared} columns): {100.0 * exact / compared:0.#}% exact, {100.0 * close / compared:0.#}% within 2 blocks, mean error {(double)totalError / compared:0.##}."
                 : "Terrain away from rivers: nothing to compare.");
             text.Append($"Map: {Path.Combine(folder, name + ".png")} (light blue = river water, red = planned channel without water, tan = banks, magenta = stray water, dark blue = sea or lake).");
             File.WriteAllText(Path.Combine(folder, name + ".txt"), text.ToString());
             return text.ToString();
+        }
+
+        private static bool NearRiver(RiverTile tile, int x, int z)
+        {
+            for (int dz = -LeakReach; dz <= LeakReach; dz += LeakReach / 2)
+            {
+                for (int dx = -LeakReach; dx <= LeakReach; dx += LeakReach / 2)
+                {
+                    if (tile.Query(x + dx, z + dz).Found)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
         }
 
         private sealed class GeneratedArea
@@ -290,6 +350,7 @@ namespace RealisticRivers.Testing
                 Side = side;
                 Generated = new bool[side * side];
                 Water = new bool[side * side];
+                WaterY = new int[side * side];
                 GroundY = new int[side * side];
                 SurfaceY = new int[side * side];
             }
@@ -298,7 +359,11 @@ namespace RealisticRivers.Testing
             public int OriginZ { get; }
             public int Side { get; }
             public bool[] Generated { get; }
+            /// <summary>Water shows at the rain height (not hidden under trees or plants).</summary>
             public bool[] Water { get; }
+
+            /// <summary>Highest water block, or -1.</summary>
+            public int[] WaterY { get; }
             public int[] GroundY { get; }
             public int[] SurfaceY { get; }
         }
