@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.6.4
+- River mouths reach the open sea. The planner sees the land on a 64-block grid, where small lakes along a coast blur into the sea, so a river could end in a coastal lake short of the sea. Each river mouth is now traced block by block on the predicted ground, across the last strip of land to open water. Part of the lakes-drain setting, so worlds started before 0.6.2 are unchanged.
+
 ## 0.6.3
 - Test marker block (`markers on`) is now bright magenta, so marked rivers stand out on the colour-accurate world map too. Its texture is written by `tools/gen_marker_texture.py`.
 

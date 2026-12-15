@@ -131,6 +131,17 @@ namespace RealisticRivers.Planner
             }
 
             int seaLevel = sampler.Settings.SeaLevel;
+            if (world.LakesDrain)
+            {
+                var noise = new WorldgenNoiseSet(sampler.Settings);
+                for (int i = 0; i < chains.Count; i++)
+                {
+                    if (lines[i] != null && lines[i].Count >= 2 && chains[i].Parent < 0 && chains[i].EndsInWater)
+                    {
+                        ExtendMouth(lines[i], sampler, noise, grid, seaLevel, world.SampleSpacing);
+                    }
+                }
+            }
 
             // Deltas: distributaries are extra lines after the chains, each remembering the river and apex it leaves from.
             var allLines = new List<List<PathPoint>>(lines);
@@ -305,6 +316,76 @@ namespace RealisticRivers.Planner
             double dx = b.X - a.X;
             double dz = b.Z - a.Z;
             return Math.Sqrt(dx * dx + dz * dz);
+        }
+
+        /// <summary>Furthest a river mouth is traced past the end of its planned line, in blocks.</summary>
+        private const double MaxMouthExtension = 768;
+
+        /// <summary>Planned points in a row that must lie over water for it to count as the open sea (64 blocks at the default spacing).</summary>
+        private const int OpenWaterPoints = 8;
+
+        /// <summary>Directions tried when tracing a mouth, in radians either side of the river's own direction.</summary>
+        private static readonly double[] MouthTurns = { 0, 0.5, -0.5, 1.0, -1.0 };
+
+        /// <summary>
+        /// Carries a river that ends in sea or lake water on the 64-block routing grid on to open water block by block.
+        /// The grid blurs small coastal lakes and the sea together, so a river can end in a lake a stone's throw from
+        /// the sea. Starting from the end, this follows the river's direction (or, failing that, up to about 60 degrees
+        /// either side) using the exact predicted ground until it has crossed land and reached a stretch of open
+        /// water; the shortest such path is added. Lines that already end in open water are left alone.
+        /// </summary>
+        private static void ExtendMouth(List<PathPoint> line, TerrainSampler sampler, WorldgenNoiseSet noise, PlanningGrid grid, int seaLevel, double spacing)
+        {
+            PathPoint end = line[line.Count - 1];
+            PathPoint before = line[Math.Max(0, line.Count - 5)];
+            double heading = Math.Atan2(end.Z - before.Z, end.X - before.X);
+            List<PathPoint> best = null;
+            foreach (double turn in MouthTurns)
+            {
+                List<PathPoint> path = TraceToOpenWater(end, heading + turn, sampler, noise, grid, seaLevel, spacing);
+                if (path != null && (best == null || path.Count < best.Count))
+                {
+                    best = path;
+                }
+            }
+
+            if (best != null)
+            {
+                line.AddRange(best);
+            }
+        }
+
+        /// <summary>Points from a mouth in one direction to open water, or null if it never gets there or crosses no land.</summary>
+        private static List<PathPoint> TraceToOpenWater(PathPoint start, double heading, TerrainSampler sampler, WorldgenNoiseSet noise, PlanningGrid grid, int seaLevel, double spacing)
+        {
+            var path = new List<PathPoint>();
+            double stepX = Math.Cos(heading) * spacing;
+            double stepZ = Math.Sin(heading) * spacing;
+            bool crossedLand = false;
+            int water = 0;
+            for (int step = 1; step * spacing <= MaxMouthExtension; step++)
+            {
+                double x = start.X + stepX * step;
+                double z = start.Z + stepZ * step;
+                if (grid.CellAt(x, z) < 0)
+                {
+                    return null;
+                }
+
+                int blockX = (int)Math.Floor(x);
+                int blockZ = (int)Math.Floor(z);
+                int ground = ErosionShift.NewSurface(sampler.ExactColumn(noise, blockX, blockZ).SurfaceY, grid.CutAt(x, z), seaLevel);
+                path.Add(new PathPoint(x, z, start.AreaKm2));
+                bool wet = ground < seaLevel - 1;
+                crossedLand |= !wet;
+                water = wet ? water + 1 : 0;
+                if (water >= OpenWaterPoints)
+                {
+                    return crossedLand ? path : null;
+                }
+            }
+
+            return null;
         }
 
         /// <summary>Points on each side used to measure the water surface slope (8 points = 64 blocks at the default spacing).</summary>
