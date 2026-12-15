@@ -21,6 +21,7 @@ namespace RealisticRivers.Planner
         public List<float> Slope { get; } = new List<float>();
         public List<float> Velocity { get; } = new List<float>();
         public List<int> ChainStart { get; } = new List<int>();
+        public List<bool> ChainIsDistributary { get; } = new List<bool>();
 
         public int SeaLevel { get; set; }
     }
@@ -115,13 +116,37 @@ namespace RealisticRivers.Planner
                 lines[i] = Meander(resampled, world, sampler.Settings.Seed, chain.Parent >= 0);
             }
 
-            int[][] ground = PredictGround(sampler, grid, lines, threads, cancel);
             int seaLevel = sampler.Settings.SeaLevel;
+
+            // Deltas: distributaries are extra lines after the chains, each remembering the river and apex it leaves from.
+            var allLines = new List<List<PathPoint>>(lines);
+            var deltaParent = new List<int>();
+            var deltaApex = new List<int>();
+            if (world.Deltas)
+            {
+                for (int i = 0; i < chains.Count; i++)
+                {
+                    if (lines[i] == null || chains[i].Parent >= 0 || !chains[i].EndsInWater)
+                    {
+                        continue;
+                    }
+
+                    List<DeltaPlanner.Distributary> branches = DeltaPlanner.Plan(lines[i], grid, seaLevel, world.SampleSpacing, world.WidthScale, sampler.Settings.Seed + i);
+                    for (int b = 0; b < branches.Count; b++)
+                    {
+                        allLines.Add(Meander(branches[b].Line, world, sampler.Settings.Seed + 977 * (b + 1), false));
+                        deltaParent.Add(i);
+                        deltaApex.Add(branches[b].ApexIndex);
+                    }
+                }
+            }
+
+            int[][] ground = PredictGround(sampler, grid, allLines.ToArray(), threads, cancel);
             points.SeaLevel = seaLevel;
             var junctionWater = new int[chains.Count][];
-            for (int i = 0; i < chains.Count; i++)
+            for (int i = 0; i < allLines.Count; i++)
             {
-                List<PathPoint> line = lines[i];
+                List<PathPoint> line = allLines[i];
                 if (line == null || line.Count < 2)
                 {
                     continue;
@@ -138,8 +163,9 @@ namespace RealisticRivers.Planner
                 }
 
                 int floor = seaLevel - 1;
-                RiverChain chain = chains[i];
-                if (chain.Parent >= 0 && junctionWater[chain.Parent] != null)
+                bool distributary = i >= chains.Count;
+                RiverChain chain = distributary ? null : chains[i];
+                if (chain != null && chain.Parent >= 0 && junctionWater[chain.Parent] != null)
                 {
                     List<PathPoint> parentLine = lines[chain.Parent];
                     PathPoint end = line[count - 1];
@@ -148,10 +174,24 @@ namespace RealisticRivers.Planner
                 }
 
                 WaterProfile.Compute(ground[i], depths, floor, out int[] waterY, out _);
-                junctionWater[i] = waterY;
+                if (distributary)
+                {
+                    // A distributary leaves the main river at its level and never stands above it.
+                    int[] mainWater = junctionWater[deltaParent[i - chains.Count]];
+                    int apexWater = mainWater != null ? mainWater[deltaApex[i - chains.Count]] : floor;
+                    for (int p = 0; p < count; p++)
+                    {
+                        waterY[p] = Math.Max(floor, Math.Min(waterY[p], apexWater));
+                    }
+                }
+                else
+                {
+                    junctionWater[i] = waterY;
+                }
 
                 float[] slopes = SurfaceSlopes(line, waterY);
                 points.ChainStart.Add(points.X.Count);
+                points.ChainIsDistributary.Add(distributary);
                 for (int p = 0; p < count; p++)
                 {
                     points.Slope.Add(slopes[p]);

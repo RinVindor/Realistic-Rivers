@@ -43,6 +43,9 @@ namespace RealisticRivers.Planner
         /// <summary>First point of each river chain; a chain's points run to the next chain's first point.</summary>
         public int[] ChainStart { get; }
 
+        /// <summary>Whether each chain is a delta distributary leaving a larger river near its mouth.</summary>
+        public bool[] ChainIsDistributary { get; }
+
         public double BuildSeconds { get; set; }
 
         private readonly Dictionary<int, int[]> segmentsByChunk;
@@ -67,6 +70,7 @@ namespace RealisticRivers.Planner
             Slope = points.Slope.ToArray();
             Velocity = points.Velocity.ToArray();
             ChainStart = points.ChainStart.ToArray();
+            ChainIsDistributary = points.ChainIsDistributary.ToArray();
             chunksPerSide = size / 32;
             segmentsByChunk = IndexSegments();
         }
@@ -126,6 +130,11 @@ namespace RealisticRivers.Planner
                     result.Depth = (int)Math.Round(Depth[start] + (Depth[end] - Depth[start]) * t);
                     result.Point = nearer;
                     result.InLake = InWater(start) && InWater(end);
+                    double dx = X[end] - X[start];
+                    double dz = Z[end] - Z[start];
+                    double length = Math.Sqrt(dx * dx + dz * dz);
+                    result.FlowX = length > 0 ? dx / length : 0;
+                    result.FlowZ = length > 0 ? dz / length : 0;
                 }
             }
 
@@ -162,6 +171,32 @@ namespace RealisticRivers.Planner
                 {
                     distance = d;
                     best = i;
+                }
+            }
+
+            return best;
+        }
+
+        /// <summary>The delta apex in this tile nearest to a block position, or -1 when the tile has no delta.</summary>
+        public int NearestDeltaApex(double blockX, double blockZ, out double distance)
+        {
+            int best = -1;
+            distance = double.MaxValue;
+            for (int chain = 0; chain < ChainStart.Length; chain++)
+            {
+                int apex = ChainStart[chain];
+                if (!ChainIsDistributary[chain] || !Contains((int)X[apex], (int)Z[apex]))
+                {
+                    continue;
+                }
+
+                double dx = X[apex] - blockX;
+                double dz = Z[apex] - blockZ;
+                double d = Math.Sqrt(dx * dx + dz * dz);
+                if (d < distance)
+                {
+                    distance = d;
+                    best = apex;
                 }
             }
 

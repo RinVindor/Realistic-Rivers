@@ -15,7 +15,7 @@ namespace RealisticRivers.Planner
         public const string SaveKey = "realisticrivers:worldsettings";
 
         /// <summary>Layout version of the stored settings.</summary>
-        public const int CurrentVersion = 2;
+        public const int CurrentVersion = 3;
 
         public int Version { get; set; } = CurrentVersion;
 
@@ -47,6 +47,12 @@ namespace RealisticRivers.Planner
         /// <summary>Deepest cut erosion may make into the land, in blocks.</summary>
         public int MaxCutDepth { get; set; } = 60;
 
+        /// <summary>
+        /// Large, slow rivers split into a delta of distributaries where they reach the sea or a big lake. Worlds whose
+        /// settings were locked before deltas existed keep this off, so their new chunks match the old ones.
+        /// </summary>
+        public bool Deltas { get; set; } = true;
+
         /// <summary>Distance between planned points along a river, in blocks.</summary>
         public int SampleSpacing { get; set; } = 8;
 
@@ -59,6 +65,7 @@ namespace RealisticRivers.Planner
                 WidthScale = config.RiverWidthScale,
                 ErosionStrength = config.ErosionStrength,
                 MaxCutDepth = config.ErosionMaxCutDepth,
+                Deltas = config.RiverDeltas,
             };
         }
 
@@ -108,13 +115,19 @@ namespace RealisticRivers.Planner
                 settings.ErosionStrength = 0;
             }
 
+            if (settings.Version < 3)
+            {
+                // Locked before deltas existed: river mouths already generated there have none.
+                settings.Deltas = false;
+            }
+
             settings.Validate();
             return settings;
         }
 
         public override string ToString()
         {
-            return $"rivers {(CarveRivers ? "on" : "off")}, from {MinDrainageKm2:0.##} km² of drainage, width x{WidthScale:0.##}, tiles {TileSize} blocks with {Halo}-block margin, {CellSize}-block routing cells, erosion x{ErosionStrength:0.##} (cuts up to {MaxCutDepth} blocks)";
+            return $"rivers {(CarveRivers ? "on" : "off")}, from {MinDrainageKm2:0.##} km² of drainage, width x{WidthScale:0.##}, tiles {TileSize} blocks with {Halo}-block margin, {CellSize}-block routing cells, erosion x{ErosionStrength:0.##} (cuts up to {MaxCutDepth} blocks), deltas {(Deltas ? "on" : "off")}";
         }
     }
 }

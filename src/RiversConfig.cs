@@ -6,7 +6,7 @@ namespace RealisticRivers
         public const string FileName = "realisticrivers.json";
 
         /// <summary>Layout version of this file; raise it and migrate when a default changes.</summary>
-        public const int CurrentVersion = 3;
+        public const int CurrentVersion = 4;
 
         public int ConfigVersion { get; set; } = CurrentVersion;
 
@@ -27,6 +27,16 @@ namespace RealisticRivers
 
         /// <summary>Deepest valley erosion may cut, in blocks. Locked into each world.</summary>
         public int ErosionMaxCutDepth { get; set; } = 60;
+
+        /// <summary>Large, slow rivers end in a delta of several channels where they reach the sea or a big lake. Locked into each world.</summary>
+        public bool RiverDeltas { get; set; } = true;
+
+        /// <summary>
+        /// Rivers carry a current: their water is vanilla's flowing water pointing downstream (rapid water on steep
+        /// reaches), which pushes swimmers and boats. Off fills rivers with still water. Affects chunks generated while
+        /// it is set; not locked into the world.
+        /// </summary>
+        public bool RiverCurrent { get; set; } = true;
 
         /// <summary>Threads the planner may use. 0 picks half the processor cores.</summary>
         public int PlannerThreads { get; set; }
@@ -59,6 +69,7 @@ namespace RealisticRivers
         {
             // Version 1 had a whole-world basin map setting, which is gone; its other settings carry over unchanged.
             // Version 3 added the erosion settings, which start at their defaults.
+            // Version 4 added RiverCurrent and RiverDeltas, which start on.
             ConfigVersion = CurrentVersion;
             RiverMinDrainageKm2 = System.Math.Clamp(RiverMinDrainageKm2, 0.05, 1000);
             RiverWidthScale = System.Math.Clamp(RiverWidthScale, 0.1, 10);

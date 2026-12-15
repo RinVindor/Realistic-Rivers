@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.0
+- Fixed strips of land cutting across rivers. Where a river runs through a small pond or a lake below sea level, vanilla's soil pass raises that ground in dry climates and closed the river off. The river's channel is now put back under water after that pass, and channels that cross land the plan took for lake are carved like any other river.
+- Rivers have a current. Their water is vanilla's flowing water pointing downstream, so it pushes swimmers and boats and sounds like a creek. Steep reaches (over 3% slope) use rapid water. Lakes and ponds the river passes through stay still. New setting `RiverCurrent` (on).
+- Deltas: large, slow rivers (100 km² of drainage or more, on a low coast) split into distributaries a little way inland, which fan out to the sea or lake at about 35 degrees either side of the main channel (Coffey and Shaw 2017). The biggest rivers get four. New setting `RiverDeltas`, locked into each world; worlds started with an earlier version keep it off.
+- Compatibility warnings: the server log and `/realisticrivers status` warn when a mod that replaces terrain generation or carves its own rivers is loaded (Rivers, RiverGen, Watersheds), and when the first chunks generated don't match the predicted terrain.
+- New `/realisticrivers seams` checks how well rivers meet where planning tiles join. The test run reports this too, plus breaks along the rivers, how much of the water flows downstream, and rapids. The automatic test can aim at a delta (`Target: "delta"`).
+
 ## 0.5.0
 - Erosion: before rivers are planned, each 16 km tile is worn down by rivers with the stream power model (Braun and Willett 2013). Hills get gullies and valleys, cut deeper in soft rock (shale, chalk, claystone, sandstone) than in hard rock (granite, chert, basalt). Land is never cut below sea level or deeper than 60 blocks.
 - A new worldgen step lowers each new chunk column to the eroded height right after vanilla builds the land, so rock layers, caves, soil and plants all follow the new valleys. Tile edges are blended so the land has no seams.

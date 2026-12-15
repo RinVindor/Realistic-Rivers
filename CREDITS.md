@@ -13,3 +13,6 @@ River science and algorithms the mod's numbers and methods come from:
 - Braun, J. and Willett, S. D. (2013). A very efficient O(n), implicit and parallel method to solve the stream power equation governing fluvial incision and landscape evolution. *Geomorphology* 180-181, 170-179. Used for the erosion solver.
 - Whipple, K. X. and Tucker, G. E. (1999). Dynamics of the stream-power river incision model. *Journal of Geophysical Research* 104(B8), 17661-17674. Used for the drainage area exponent.
 - Sklar, L. S. and Dietrich, W. E. (2001). Sediment and rock strength controls on river incision into bedrock. *Geology* 29(12), 1087-1090. Used to rank how easily each rock erodes.
+- Syvitski, J. P. M. and Saito, Y. (2007). Morphodynamics of deltas under the influence of humans. *Global and Planetary Change* 57(3-4), 261-282. Used for where deltas form (large rivers on low coasts).
+- Edmonds, D. A. and Slingerland, R. L. (2007). Mechanics of river mouth bar formation: Implications for the morphodynamics of delta distributary networks. *Journal of Geophysical Research* 112, F02034. Used for how deltas split into distributaries.
+- Coffey, T. S. and Shaw, J. B. (2017). Congruent bifurcation angles in river delta and tributary channel networks. *Geophysical Research Letters* 44. Used for the angle at which delta channels split.
