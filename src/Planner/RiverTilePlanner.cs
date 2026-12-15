@@ -18,6 +18,8 @@ namespace RealisticRivers.Planner
         public List<int> WaterY { get; } = new List<int>();
         public List<int> GroundY { get; } = new List<int>();
         public List<float> AreaKm2 { get; } = new List<float>();
+        public List<float> Slope { get; } = new List<float>();
+        public List<float> Velocity { get; } = new List<float>();
         public List<int> ChainStart { get; } = new List<int>();
     }
 
@@ -143,9 +145,12 @@ namespace RealisticRivers.Planner
                 WaterProfile.Compute(ground[i], depths, floor, out int[] waterY, out _);
                 junctionWater[i] = waterY;
 
+                float[] slopes = SurfaceSlopes(line, waterY);
                 points.ChainStart.Add(points.X.Count);
                 for (int p = 0; p < count; p++)
                 {
+                    points.Slope.Add(slopes[p]);
+                    points.Velocity.Add((float)RiverHydraulics.Velocity(depths[p], slopes[p]));
                     points.X.Add(line[p].X);
                     points.Z.Add(line[p].Z);
                     points.HalfWidth.Add(halfWidths[p]);
@@ -241,6 +246,31 @@ namespace RealisticRivers.Planner
             double dx = b.X - a.X;
             double dz = b.Z - a.Z;
             return Math.Sqrt(dx * dx + dz * dz);
+        }
+
+        /// <summary>Points on each side used to measure the water surface slope (8 points = 64 blocks at the default spacing).</summary>
+        private const int SlopeWindow = 8;
+
+        /// <summary>Water surface slope at each point, measured over a window so one-block steps average out.</summary>
+        private static float[] SurfaceSlopes(List<PathPoint> line, int[] waterY)
+        {
+            int count = line.Count;
+            var along = new double[count];
+            for (int i = 1; i < count; i++)
+            {
+                along[i] = along[i - 1] + Distance(line[i - 1], line[i]);
+            }
+
+            var slopes = new float[count];
+            for (int i = 0; i < count; i++)
+            {
+                int upstream = Math.Max(0, i - SlopeWindow);
+                int downstream = Math.Min(count - 1, i + SlopeWindow);
+                double length = along[downstream] - along[upstream];
+                slopes[i] = length > 0 ? (float)Math.Max(0, (waterY[upstream] - waterY[downstream]) / length) : 0f;
+            }
+
+            return slopes;
         }
 
         /// <summary>Chains with a cell near the tile, plus every chain they flow into (whose water levels they need).</summary>

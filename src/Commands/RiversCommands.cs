@@ -199,7 +199,7 @@ namespace RealisticRivers.Commands
             {
                 double discharge = RiverHydraulics.Discharge(tile.AreaKm2[nearest]);
                 report.AppendLine($"Nearest planned river: {distance:0} blocks {Direction(tile.X[nearest] - pos.X, tile.Z[nearest] - pos.Z)}, at x {tile.X[nearest]:0}, z {tile.Z[nearest]:0}.");
-                report.AppendLine($"There: {tile.HalfWidth[nearest] * 2:0.#} blocks wide, {tile.Depth[nearest]} deep, water surface y {tile.WaterY[nearest]} (vanilla ground y {tile.GroundY[nearest]}), drains {tile.AreaKm2[nearest]:0.#} km² rain-weighted, about {discharge:0.#} m³/s.");
+                report.AppendLine($"There: {tile.HalfWidth[nearest] * 2:0.#} blocks wide, {tile.Depth[nearest]} deep, water surface y {tile.WaterY[nearest]} (vanilla ground y {tile.GroundY[nearest]}), drains {tile.AreaKm2[nearest]:0.#} km² rain-weighted, about {discharge:0.#} m³/s, flowing {tile.Velocity[nearest]:0.##} m/s on a slope of 1 in {(tile.Slope[nearest] > 0 ? 1 / tile.Slope[nearest] : 9999):0}.");
             }
 
             RiverColumn column = tile.Query(pos.X, pos.Z);

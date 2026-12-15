@@ -34,5 +34,24 @@ namespace RealisticRivers.Core
         {
             return 0.27 * Math.Pow(Math.Max(0, discharge), 0.4);
         }
+
+        /// <summary>
+        /// Roughness of a natural channel with some stones and weeds.
+        /// Source: Chow (1959), Open-Channel Hydraulics, table 5-6: natural streams, clean and winding, n = 0.033 to
+        /// 0.045; 0.035 is used.
+        /// </summary>
+        public const double ManningRoughness = 0.035;
+
+        /// <summary>Gentlest water surface slope used for speed; flatter reaches are treated as this.</summary>
+        public const double MinSlope = 0.0002;
+
+        /// <summary>
+        /// Mean flow speed in m/s from depth (as the hydraulic radius of a wide channel) and water surface slope.
+        /// Source: Manning's equation, v = R^(2/3) S^(1/2) / n (Manning 1891; in Chow 1959, section 5-6).
+        /// </summary>
+        public static double Velocity(double depth, double slope)
+        {
+            return Math.Pow(Math.Max(0.1, depth), 2.0 / 3.0) * Math.Sqrt(Math.Max(MinSlope, slope)) / ManningRoughness;
+        }
     }
 }

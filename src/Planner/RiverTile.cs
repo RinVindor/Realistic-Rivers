@@ -31,6 +31,12 @@ namespace RealisticRivers.Planner
         /// <summary>Rain-weighted drainage area at each point, in km².</summary>
         public float[] AreaKm2 { get; }
 
+        /// <summary>Water surface slope at each point (drop per block, averaged over about 128 blocks).</summary>
+        public float[] Slope { get; }
+
+        /// <summary>Mean flow speed at each point, in m/s.</summary>
+        public float[] Velocity { get; }
+
         /// <summary>First point of each river chain; a chain's points run to the next chain's first point.</summary>
         public int[] ChainStart { get; }
 
@@ -54,6 +60,8 @@ namespace RealisticRivers.Planner
             WaterY = points.WaterY.ToArray();
             GroundY = points.GroundY.ToArray();
             AreaKm2 = points.AreaKm2.ToArray();
+            Slope = points.Slope.ToArray();
+            Velocity = points.Velocity.ToArray();
             ChainStart = points.ChainStart.ToArray();
             chunksPerSide = size / 32;
             segmentsByChunk = IndexSegments();

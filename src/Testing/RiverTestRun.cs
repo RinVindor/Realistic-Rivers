@@ -164,6 +164,13 @@ namespace RealisticRivers.Testing
                         columns.SurfaceY[column] = rainY;
                         columns.WaterY[column] = TopWaterY(blocks, pos, rainY);
                         columns.Water[column] = columns.WaterY[column] == rainY;
+                        columns.Bed[column] = BedKind(blocks, pos, columns.GroundY[column]);
+                        if (columns.WaterY[column] >= 0)
+                        {
+                            pos.Y = columns.WaterY[column];
+                            string top = blocks.GetBlock(pos, BlockLayersAccess.Fluid)?.Code?.Path;
+                            columns.Ice[column] = top != null && top.StartsWith("lakeice", StringComparison.Ordinal);
+                        }
                     }
                 }
             }
@@ -186,7 +193,8 @@ namespace RealisticRivers.Testing
             {
                 pos.Y = y;
                 Block fluid = blocks.GetBlock(pos, BlockLayersAccess.Fluid);
-                if (fluid != null && fluid.IsLiquid())
+                // Water, or ice on a frozen river (vanilla keeps lake ice in the fluid layer).
+                if (fluid != null && fluid.BlockId != 0)
                 {
                     return y;
                 }
@@ -202,6 +210,29 @@ namespace RealisticRivers.Testing
             }
 
             return -1;
+        }
+
+        /// <summary>What the top solid block is: 1 gravel, 2 sand, 3 rock, 0 anything else.</summary>
+        private static byte BedKind(IBlockAccessor blocks, BlockPos pos, int groundY)
+        {
+            pos.Y = groundY;
+            string path = blocks.GetBlock(pos, BlockLayersAccess.Solid)?.Code?.Path;
+            if (path == null)
+            {
+                return 0;
+            }
+
+            if (path.StartsWith("gravel-", StringComparison.Ordinal))
+            {
+                return 1;
+            }
+
+            if (path.StartsWith("sand-", StringComparison.Ordinal))
+            {
+                return 2;
+            }
+
+            return path.StartsWith("rock-", StringComparison.Ordinal) ? (byte)3 : (byte)0;
         }
 
         private void Finish()
@@ -220,6 +251,10 @@ namespace RealisticRivers.Testing
             int channelColumns = 0;
             int channelWithWater = 0;
             int channelCovered = 0;
+            int gravelBeds = 0;
+            int sandBeds = 0;
+            int rockBeds = 0;
+            int iced = 0;
             int channelWrongLevel = 0;
             int strayNearRivers = 0;
             int strayWater = 0;
@@ -258,6 +293,10 @@ namespace RealisticRivers.Testing
                         if (vanillaGround >= seaLevel - 1)
                         {
                             channelColumns++;
+                            gravelBeds += area.Bed[column] == 1 ? 1 : 0;
+                            sandBeds += area.Bed[column] == 2 ? 1 : 0;
+                            rockBeds += area.Bed[column] == 3 ? 1 : 0;
+                            iced += area.Ice[column] ? 1 : 0;
                             if (water && Math.Abs(waterY - river.WaterY) <= 1)
                             {
                                 channelWithWater++;
@@ -316,6 +355,11 @@ namespace RealisticRivers.Testing
             text.AppendLine(channelColumns > 0
                 ? $"Planned channel on land: {channelColumns} columns, {100.0 * channelWithWater / channelColumns:0.#}% hold water at the planned level ({channelCovered} of them under trees, plants or snow), {channelWrongLevel} hold water at another level, {channelColumns - channelWithWater - channelWrongLevel} are dry."
                 : "Planned channel on land: none in this area.");
+            if (channelColumns > 0)
+            {
+                text.AppendLine($"Channel bed (top block): {100.0 * gravelBeds / channelColumns:0.#}% gravel, {100.0 * sandBeds / channelColumns:0.#}% sand, {100.0 * rockBeds / channelColumns:0.#}% bare rock, the rest other blocks or boulders. Frozen surface: {100.0 * iced / channelColumns:0.#}%.");
+            }
+
             text.AppendLine($"Water above sea level outside any planned river or bank: {strayWater} columns, {strayNearRivers} of them within {LeakReach} blocks of a bank (possible leaks; the rest are vanilla ponds and springs).");
             text.AppendLine(compared > 0
                 ? $"Terrain away from rivers vs prediction ({compared} columns): {100.0 * exact / compared:0.#}% exact, {100.0 * close / compared:0.#}% within 2 blocks, mean error {(double)totalError / compared:0.##}."
@@ -351,6 +395,8 @@ namespace RealisticRivers.Testing
                 Generated = new bool[side * side];
                 Water = new bool[side * side];
                 WaterY = new int[side * side];
+                Bed = new byte[side * side];
+                Ice = new bool[side * side];
                 GroundY = new int[side * side];
                 SurfaceY = new int[side * side];
             }
@@ -361,6 +407,12 @@ namespace RealisticRivers.Testing
             public bool[] Generated { get; }
             /// <summary>Water shows at the rain height (not hidden under trees or plants).</summary>
             public bool[] Water { get; }
+
+            /// <summary>Top solid block kind, see <see cref="BedKind"/>.</summary>
+            public byte[] Bed { get; }
+
+            /// <summary>The top of the water is ice.</summary>
+            public bool[] Ice { get; }
 
             /// <summary>Highest water block, or -1.</summary>
             public int[] WaterY { get; }

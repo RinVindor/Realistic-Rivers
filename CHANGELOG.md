@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0
+- Every river now has a flow speed from its slope and depth (Manning's equation). `/realisticrivers here` shows it.
+- River beds are loose material of the local rock: gravel where the water runs fast, sand where it runs slowly (Hjulström 1935).
+- Steep reaches (over 3% slope) get scattered boulders standing in the water.
+- Rivers freeze over in cold climates and at height, using vanilla's lake ice rule at the river's own level.
+- The test run reports bed materials and frozen share.
+
 ## 0.3.4
 - Fixed dry river reaches near sea level (often below a lake): vanilla's soil layer pass raises ground below sea level in dry climates and filled those channels with rock. Such channels are now restored right after that pass.
 
