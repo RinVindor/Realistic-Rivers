@@ -49,6 +49,13 @@ namespace RealisticRivers.Planner
         public double BuildSeconds { get; set; }
 
         private readonly Dictionary<int, int[]> segmentsByChunk;
+
+        /// <summary>Downstream direction at each point, averaged over the points either side so it turns smoothly.</summary>
+        private readonly double[] flowX;
+        private readonly double[] flowZ;
+
+        /// <summary>Points either side used to average a river's direction (16 blocks each way at the default spacing).</summary>
+        private const int DirectionReach = 2;
         private readonly int chunksPerSide;
 
         public RiverTile(int tileX, int tileZ, int size, PlanningGrid grid, RiverTileBuilder points)
@@ -73,6 +80,7 @@ namespace RealisticRivers.Planner
             ChainIsDistributary = points.ChainIsDistributary.ToArray();
             chunksPerSide = size / 32;
             segmentsByChunk = IndexSegments();
+            (flowX, flowZ) = Directions();
         }
 
         public int PointCount => X.Length;
@@ -130,8 +138,8 @@ namespace RealisticRivers.Planner
                     result.Depth = (int)Math.Round(Depth[start] + (Depth[end] - Depth[start]) * t);
                     result.Point = nearer;
                     result.InLake = InWater(start) && InWater(end);
-                    double dx = X[end] - X[start];
-                    double dz = Z[end] - Z[start];
+                    double dx = flowX[start] + (flowX[end] - flowX[start]) * t;
+                    double dz = flowZ[start] + (flowZ[end] - flowZ[start]) * t;
                     double length = Math.Sqrt(dx * dx + dz * dz);
                     result.FlowX = length > 0 ? dx / length : 0;
                     result.FlowZ = length > 0 ? dz / length : 0;
@@ -218,6 +226,29 @@ namespace RealisticRivers.Planner
         private static int TerrainFloorDiv(int block)
         {
             return block >= 0 ? block / 32 : (block - 31) / 32;
+        }
+
+        private (double[] X, double[] Z) Directions()
+        {
+            var dirX = new double[X.Length];
+            var dirZ = new double[X.Length];
+            for (int chain = 0; chain < ChainStart.Length; chain++)
+            {
+                int first = ChainStart[chain];
+                int last = ChainEnd(chain) - 1;
+                for (int point = first; point <= last; point++)
+                {
+                    int before = Math.Max(first, point - DirectionReach);
+                    int after = Math.Min(last, point + DirectionReach);
+                    double dx = X[after] - X[before];
+                    double dz = Z[after] - Z[before];
+                    double length = Math.Sqrt(dx * dx + dz * dz);
+                    dirX[point] = length > 0 ? dx / length : 0;
+                    dirZ[point] = length > 0 ? dz / length : 0;
+                }
+            }
+
+            return (dirX, dirZ);
         }
 
         private Dictionary<int, int[]> IndexSegments()

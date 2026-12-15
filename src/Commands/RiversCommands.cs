@@ -185,7 +185,7 @@ namespace RealisticRivers.Commands
             int originZ = Math.Max(0, (int)position.Z - half);
             var grid = new PlanningGrid(originX, originZ, DetailCellSize, cells, cells);
             grid.Sample(planner.Sampler, planner.Config.EffectiveThreads(), default);
-            grid.Route(true, RiverTilePlanner.MinOutletLakeKm2, planner.Settings.Seed);
+            grid.Route(true, RiverTilePlanner.OutletKm2(planner.World), planner.Settings.Seed);
 
             int pixelsPerCell = Math.Max(1, 1024 / cells);
             TerrainMapImage image = TerrainMapImage.Render(grid.Width, grid.Height, grid.Heights, grid.Sea, grid.Receivers, grid.DrainageKm2,

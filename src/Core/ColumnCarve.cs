@@ -56,7 +56,7 @@ namespace RealisticRivers.Core
         /// </summary>
         public bool KeepUnderwater;
 
-        /// <summary>The water is still (a lake or pond the river passes through) instead of flowing.</summary>
+        /// <summary>The water is still (a lake the river passes through) instead of flowing.</summary>
         public bool StillWater;
 
         public bool Changes(int groundY)
@@ -87,7 +87,7 @@ namespace RealisticRivers.Core
                 {
                     result.WaterTop = lakeLevel;
                     result.KeepUnderwater = true;
-                    result.StillWater = true;
+                    result.StillWater = river.InLake;
                 }
 
                 return result;
@@ -98,7 +98,6 @@ namespace RealisticRivers.Core
                 int waterY = river.InLake ? lakeLevel : river.WaterY;
                 result.SolidTop = ChannelShape.BedTop(river.Distance, river.HalfWidth, waterY, river.Depth);
                 result.WaterTop = waterY;
-                result.StillWater = river.InLake;
                 return result;
             }
 

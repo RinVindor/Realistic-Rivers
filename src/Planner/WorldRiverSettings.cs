@@ -15,7 +15,7 @@ namespace RealisticRivers.Planner
         public const string SaveKey = "realisticrivers:worldsettings";
 
         /// <summary>Layout version of the stored settings.</summary>
-        public const int CurrentVersion = 3;
+        public const int CurrentVersion = 4;
 
         public int Version { get; set; } = CurrentVersion;
 
@@ -52,6 +52,13 @@ namespace RealisticRivers.Planner
         /// settings were locked before deltas existed keep this off, so their new chunks match the old ones.
         /// </summary>
         public bool Deltas { get; set; } = true;
+
+        /// <summary>
+        /// Lakes fill and spill: a river flowing into a lake leaves it again at its lowest shore and carries on to the
+        /// sea, instead of ending there. Worlds whose settings were locked before this existed keep rivers ending in
+        /// lakes, so their new chunks match the old ones.
+        /// </summary>
+        public bool LakesDrain { get; set; } = true;
 
         /// <summary>Distance between planned points along a river, in blocks.</summary>
         public int SampleSpacing { get; set; } = 8;
@@ -121,13 +128,19 @@ namespace RealisticRivers.Planner
                 settings.Deltas = false;
             }
 
+            if (settings.Version < 4)
+            {
+                // Locked before lakes drained: rivers there end in lakes.
+                settings.LakesDrain = false;
+            }
+
             settings.Validate();
             return settings;
         }
 
         public override string ToString()
         {
-            return $"rivers {(CarveRivers ? "on" : "off")}, from {MinDrainageKm2:0.##} km² of drainage, width x{WidthScale:0.##}, tiles {TileSize} blocks with {Halo}-block margin, {CellSize}-block routing cells, erosion x{ErosionStrength:0.##} (cuts up to {MaxCutDepth} blocks), deltas {(Deltas ? "on" : "off")}";
+            return $"rivers {(CarveRivers ? "on" : "off")}, from {MinDrainageKm2:0.##} km² of drainage, width x{WidthScale:0.##}, tiles {TileSize} blocks with {Halo}-block margin, {CellSize}-block routing cells, erosion x{ErosionStrength:0.##} (cuts up to {MaxCutDepth} blocks), deltas {(Deltas ? "on" : "off")}, lakes {(LakesDrain ? "drain to the sea" : "end rivers")}";
         }
     }
 }

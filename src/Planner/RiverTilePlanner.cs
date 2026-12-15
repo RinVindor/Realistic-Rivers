@@ -42,6 +42,20 @@ namespace RealisticRivers.Planner
         /// </summary>
         public const double MinOutletLakeKm2 = 1.0;
 
+        /// <summary>
+        /// Smallest body of water, in km², that rivers end in when lakes drain (see
+        /// <see cref="WorldRiverSettings.LakesDrain"/>): the sea, or an inland sea. Smaller lakes fill up and spill, so a
+        /// river entering one leaves it again at its lowest shore and carries on to the sea, as lakes in wet climates
+        /// do. Not in the source; well above vanilla's largest lakes and well below its oceans.
+        /// </summary>
+        public const double MinOceanKm2 = 100.0;
+
+        /// <summary>Smallest water body rivers end in, for a world's settings.</summary>
+        public static double OutletKm2(WorldRiverSettings world)
+        {
+            return world.LakesDrain ? MinOceanKm2 : MinOutletLakeKm2;
+        }
+
         public static RiverTile Build(TerrainSampler sampler, WorldRiverSettings world, int tileX, int tileZ, int threads, CancellationToken cancel)
         {
             var watch = Stopwatch.StartNew();
@@ -59,7 +73,7 @@ namespace RealisticRivers.Planner
             grid.Sample(sampler, threads, cancel, world.ErosionStrength > 0);
             grid.Erode(world.ErosionStrength, world.MaxCutDepth, settings.SeaLevel, MinOutletLakeKm2, settings.Seed);
             cancel.ThrowIfCancellationRequested();
-            grid.Route(true, MinOutletLakeKm2, settings.Seed);
+            grid.Route(true, OutletKm2(world), settings.Seed);
             cancel.ThrowIfCancellationRequested();
 
             var points = new RiverTileBuilder();

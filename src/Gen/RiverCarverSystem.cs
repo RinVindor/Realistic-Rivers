@@ -141,6 +141,7 @@ namespace RealisticRivers.Gen
                         // Already under a pond: nothing to cut, but the water must survive vanilla's soil pass.
                         int pondTop = Math.Min(carve.WaterTop, topY);
                         bool pondFreezes = RiverBed.Freezes(climateCorners, localX, localZ, pondTop, seaLevel) && bed.IceBlockId != 0;
+                        int pondFluid = water.For(river, carve.StillWater, tile.Slope[river.Point], baseX + localX, baseZ + localZ);
                         sunken ??= new List<SunkenColumn>();
                         sunken.Add(new SunkenColumn
                         {
@@ -148,8 +149,8 @@ namespace RealisticRivers.Gen
                             BedTop = groundY,
                             WaterTop = pondTop,
                             Marked = markRivers,
-                            Fluid = water.StillId,
-                            TopFluid = markRivers ? 0 : pondFreezes ? bed.IceBlockId : water.StillId,
+                            Fluid = pondFluid,
+                            TopFluid = markRivers ? 0 : pondFreezes ? bed.IceBlockId : pondFluid,
                         });
                         continue;
                     }
@@ -161,7 +162,7 @@ namespace RealisticRivers.Gen
 
                     int solidTop = Math.Clamp(carve.SolidTop, 1, topY);
                     int waterTop = Math.Min(carve.WaterTop, topY);
-                    int fluid = water.For(river, carve.StillWater, tile.Slope[river.Point]);
+                    int fluid = water.For(river, carve.StillWater, tile.Slope[river.Point], baseX + localX, baseZ + localZ);
                     ApplyColumn(chunks, localX, localZ, groundY, solidTop, waterTop, fluid);
                     int topFluid = fluid;
                     if (waterTop > solidTop)

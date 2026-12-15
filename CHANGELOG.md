@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.2
+- Lakes fill and spill: a river flowing into a lake now leaves it again at its lowest shore and carries on to the sea, instead of ending in the lake. Only the sea (or an inland sea of 100 km² or more) ends a river. Locked into each world; worlds started with an earlier version keep rivers ending in lakes.
+- The current no longer turns in 45 degree bands at bends. Vanilla water only flows in eight directions, so where a river points between two of them its water is an even, fine mix of both, weighted by its true direction, and the direction now turns smoothly along the river instead of jumping at each planned point.
+- Stretches of river through small ponds flow like the rest of the river instead of being still water; only lakes the river crosses stay still.
+
 ## 0.6.1
 - Test run: counts the current in rivers at sea level too (most lowland rivers), and reports still water columns; the delta target now searches the eight tiles around spawn as well.
 
