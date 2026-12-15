@@ -6,7 +6,7 @@ namespace RealisticRivers
         public const string FileName = "realisticrivers.json";
 
         /// <summary>Layout version of this file; raise it and migrate when a default changes.</summary>
-        public const int CurrentVersion = 4;
+        public const int CurrentVersion = 5;
 
         public int ConfigVersion { get; set; } = CurrentVersion;
 
@@ -48,10 +48,10 @@ namespace RealisticRivers
         public bool PlanAheadOfPlayers { get; set; } = true;
 
         /// <summary>
-        /// Test worlds only: tops every river channel with a dark marker block instead of water, so the rivers stand
-        /// out on the in-game world map. Affects chunks generated while it is on.
+        /// For testing: new worlds start with river water tinted light magenta, so rivers are easy to spot in game and
+        /// on the world map. Each world keeps its own setting, switched with "/realisticrivers tint".
         /// </summary>
-        public bool DebugMarkRivers { get; set; }
+        public bool DebugTintRivers { get; set; }
 
         /// <summary>Smallest drainage area, in km², drawn as a river on the detail map.</summary>
         public double MapMinRiverKm2 { get; set; } = 0.5;
@@ -70,6 +70,7 @@ namespace RealisticRivers
             // Version 1 had a whole-world basin map setting, which is gone; its other settings carry over unchanged.
             // Version 3 added the erosion settings, which start at their defaults.
             // Version 4 added RiverCurrent and RiverDeltas, which start on.
+            // Version 5 replaced the river marker blocks (DebugMarkRivers) with tinted river water (DebugTintRivers), off.
             ConfigVersion = CurrentVersion;
             RiverMinDrainageKm2 = System.Math.Clamp(RiverMinDrainageKm2, 0.05, 1000);
             RiverWidthScale = System.Math.Clamp(RiverWidthScale, 0.1, 10);

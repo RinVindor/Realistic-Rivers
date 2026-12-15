@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using System.Threading;
+using RealisticRivers.Blocks;
 using RealisticRivers.Commands;
 using RealisticRivers.Core;
 using RealisticRivers.Gen;
@@ -285,7 +286,10 @@ namespace RealisticRivers.Testing
             return -1;
         }
 
-        /// <summary>Flow direction index of a water block (see <see cref="RiverWater.DirectionIndex"/>), -1 for still water or none.</summary>
+        /// <summary>
+        /// Flow direction of a water block in 15 degree steps clockwise from north (see <see cref="RiverWater.StepIndex"/>),
+        /// -1 for still water or none, and whether it is rapid water. Reads the mod's river water and vanilla's water.
+        /// </summary>
         private static (sbyte Direction, bool Rapid) FlowOf(string path)
         {
             if (path == null)
@@ -294,20 +298,25 @@ namespace RealisticRivers.Testing
             }
 
             string[] parts = path.Split('-');
-            if (parts.Length != 3 || (parts[0] != "water" && parts[0] != "rapidwater"))
+            string flow;
+            bool rapid;
+            if (parts.Length == 5 && parts[0] == RiverWaterCodes.Family)
+            {
+                flow = parts[3];
+                rapid = parts[2] == RiverWaterCodes.RapidSpeed;
+            }
+            else if (parts.Length == 3 && (parts[0] == "water" || parts[0] == "rapidwater"))
+            {
+                flow = parts[1];
+                rapid = parts[0] == "rapidwater";
+            }
+            else
             {
                 return (-1, false);
             }
 
-            for (int i = 0; i < 8; i++)
-            {
-                if (parts[1] == RiverWater.DirectionCode(i))
-                {
-                    return ((sbyte)i, parts[0] == "rapidwater");
-                }
-            }
-
-            return (-1, false);
+            double? degrees = RiverWaterCodes.Degrees(flow);
+            return degrees == null ? ((sbyte)-1, false) : ((sbyte)Math.Round(degrees.Value / RiverWaterCodes.StepDegrees), rapid);
         }
 
         /// <summary>What the top solid block is: 1 gravel, 2 sand, 3 rock, 0 anything else.</summary>
@@ -354,9 +363,7 @@ namespace RealisticRivers.Testing
             int rockBeds = 0;
             int iced = 0;
             int channelWrongLevel = 0;
-            int flowingColumns = 0;
-            int flowingDownstream = 0;
-            int rapidColumns = 0;
+            var flow = new FlowCounts();
             int stillColumns = 0;
             int strayNearRivers = 0;
             int strayWater = 0;
@@ -410,7 +417,7 @@ namespace RealisticRivers.Testing
                             if (!river.InLake)
                             {
                                 stillColumns += area.Flow[column] < 0 ? 1 : 0;
-                                CountFlow(area.Flow[column], area.Rapid[column], river, ref flowingColumns, ref flowingDownstream, ref rapidColumns);
+                                CountFlow(area.Flow[column], area.Rapid[column], river, flow);
                             }
                         }
                         else if (water)
@@ -480,9 +487,9 @@ namespace RealisticRivers.Testing
             summary.AppendLine(checkedPoints > 0
                 ? $"Breaks along the rivers: {breaks} ({dryPoints} of {checkedPoints} centre-line points without water)."
                 : "Breaks along the rivers: no centre-line points in this area.");
-            if (flowingColumns > 0 || channelWithWater > 0)
+            if (flow.Flowing > 0 || channelWithWater > 0)
             {
-                summary.AppendLine($"Current: {flowingColumns} river water columns outside lakes flow and {stillColumns} are still; {(flowingColumns > 0 ? 100.0 * flowingDownstream / flowingColumns : 0):0.#}% of the flowing ones point downstream (within 45 degrees of the plan); {rapidColumns} are rapids.");
+                summary.AppendLine($"Current: {flow.Flowing} river water columns outside lakes flow and {stillColumns} are still; {(flow.Flowing > 0 ? 100.0 * flow.Downstream / flow.Flowing : 0):0.#}% of the flowing ones point downstream (within 45 degrees of the plan) and {(flow.Flowing > 0 ? 100.0 * flow.Matching / flow.Flowing : 0):0.#}% match the planned direction to the nearest 15 degrees; {flow.Rapid} are rapids.");
             }
 
             int shoreSides = shoreSteps[0] + shoreSteps[1] + shoreSteps[2];
@@ -506,22 +513,24 @@ namespace RealisticRivers.Testing
             return summary.ToString();
         }
 
-        /// <summary>Counts a flowing river column and whether its flow points downstream, within one compass step of the plan.</summary>
-        private static void CountFlow(sbyte direction, bool rapid, RiverColumn river, ref int flowing, ref int downstream, ref int rapids)
+        /// <summary>
+        /// Counts a flowing river column, whether its flow points downstream (within 45 degrees of the plan) and whether
+        /// it matches the plan's direction to the nearest 15 degree step.
+        /// </summary>
+        private static void CountFlow(sbyte direction, bool rapid, RiverColumn river, FlowCounts counts)
         {
             if (direction < 0)
             {
                 return;
             }
 
-            flowing++;
-            rapids += rapid ? 1 : 0;
-            int planned = RiverWater.DirectionIndex(river.FlowX, river.FlowZ);
-            int difference = Math.Abs(direction - planned) % 8;
-            if (Math.Min(difference, 8 - difference) <= 1)
-            {
-                downstream++;
-            }
+            counts.Flowing++;
+            counts.Rapid += rapid ? 1 : 0;
+            int planned = RiverWater.StepIndex(river.FlowX, river.FlowZ);
+            int difference = Math.Abs(direction - planned) % RiverWaterCodes.Directions;
+            difference = Math.Min(difference, RiverWaterCodes.Directions - difference);
+            counts.Downstream += difference * RiverWaterCodes.StepDegrees <= 45 ? 1 : 0;
+            counts.Matching += difference == 0 ? 1 : 0;
         }
 
         /// <summary>
@@ -636,6 +645,15 @@ namespace RealisticRivers.Testing
             }
 
             return false;
+        }
+
+        /// <summary>Tallies of the river water's current over the checked channel columns.</summary>
+        private sealed class FlowCounts
+        {
+            public int Flowing;
+            public int Downstream;
+            public int Matching;
+            public int Rapid;
         }
 
         private sealed class GeneratedArea

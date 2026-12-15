@@ -1,0 +1,366 @@
+{
+	"code": "riverwater",
+	"classByType": {
+		"riverwater-*-*-d-*": "BlockWaterfall",
+		"riverwater-*-*-still-*": "BlockWater",
+		"*": "RealisticRivers.RiverWater"
+	},
+	"variantgroups": [
+		{
+			"code": "tint",
+			"states": [
+				"plain",
+				"debug"
+			]
+		},
+		{
+			"code": "speed",
+			"states": [
+				"calm",
+				"rapid"
+			]
+		},
+		{
+			"code": "flow",
+			"states": [
+				"n",
+				"ne",
+				"e",
+				"se",
+				"s",
+				"sw",
+				"w",
+				"nw",
+				"d",
+				"still",
+				"a015",
+				"a030",
+				"a060",
+				"a075",
+				"a105",
+				"a120",
+				"a150",
+				"a165",
+				"a195",
+				"a210",
+				"a240",
+				"a255",
+				"a285",
+				"a300",
+				"a330",
+				"a345"
+			]
+		},
+		{
+			"code": "height",
+			"states": [
+				"1",
+				"2",
+				"3",
+				"4",
+				"5",
+				"6",
+				"7"
+			]
+		}
+	],
+	"skipVariants": [
+		"riverwater-*-*-a*-1",
+		"riverwater-*-*-a*-2",
+		"riverwater-*-*-a*-3",
+		"riverwater-*-*-a*-4",
+		"riverwater-*-*-a*-5",
+		"riverwater-*-*-a*-6"
+	],
+	"behaviorsByType": {
+		"riverwater-*-calm-*": [
+			{
+				"name": "FiniteSpreadingLiquid",
+				"properties": {
+					"spreadDelay": 75,
+					"liquidCollisionSound": "sizzle",
+					"sourceReplacementCode": "game:rock-obsidian",
+					"flowingReplacementCode": "game:rock-basalt",
+					"collidesWith": "lava"
+				}
+			}
+		],
+		"riverwater-*-rapid-*": [
+			{
+				"name": "FiniteSpreadingLiquid",
+				"properties": {
+					"spreadDelay": 50,
+					"liquidCollisionSound": "sizzle",
+					"sourceReplacementCode": "game:rock-obsidian",
+					"flowingReplacementCode": "game:rock-basalt",
+					"collidesWith": "lava",
+					"multiplySpread": false
+				}
+			}
+		]
+	},
+	"attributesByType": {
+		"riverwater-*-calm-d-*": {
+			"smothersFire": true,
+			"riverPush": 0.0015,
+			"pushVector": {
+				"x": 0,
+				"y": -0.003,
+				"z": 0
+			},
+			"waterTightContainerProps": {
+				"containable": true,
+				"itemsPerLitre": 0.001,
+				"whenFilled": {
+					"stack": {
+						"type": "item",
+						"code": "game:waterportion"
+					}
+				}
+			}
+		},
+		"riverwater-*-rapid-d-*": {
+			"smothersFire": true,
+			"riverPush": 0.004,
+			"flowSpeed": 2,
+			"pushVector": {
+				"x": 0,
+				"y": -0.006,
+				"z": 0
+			},
+			"waterTightContainerProps": {
+				"containable": true,
+				"itemsPerLitre": 0.001,
+				"whenFilled": {
+					"stack": {
+						"type": "item",
+						"code": "game:waterportion"
+					}
+				}
+			}
+		},
+		"riverwater-*-calm-*": {
+			"smothersFire": true,
+			"riverPush": 0.0015,
+			"waterTightContainerProps": {
+				"containable": true,
+				"itemsPerLitre": 0.001,
+				"whenFilled": {
+					"stack": {
+						"type": "item",
+						"code": "game:waterportion"
+					}
+				}
+			}
+		},
+		"riverwater-*-rapid-*": {
+			"smothersFire": true,
+			"riverPush": 0.004,
+			"flowSpeed": 2,
+			"waterTightContainerProps": {
+				"containable": true,
+				"itemsPerLitre": 0.001,
+				"whenFilled": {
+					"stack": {
+						"type": "item",
+						"code": "game:waterportion"
+					}
+				}
+			}
+		}
+	},
+	"shape": {
+		"base": "game:block/basic/cube"
+	},
+	"drawtype": "liquid",
+	"renderpass": "liquid",
+	"matterstate": "liquid",
+	"blockmaterial": "water",
+	"faceCullMode": "liquid",
+	"liquidCode": "water",
+	"snowCoverage": false,
+	"materialdensity": 1000,
+	"creativeinventory": {
+		"general": [
+			"riverwater-debug-calm-still-7"
+		]
+	},
+	"replaceable": 9500,
+	"lightAbsorption": 1,
+	"climateColorMap": "climateWaterTint",
+	"drops": [],
+	"liquidLevelByType": {
+		"*-1": 1,
+		"*-2": 2,
+		"*-3": 3,
+		"*-4": 4,
+		"*-5": 5,
+		"*-6": 6,
+		"*-7": 7
+	},
+	"texturesByType": {
+		"riverwater-plain-calm-*": {
+			"all": {
+				"base": "game:block/liquid/water"
+			},
+			"specialSecondTexture": {
+				"base": "game:block/liquid/water2"
+			}
+		},
+		"riverwater-plain-rapid-*": {
+			"all": {
+				"base": "game:block/liquid/rapidwater"
+			},
+			"specialSecondTexture": {
+				"base": "game:block/liquid/rapidwater2"
+			}
+		},
+		"riverwater-debug-calm-*": {
+			"all": {
+				"base": "game:block/liquid/water",
+				"blendedOverlays": [
+					{
+						"base": "realisticrivers:block/rivertint",
+						"blendMode": "Normal"
+					}
+				]
+			},
+			"specialSecondTexture": {
+				"base": "game:block/liquid/water2",
+				"blendedOverlays": [
+					{
+						"base": "realisticrivers:block/rivertint",
+						"blendMode": "Normal"
+					}
+				]
+			}
+		},
+		"riverwater-debug-rapid-*": {
+			"all": {
+				"base": "game:block/liquid/rapidwater",
+				"blendedOverlays": [
+					{
+						"base": "realisticrivers:block/rivertint",
+						"blendMode": "Normal"
+					}
+				]
+			},
+			"specialSecondTexture": {
+				"base": "game:block/liquid/rapidwater2",
+				"blendedOverlays": [
+					{
+						"base": "realisticrivers:block/rivertint",
+						"blendMode": "Normal"
+					}
+				]
+			}
+		}
+	},
+	"sidesolid": {
+		"all": false
+	},
+	"sideopaque": {
+		"all": false
+	},
+	"collisionbox": null,
+	"selectionbox": null,
+	"soundsByType": {
+		"riverwater-*-*-still-*": {
+			"place": "game:block/water",
+			"inside": "game:walk/water",
+			"ambient": "game:environment/waterwaves",
+			"ambientBlockCount": 50
+		},
+		"riverwater-*-*-d-*": {
+			"place": "game:block/water",
+			"inside": "game:walk/water",
+			"ambient": "game:environment/waterfall"
+		},
+		"riverwater-*-rapid-*": {
+			"place": "game:block/water",
+			"inside": "game:walk/water",
+			"ambient": "game:environment/rapids"
+		},
+		"*": {
+			"place": "game:block/water",
+			"inside": "game:walk/water",
+			"ambient": "game:environment/creek"
+		}
+	},
+	"particlePropertiesByType": {
+		"riverwater-*-*-still-*": [],
+		"*": [
+			{
+				"hsvaColor": [
+					{
+						"avg": 110,
+						"var": 0
+					},
+					{
+						"avg": 80,
+						"var": 40
+					},
+					{
+						"avg": 210,
+						"var": 30
+					},
+					{
+						"avg": 150,
+						"var": 25
+					}
+				],
+				"opacityEvolve": {
+					"transform": "quadratic",
+					"factor": -16
+				},
+				"gravityEffect": {
+					"avg": 0.2,
+					"var": 0
+				},
+				"posOffset": [
+					{
+						"avg": 0.5,
+						"var": 0.5
+					},
+					{
+						"avg": 0.7,
+						"var": 0.2
+					},
+					{
+						"avg": 0.5,
+						"var": 0.5
+					}
+				],
+				"velocity": [
+					{
+						"avg": 0,
+						"var": 0.1
+					},
+					{
+						"avg": 0,
+						"var": 0
+					},
+					{
+						"avg": 0,
+						"var": 0.1
+					}
+				],
+				"quantity": {
+					"avg": 1
+				},
+				"lifeLength": {
+					"avg": 0.33
+				},
+				"size": {
+					"avg": 0.05,
+					"var": 0
+				},
+				"sizeEvolve": {
+					"transform": "linear",
+					"factor": 0.8
+				},
+				"particleModel": "Quad"
+			}
+		]
+	}
+}

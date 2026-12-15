@@ -21,7 +21,6 @@ namespace RealisticRivers.Gen
         private RiverPlannerSystem planner;
         private int waterBlockId;
         private RiverWater water;
-        private int markerBlockId;
         private RiverBed bed;
         private int failuresLogged;
         private long chunksCarved;
@@ -66,11 +65,14 @@ namespace RealisticRivers.Gen
             waterBlockId = stillWater?.BlockId ?? 0;
             planner ??= sapi.ModLoader.GetModSystem<RiverPlannerSystem>();
             water = new RiverWater(sapi.World, planner?.Config.RiverCurrent ?? true);
-            markerBlockId = sapi.World.GetBlock(new AssetLocation("realisticrivers:rivermarker"))?.BlockId ?? 0;
             bed = new RiverBed(sapi);
             if (waterBlockId == 0)
             {
                 sapi.Logger.Error("[realisticrivers] The water block game:water-still-7 was not found; rivers will not be carved.");
+            }
+            else if (!water.Found)
+            {
+                sapi.Logger.Error("[realisticrivers] The river water blocks were not found; rivers are filled with vanilla still water.");
             }
         }
 
@@ -124,7 +126,7 @@ namespace RealisticRivers.Gen
             bool changed = false;
             List<SunkenColumn> sunken = null;
             int highestRain = mapChunk.YMax;
-            bool markRivers = planner.Config.DebugMarkRivers && markerBlockId != 0;
+            bool debugTint = planner.Tint?.Debug ?? false;
             int[] climateCorners = RiverBed.ClimateCorners(mapChunk, request.ChunkX, request.ChunkZ, sapi.WorldManager.RegionSize);
             int seed = planner.Settings.Seed;
 
@@ -141,16 +143,15 @@ namespace RealisticRivers.Gen
                         // Already under a pond: nothing to cut, but the water must survive vanilla's soil pass.
                         int pondTop = Math.Min(carve.WaterTop, topY);
                         bool pondFreezes = RiverBed.Freezes(climateCorners, localX, localZ, pondTop, seaLevel) && bed.IceBlockId != 0;
-                        int pondFluid = water.For(river, carve.StillWater, tile.Slope[river.Point], baseX + localX, baseZ + localZ);
+                        int pondFluid = water.For(river, carve.StillWater, tile.Slope[river.Point], debugTint);
                         sunken ??= new List<SunkenColumn>();
                         sunken.Add(new SunkenColumn
                         {
                             Column = column,
                             BedTop = groundY,
                             WaterTop = pondTop,
-                            Marked = markRivers,
                             Fluid = pondFluid,
-                            TopFluid = markRivers ? 0 : pondFreezes ? bed.IceBlockId : pondFluid,
+                            TopFluid = pondFreezes ? bed.IceBlockId : pondFluid,
                         });
                         continue;
                     }
@@ -162,20 +163,20 @@ namespace RealisticRivers.Gen
 
                     int solidTop = Math.Clamp(carve.SolidTop, 1, topY);
                     int waterTop = Math.Min(carve.WaterTop, topY);
-                    int fluid = water.For(river, carve.StillWater, tile.Slope[river.Point], baseX + localX, baseZ + localZ);
+                    int fluid = water.For(river, carve.StillWater, tile.Slope[river.Point], debugTint);
                     ApplyColumn(chunks, localX, localZ, groundY, solidTop, waterTop, fluid);
                     int topFluid = fluid;
                     if (waterTop > solidTop)
                     {
                         Dress(chunks, tile, river, baseX + localX, baseZ + localZ, localX, localZ, solidTop, waterTop, seed, fluid);
-                        topFluid = markRivers ? 0 : RiverBed.Freezes(climateCorners, localX, localZ, waterTop, seaLevel) && bed.IceBlockId != 0 ? bed.IceBlockId : fluid;
-                        SetTop(chunks, localX, localZ, waterTop, topFluid, markRivers);
+                        topFluid = RiverBed.Freezes(climateCorners, localX, localZ, waterTop, seaLevel) && bed.IceBlockId != 0 ? bed.IceBlockId : fluid;
+                        SetTop(chunks, localX, localZ, waterTop, topFluid);
                     }
 
                     if (waterTop > solidTop && solidTop < seaLevel)
                     {
                         sunken ??= new List<SunkenColumn>();
-                        sunken.Add(new SunkenColumn { Column = column, BedTop = solidTop, WaterTop = waterTop, Marked = markRivers, Fluid = fluid, TopFluid = topFluid });
+                        sunken.Add(new SunkenColumn { Column = column, BedTop = solidTop, WaterTop = waterTop, Fluid = fluid, TopFluid = topFluid });
                     }
 
                     terrainHeight[column] = (ushort)solidTop;
@@ -263,22 +264,21 @@ namespace RealisticRivers.Gen
             }
         }
 
-        /// <summary>The top of the water: water, ice on cold rivers, or the debug marker.</summary>
-        private void SetTop(IServerChunk[] chunks, int localX, int localZ, int waterTop, int topFluid, bool marker)
+        /// <summary>The top of the water: water, or ice on cold rivers.</summary>
+        private static void SetTop(IServerChunk[] chunks, int localX, int localZ, int waterTop, int topFluid)
         {
             IChunkBlocks data = chunks[waterTop / ChunkSize].Data;
             int index = ChunkIndex3d(localX, waterTop % ChunkSize, localZ);
-            if (data[index] != 0 && !marker)
+            if (data[index] != 0)
             {
                 return;
             }
 
-            data[index] = marker ? markerBlockId : 0;
-            data.SetFluid(index, marker ? 0 : topFluid);
+            data.SetFluid(index, topFluid);
         }
 
         /// <summary>
-        /// Puts a sunken channel column back after vanilla's soil layers: bed, water, and the marker if on. Plants vanilla
+        /// Puts a sunken channel column back after vanilla's soil layers: bed and water. Plants vanilla
         /// set on top of ground it raised are removed with it.
         /// </summary>
         internal void Refill(IServerChunk[] chunks, SunkenColumn sunken)
@@ -289,10 +289,8 @@ namespace RealisticRivers.Gen
             {
                 IChunkBlocks data = chunks[y / ChunkSize].Data;
                 int index = ChunkIndex3d(localX, y % ChunkSize, localZ);
-                bool top = y == sunken.WaterTop;
-                bool marker = sunken.Marked && top;
-                data[index] = marker ? markerBlockId : 0;
-                data.SetFluid(index, marker ? 0 : top ? sunken.TopFluid : sunken.Fluid);
+                data[index] = 0;
+                data.SetFluid(index, y == sunken.WaterTop ? sunken.TopFluid : sunken.Fluid);
             }
 
             int above = sunken.WaterTop + 1;
@@ -324,12 +322,11 @@ namespace RealisticRivers.Gen
         public int Column;
         public int BedTop;
         public int WaterTop;
-        public bool Marked;
 
         /// <summary>Water below the top block.</summary>
         public int Fluid;
 
-        /// <summary>Top block of the water: water, ice or nothing (under the marker).</summary>
+        /// <summary>Top block of the water: water or ice.</summary>
         public int TopFluid;
     }
 }

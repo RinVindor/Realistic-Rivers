@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.0
+- River water is the mod's own water block. It is water in every way (buckets, drinking, plants, water wheels, mixing with vanilla water), but it flows in 24 directions, 15 degrees apart, instead of vanilla's eight, so the current and the moving surface follow a bend smoothly. Every direction pushes and moves as fast as vanilla's water along a compass point.
+- Debug tint: `/realisticrivers tint on|off` gives river water a light magenta tint (30 %) in loaded chunks and newly generated ones, saved with the world, so rivers are easy to spot while the water still shows its flow. Replaces the opaque marker blocks (`markers`, `DebugMarkRivers`); new config `DebugTintRivers` starts new worlds with the tint on.
+- Channels follow the low ground: where a planned river would cut a deep trench into a hillside, it moves up to 32 blocks sideways onto the lower ground beside it, easing in and out of the move. Junctions and deltas move with their rivers.
+- River mouths reach water that stays: shallow coastal water that vanilla fills in dry climates now counts as land when a mouth is traced to the sea, so rivers no longer stop a few blocks short of it.
+- Both are locked into each world (`FollowLand`); worlds started with an earlier version keep their earlier courses.
+- Test run: reports how many flowing columns match the planned direction to the nearest 15 degrees.
+
 ## 0.6.4
 - River mouths reach the open sea. The planner sees the land on a 64-block grid, where small lakes along a coast blur into the sea, so a river could end in a coastal lake short of the sea. Each river mouth is now traced block by block on the predicted ground, across the last strip of land to open water. Part of the lakes-drain setting, so worlds started before 0.6.2 are unchanged.
 

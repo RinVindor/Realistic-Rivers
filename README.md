@@ -22,7 +22,7 @@ All need the `controlserver` privilege.
 | `/realisticrivers find [minWidth]` | Teleports you to the nearest planned river in your tile that is at least `minWidth` blocks wide (default 4). |
 | `/realisticrivers testrun [radiusChunks] [minWidth]` | Generates the land around the nearest river at least `minWidth` blocks wide (default 16 chunks each way, 6 blocks), then saves `testrun_<x>_<z>.png` (what was really built, with the plan laid over it) and a text report to `VintagestoryData/RealisticRivers/`. Works from the server console. |
 | `/realisticrivers seams [minWidth]` | Checks the four edges of the 16 km tile you are in: whether the neighbouring tiles' plans continue each river at least `minWidth` blocks wide (default 4) at the same place, size and water level. |
-| `/realisticrivers markers [on\|off]` | Test worlds only. With `on`, rivers in newly generated chunks get a dark marker block on top instead of water, so the whole network stands out on the world map. Saved in the config. |
+| `/realisticrivers tint [on\|off]` | Turns the light magenta debug tint of this world's river water on or off (no argument switches it). Recolours river water in every loaded chunk and in chunks generated afterwards; saved with the world. Makes rivers easy to spot in game and on the colour-accurate world map while the water still shows its flow. |
 | `/realisticrivers verify [radius]` | Compares predicted ground height (after erosion) and top rock with the loaded chunks within `radius` chunks (default 3). |
 
 ## Config
@@ -36,11 +36,11 @@ All need the `controlserver` privilege.
 | `ErosionStrength` | 1.0 | How strongly rivers wear valleys into the land: 0 keeps vanilla's land, 2 cuts deeper and wider, up to 5. Locked into each world. Worlds started before 0.5.0 keep 0 so their new chunks match the old ones. |
 | `ErosionMaxCutDepth` | 60 | Deepest cut erosion may make, in blocks. Locked into each world. |
 | `RiverDeltas` | true | Large, slow rivers split into a delta of several channels where they reach the sea or a big lake. Locked into each world. Worlds started before 0.6.0 keep this off. |
-| `RiverCurrent` | true | River water flows downstream (vanilla's flowing water, rapid water on steep reaches) and pushes swimmers and boats. Off fills rivers with still water. Applies to chunks generated while it is set. |
+| `RiverCurrent` | true | River water flows downstream in 24 directions, 15 degrees apart (rapid water on steep reaches), and pushes swimmers and boats. Off fills rivers with still water. Applies to chunks generated while it is set. |
 | `PlannerThreads` | 0 | Threads the planner may use; 0 uses half the processor cores. |
 | `TileCacheSize` | 12 | Planned 16 km tiles kept in memory (each takes a few seconds to plan and roughly 5 to 10 MB). |
 | `PlanAheadOfPlayers` | true | Plans the tiles around players in the background so chunk generation rarely waits. |
-| `DebugMarkRivers` | false | Test worlds only: top rivers with a dark marker block so they show on the world map (see `markers`). |
+| `DebugTintRivers` | false | New worlds start with river water tinted light magenta (see `tint`). Each world then keeps its own setting. |
 | `MapMinRiverKm2` | 0.5 | Smallest drainage area, in km², drawn as a river on the detail map. |
 | `DetailMapSizeKm` | 8 | Width of the detail map in km. |
 
