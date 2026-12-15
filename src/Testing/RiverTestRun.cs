@@ -68,7 +68,12 @@ namespace RealisticRivers.Testing
             planner.RunInBackground(() =>
             {
                 RiverTile tile = planner.Tiles.GetForBlock(nearX, nearZ);
-                int point = delta ? tile.NearestDeltaApex(nearX, nearZ, out _) : -1;
+                int point = -1;
+                if (delta)
+                {
+                    (tile, point) = NearestDelta(nearX, nearZ) ?? (tile, -1);
+                }
+
                 if (point < 0)
                 {
                     point = tile.NearestPoint(nearX, nearZ, minWidth, out _);
@@ -86,7 +91,7 @@ namespace RealisticRivers.Testing
                 string river = point >= 0 ? $"a river {tile.HalfWidth[point] * 2:0.#} blocks wide" : "no planned river (none in this tile)";
                 if (delta)
                 {
-                    river += tile.NearestDeltaApex(nearX, nearZ, out _) >= 0 ? ", at a delta" : " (this tile has no delta)";
+                    river += tile.ChainIsDistributary.Length > 0 && IsApex(tile, point) ? ", at a delta" : " (no delta in this tile or the eight around it)";
                 }
                 return $"Test run: generating {(2 * radiusChunks + 1) * (2 * radiusChunks + 1)} chunk columns around x {x}, z {z}, on {river}.";
             }, message =>
@@ -101,6 +106,50 @@ namespace RealisticRivers.Testing
                     Finish();
                 }
             });
+        }
+
+        /// <summary>The nearest delta apex in the tile around a position and the eight tiles next to it (plans them all).</summary>
+        private (RiverTile Tile, int Point)? NearestDelta(int nearX, int nearZ)
+        {
+            int centreX = planner.Tiles.TileXOf(nearX);
+            int centreZ = planner.Tiles.TileXOf(nearZ);
+            (RiverTile, int)? best = null;
+            double bestDistance = double.MaxValue;
+            for (int dz = -1; dz <= 1; dz++)
+            {
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    int tileX = centreX + dx;
+                    int tileZ = centreZ + dz;
+                    if (tileX < 0 || tileZ < 0 || (long)tileX * planner.World.TileSize >= planner.Settings.MapSizeX || (long)tileZ * planner.World.TileSize >= planner.Settings.MapSizeZ)
+                    {
+                        continue;
+                    }
+
+                    RiverTile tile = planner.Tiles.Get(tileX, tileZ);
+                    int apex = tile.NearestDeltaApex(nearX, nearZ, out double distance);
+                    if (apex >= 0 && distance < bestDistance)
+                    {
+                        bestDistance = distance;
+                        best = (tile, apex);
+                    }
+                }
+            }
+
+            return best;
+        }
+
+        private static bool IsApex(RiverTile tile, int point)
+        {
+            for (int chain = 0; chain < tile.ChainCount; chain++)
+            {
+                if (tile.ChainIsDistributary[chain] && tile.ChainStart[chain] == point)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private void LoadArea()
@@ -308,6 +357,7 @@ namespace RealisticRivers.Testing
             int flowingColumns = 0;
             int flowingDownstream = 0;
             int rapidColumns = 0;
+            int stillColumns = 0;
             int strayNearRivers = 0;
             int strayWater = 0;
             var shoreSteps = new int[3];
@@ -357,8 +407,9 @@ namespace RealisticRivers.Testing
                             CountShore(area, localX, localZ, waterY, shoreSteps);
                             channelWithWater++;
                             channelCovered += area.Water[column] ? 0 : 1;
-                            if (!river.InLake && waterY >= seaLevel)
+                            if (!river.InLake)
                             {
+                                stillColumns += area.Flow[column] < 0 ? 1 : 0;
                                 CountFlow(area.Flow[column], area.Rapid[column], river, ref flowingColumns, ref flowingDownstream, ref rapidColumns);
                             }
                         }
@@ -431,7 +482,7 @@ namespace RealisticRivers.Testing
                 : "Breaks along the rivers: no centre-line points in this area.");
             if (flowingColumns > 0 || channelWithWater > 0)
             {
-                summary.AppendLine($"Current: {flowingColumns} river water columns above sea level flow, {(flowingColumns > 0 ? 100.0 * flowingDownstream / flowingColumns : 0):0.#}% of them downstream (within 45 degrees of the plan); {rapidColumns} are rapids.");
+                summary.AppendLine($"Current: {flowingColumns} river water columns outside lakes flow and {stillColumns} are still; {(flowingColumns > 0 ? 100.0 * flowingDownstream / flowingColumns : 0):0.#}% of the flowing ones point downstream (within 45 degrees of the plan); {rapidColumns} are rapids.");
             }
 
             int shoreSides = shoreSteps[0] + shoreSteps[1] + shoreSteps[2];

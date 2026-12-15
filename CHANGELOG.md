@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.6.1
+- Test run: counts the current in rivers at sea level too (most lowland rivers), and reports still water columns; the delta target now searches the eight tiles around spawn as well.
+
 ## 0.6.0
 - Fixed strips of land cutting across rivers. Where a river runs through a small pond or a lake below sea level, vanilla's soil pass raises that ground in dry climates and closed the river off. The river's channel is now put back under water after that pass, and channels that cross land the plan took for lake are carved like any other river.
 - Rivers have a current. Their water is vanilla's flowing water pointing downstream, so it pushes swimmers and boats and sounds like a creek. Steep reaches (over 3% slope) use rapid water. Lakes and ponds the river passes through stay still. New setting `RiverCurrent` (on).
