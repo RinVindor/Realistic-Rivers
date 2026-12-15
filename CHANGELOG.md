@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.6.3
+- Test marker block (`markers on`) is now bright magenta, so marked rivers stand out on the colour-accurate world map too. Its texture is written by `tools/gen_marker_texture.py`.
+
 ## 0.6.2
 - Lakes fill and spill: a river flowing into a lake now leaves it again at its lowest shore and carries on to the sea, instead of ending in the lake. Only the sea (or an inland sea of 100 km² or more) ends a river. Locked into each world; worlds started with an earlier version keep rivers ending in lakes.
 - The current no longer turns in 45 degree bands at bends. Vanilla water only flows in eight directions, so where a river points between two of them its water is an even, fine mix of both, weighted by its true direction, and the direction now turns smoothly along the river instead of jumping at each planned point.
