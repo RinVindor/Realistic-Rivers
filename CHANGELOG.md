@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.8.7
+- Rivers flow straight through small lakes. Where a river crossed a lake under 1 km², it lost its banks and current for the crossing, and the pond fill beside the river stopped in a straight line wherever the crossing began, leaving straight-edged strips and wedges of land in the lake. Now the river keeps its channel and current through a small lake, and the lake is filled in beside it like any other pond, with the same soft edge. Large lakes and the sea are crossed as still water as before. Locked into each world (`SmallLakesFlow`); older worlds keep their crossings.
+
 ## 0.8.6
 - Raised ponds beside rivers are filled in too. Vanilla drops small ponds into hollows after the land is shaped, many of them above sea level, and 0.8.5 only filled the sea-level ones. A new step at the start of the vegetation pass, when every pond reaching into a chunk is in place, fills still pond water (and pond ice) beside a flowing river with the pond floor's own soil, sand or gravel, grassed on top where it is soil. Plants then grow on it as usual.
 - The filled band has a soft edge. Its width wanders between about 38 and 90 blocks from the channel, and the line between filled ponds and kept lakes wanders by up to 64 blocks, so the fill no longer leaves a straight 64-block arc or squares along the planning grid.

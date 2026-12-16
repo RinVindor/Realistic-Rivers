@@ -57,6 +57,13 @@ namespace RealisticRivers.Planner
         /// <summary>What stitching to the neighbouring tiles' plans did, or null for a tile that keeps its own plan.</summary>
         public string StitchSummary { get; set; }
 
+        /// <summary>
+        /// When set, a river crossing a lake smaller than <see cref="KeptLakeKm2"/> counts as flowing there (its channel is
+        /// cut through the lake bed and the pond around it is filled like any pond beside a river); only large lakes and the
+        /// sea are still water on the river's course.
+        /// </summary>
+        public bool SmallLakesFlow { get; set; }
+
         private readonly Dictionary<int, int[]> segmentsByChunk;
 
         /// <summary>Downstream direction at each point, averaged over the points either side so it turns smoothly.</summary>
@@ -148,7 +155,7 @@ namespace RealisticRivers.Planner
                     result.WaterY = WaterY[nearer];
                     result.Depth = (int)Math.Round(Depth[start] + (Depth[end] - Depth[start]) * t);
                     result.Point = nearer;
-                    result.InLake = InWater(start) && InWater(end);
+                    result.InLake = InWater(start) && InWater(end) && (!SmallLakesFlow || InLargeWater((int)X[start], (int)Z[start]) || InLargeWater((int)X[end], (int)Z[end]));
                     double dx = flowX[start] + (flowX[end] - flowX[start]) * t;
                     double dz = flowZ[start] + (flowZ[end] - flowZ[start]) * t;
                     double length = Math.Sqrt(dx * dx + dz * dz);
