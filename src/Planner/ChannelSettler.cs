@@ -28,8 +28,14 @@ namespace RealisticRivers.Planner
         /// <summary>A spot must be at least this many blocks lower to be worth moving to. Not in a source.</summary>
         private const int MinGain = 2;
 
-        /// <summary>Points on each side a move is spread over, so the line bends smoothly into and out of it.</summary>
-        private const int Spread = 4;
+        /// <summary>Points on each side a wanted move is held over, so a short low spot moves a stretch of river.</summary>
+        private const int Spread = 6;
+
+        /// <summary>
+        /// Points on each side a move is eased over: at the 8-block spacing, a 32-block move bends in over about
+        /// 100 blocks, a gentle curve rather than a jog. Not in a source.
+        /// </summary>
+        private const int Ease = 12;
 
         /// <summary>
         /// Sideways moves for every point of every line (positive = to the left of the flow), or null for a line that
@@ -44,12 +50,12 @@ namespace RealisticRivers.Planner
             for (int i = 0; i < lines.Length; i++)
             {
                 List<PathPoint> line = lines[i];
-                if (line == null || line.Count < 2 * Spread + 3)
+                if (line == null || line.Count < 2 * Ease + 3)
                 {
                     continue;
                 }
 
-                for (int p = Spread; p < line.Count - Spread; p++)
+                for (int p = Ease; p < line.Count - Ease; p++)
                 {
                     if (ground[i][p] - waterEstimate[i][p] >= MinCut)
                     {
@@ -163,9 +169,9 @@ namespace RealisticRivers.Planner
             {
                 double sum = 0;
                 double weights = 0;
-                for (int q = p - Spread; q <= p + Spread; q++)
+                for (int q = p - Ease; q <= p + Ease; q++)
                 {
-                    double weight = Spread + 1 - Math.Abs(q - p);
+                    double weight = Ease + 1 - Math.Abs(q - p);
                     sum += (q >= 0 && q < count ? spread[q] : 0) * weight;
                     weights += weight;
                 }
@@ -174,9 +180,9 @@ namespace RealisticRivers.Planner
             }
 
             // Hold both ends: ease the moves to zero over the last points.
-            for (int p = 0; p <= Spread && p < count; p++)
+            for (int p = 0; p <= Ease && p < count; p++)
             {
-                double hold = (double)p / (Spread + 1);
+                double hold = (double)p / (Ease + 1);
                 smooth[p] *= hold;
                 smooth[count - 1 - p] *= hold;
             }

@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.7.1
+- A river moved onto lower ground now bends into and out of the move over about 100 blocks, instead of jogging sideways over 30.
+
 ## 0.7.0
 - River water is the mod's own water block. It is water in every way (buckets, drinking, plants, water wheels, mixing with vanilla water), but it flows in 24 directions, 15 degrees apart, instead of vanilla's eight, so the current and the moving surface follow a bend smoothly. Every direction pushes and moves as fast as vanilla's water along a compass point.
 - Debug tint: `/realisticrivers tint on|off` gives river water a light magenta tint (30 %) in loaded chunks and newly generated ones, saved with the world, so rivers are easy to spot while the water still shows its flow. Replaces the opaque marker blocks (`markers`, `DebugMarkRivers`); new config `DebugTintRivers` starts new worlds with the tint on.
