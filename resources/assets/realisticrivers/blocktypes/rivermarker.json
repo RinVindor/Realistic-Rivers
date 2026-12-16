@@ -6,7 +6,7 @@
 	"drawtype": "Cube",
 	"blockmaterial": "Stone",
 	"textures": {
-		"all": { "base": "game:block/stone/flint" }
+		"all": { "base": "realisticrivers:block/rivermarker" }
 	},
 	"creativeinventory": { "general": ["*"] },
 	"resistance": 1,

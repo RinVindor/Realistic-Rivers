@@ -17,6 +17,9 @@ namespace RealisticRivers.Testing
         /// <summary>Prefer a river at least this many blocks wide near the spawn.</summary>
         public double MinRiverWidth { get; set; } = 6;
 
+        /// <summary>"river" tests the nearest river; "delta" the nearest river delta in the spawn's tile, if there is one.</summary>
+        public string Target { get; set; } = "river";
+
         /// <summary>Stop the server when the test run has written its report.</summary>
         public bool ShutDownWhenDone { get; set; } = true;
     }

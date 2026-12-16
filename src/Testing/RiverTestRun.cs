@@ -1,9 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using System.Threading;
+using RealisticRivers.Blocks;
 using RealisticRivers.Commands;
 using RealisticRivers.Core;
+using RealisticRivers.Gen;
 using RealisticRivers.Planner;
 using RealisticRivers.Vanilla;
 using Vintagestory.API.Common;
@@ -22,6 +25,9 @@ namespace RealisticRivers.Testing
         private const int ChunkSize = 32;
         private const int StallLimitSeconds = 180;
         private const int PredictionStep = 4;
+
+        /// <summary>Narrowest river, in blocks, whose tile edge crossings the report checks.</summary>
+        private const double SeamMinWidth = 4;
 
         /// <summary>How far below the rain height to look for water hidden under trees, plants or snow.</summary>
         private const int MaxCoverDepth = 40;
@@ -54,13 +60,26 @@ namespace RealisticRivers.Testing
             this.onFinished = onFinished;
         }
 
-        /// <summary>Starts near a block position: on the nearest planned river at least the minimum width, if there is one.</summary>
-        public void Start(int nearX, int nearZ)
+        /// <summary>
+        /// Starts near a block position: on the nearest planned river at least the minimum width, if there is one, or
+        /// with <paramref name="delta"/> on the nearest delta apex in the tile.
+        /// </summary>
+        public void Start(int nearX, int nearZ, bool delta = false)
         {
             planner.RunInBackground(() =>
             {
                 RiverTile tile = planner.Tiles.GetForBlock(nearX, nearZ);
-                int point = tile.NearestPoint(nearX, nearZ, minWidth, out _);
+                int point = -1;
+                if (delta)
+                {
+                    (tile, point) = NearestDelta(nearX, nearZ) ?? (tile, -1);
+                }
+
+                if (point < 0)
+                {
+                    point = tile.NearestPoint(nearX, nearZ, minWidth, out _);
+                }
+
                 if (point < 0)
                 {
                     point = tile.NearestPoint(nearX, nearZ, 0, out _);
@@ -71,6 +90,10 @@ namespace RealisticRivers.Testing
                 centreChunkX = x / ChunkSize;
                 centreChunkZ = z / ChunkSize;
                 string river = point >= 0 ? $"a river {tile.HalfWidth[point] * 2:0.#} blocks wide" : "no planned river (none in this tile)";
+                if (delta)
+                {
+                    river += tile.ChainIsDistributary.Length > 0 && IsApex(tile, point) ? ", at a delta" : " (no delta in this tile or the eight around it)";
+                }
                 return $"Test run: generating {(2 * radiusChunks + 1) * (2 * radiusChunks + 1)} chunk columns around x {x}, z {z}, on {river}.";
             }, message =>
             {
@@ -84,6 +107,50 @@ namespace RealisticRivers.Testing
                     Finish();
                 }
             });
+        }
+
+        /// <summary>The nearest delta apex in the tile around a position and the eight tiles next to it (plans them all).</summary>
+        private (RiverTile Tile, int Point)? NearestDelta(int nearX, int nearZ)
+        {
+            int centreX = planner.Tiles.TileXOf(nearX);
+            int centreZ = planner.Tiles.TileXOf(nearZ);
+            (RiverTile, int)? best = null;
+            double bestDistance = double.MaxValue;
+            for (int dz = -1; dz <= 1; dz++)
+            {
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    int tileX = centreX + dx;
+                    int tileZ = centreZ + dz;
+                    if (tileX < 0 || tileZ < 0 || (long)tileX * planner.World.TileSize >= planner.Settings.MapSizeX || (long)tileZ * planner.World.TileSize >= planner.Settings.MapSizeZ)
+                    {
+                        continue;
+                    }
+
+                    RiverTile tile = planner.Tiles.Get(tileX, tileZ);
+                    int apex = tile.NearestDeltaApex(nearX, nearZ, out double distance);
+                    if (apex >= 0 && distance < bestDistance)
+                    {
+                        bestDistance = distance;
+                        best = (tile, apex);
+                    }
+                }
+            }
+
+            return best;
+        }
+
+        private static bool IsApex(RiverTile tile, int point)
+        {
+            for (int chain = 0; chain < tile.ChainCount; chain++)
+            {
+                if (tile.ChainIsDistributary[chain] && tile.ChainStart[chain] == point)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private void LoadArea()
@@ -170,6 +237,13 @@ namespace RealisticRivers.Testing
                             pos.Y = columns.WaterY[column];
                             string top = blocks.GetBlock(pos, BlockLayersAccess.Fluid)?.Code?.Path;
                             columns.Ice[column] = top != null && top.StartsWith("lakeice", StringComparison.Ordinal);
+                            if (columns.Ice[column] && pos.Y > 0)
+                            {
+                                pos.Y--;
+                                top = blocks.GetBlock(pos, BlockLayersAccess.Fluid)?.Code?.Path;
+                            }
+
+                            (columns.Flow[column], columns.Rapid[column]) = FlowOf(top);
                         }
                     }
                 }
@@ -210,6 +284,39 @@ namespace RealisticRivers.Testing
             }
 
             return -1;
+        }
+
+        /// <summary>
+        /// Flow direction of a water block in 15 degree steps clockwise from north (see <see cref="RiverWater.StepIndex"/>),
+        /// -1 for still water or none, and whether it is rapid water. Reads the mod's river water and vanilla's water.
+        /// </summary>
+        private static (sbyte Direction, bool Rapid) FlowOf(string path)
+        {
+            if (path == null)
+            {
+                return (-1, false);
+            }
+
+            string[] parts = path.Split('-');
+            string flow;
+            bool rapid;
+            if (parts.Length == 5 && parts[0] == RiverWaterCodes.Family)
+            {
+                flow = parts[3];
+                rapid = parts[2] == RiverWaterCodes.RapidSpeed;
+            }
+            else if (parts.Length == 3 && (parts[0] == "water" || parts[0] == "rapidwater"))
+            {
+                flow = parts[1];
+                rapid = parts[0] == "rapidwater";
+            }
+            else
+            {
+                return (-1, false);
+            }
+
+            double? degrees = RiverWaterCodes.Degrees(flow);
+            return degrees == null ? ((sbyte)-1, false) : ((sbyte)Math.Round(degrees.Value / RiverWaterCodes.StepDegrees), rapid);
         }
 
         /// <summary>What the top solid block is: 1 gravel, 2 sand, 3 rock, 0 anything else.</summary>
@@ -256,6 +363,8 @@ namespace RealisticRivers.Testing
             int rockBeds = 0;
             int iced = 0;
             int channelWrongLevel = 0;
+            var flow = new FlowCounts();
+            int stillColumns = 0;
             int strayNearRivers = 0;
             int strayWater = 0;
             var shoreSteps = new int[3];
@@ -287,36 +396,33 @@ namespace RealisticRivers.Testing
                     }
 
                     RiverColumn river = tile.Query(x, z);
-                    if (river.InLake)
-                    {
-                        // Stretches that cross a lake are left as the lake; judge them as ordinary ground.
-                        river.Found = false;
-                    }
-
                     int waterY = area.WaterY[column];
                     bool water = waterY >= 0;
                     int surface = area.SurfaceY[column];
                     (byte r, byte g, byte b) colour;
                     if (river.InChannel && river.WaterY >= seaLevel - 1)
                     {
-                        int vanillaGround = planner.ErodedSurface(planner.Sampler.ExactColumn(noise, x, z).SurfaceY, x, z);
-                        if (vanillaGround >= seaLevel - 1)
+                        // Every planned channel column counts, including stretches through ponds and lakes, which must
+                        // stay under water too. There the water stands at the lake's level.
+                        channelColumns++;
+                        gravelBeds += area.Bed[column] == 1 ? 1 : 0;
+                        sandBeds += area.Bed[column] == 2 ? 1 : 0;
+                        rockBeds += area.Bed[column] == 3 ? 1 : 0;
+                        iced += area.Ice[column] ? 1 : 0;
+                        if (water && (Math.Abs(waterY - river.WaterY) <= 1 || waterY == seaLevel - 1))
                         {
-                            channelColumns++;
-                            gravelBeds += area.Bed[column] == 1 ? 1 : 0;
-                            sandBeds += area.Bed[column] == 2 ? 1 : 0;
-                            rockBeds += area.Bed[column] == 3 ? 1 : 0;
-                            iced += area.Ice[column] ? 1 : 0;
-                            if (water && Math.Abs(waterY - river.WaterY) <= 1)
+                            CountShore(area, localX, localZ, waterY, shoreSteps);
+                            channelWithWater++;
+                            channelCovered += area.Water[column] ? 0 : 1;
+                            if (!river.InLake)
                             {
-                                CountShore(area, localX, localZ, waterY, shoreSteps);
-                                channelWithWater++;
-                                channelCovered += area.Water[column] ? 0 : 1;
+                                stillColumns += area.Flow[column] < 0 ? 1 : 0;
+                                CountFlow(area.Flow[column], area.Rapid[column], river, flow);
                             }
-                            else if (water)
-                            {
-                                channelWrongLevel++;
-                            }
+                        }
+                        else if (water)
+                        {
+                            channelWrongLevel++;
                         }
 
                         colour = water ? ((byte)40, (byte)110, (byte)255) : ((byte)230, (byte)30, (byte)30);
@@ -362,6 +468,7 @@ namespace RealisticRivers.Testing
                 }
             }
 
+            (int checkedPoints, int dryPoints, int breaks) = CountBreaks(area);
             int centreX = area.OriginX + side / 2;
             int centreZ = area.OriginZ + side / 2;
             string name = $"testrun_{centreX}_{centreZ}";
@@ -377,12 +484,21 @@ namespace RealisticRivers.Testing
                 summary.AppendLine($"Channel bed (top block): {100.0 * gravelBeds / channelColumns:0.#}% gravel, {100.0 * sandBeds / channelColumns:0.#}% sand, {100.0 * rockBeds / channelColumns:0.#}% bare rock, the rest other blocks or boulders. Frozen surface: {100.0 * iced / channelColumns:0.#}%.");
             }
 
+            summary.AppendLine(checkedPoints > 0
+                ? $"Breaks along the rivers: {breaks} ({dryPoints} of {checkedPoints} centre-line points without water)."
+                : "Breaks along the rivers: no centre-line points in this area.");
+            if (flow.Flowing > 0 || channelWithWater > 0)
+            {
+                summary.AppendLine($"Current: {flow.Flowing} river water columns outside lakes flow and {stillColumns} are still; {(flow.Flowing > 0 ? 100.0 * flow.Downstream / flow.Flowing : 0):0.#}% of the flowing ones point downstream (within 45 degrees of the plan) and {(flow.Flowing > 0 ? 100.0 * flow.Matching / flow.Flowing : 0):0.#}% match the planned direction to the nearest 15 degrees; {flow.Rapid} are rapids.");
+            }
+
             int shoreSides = shoreSteps[0] + shoreSteps[1] + shoreSteps[2];
             if (shoreSides > 0)
             {
                 summary.AppendLine($"Shore beside the water: {100.0 * shoreSteps[0] / shoreSides:0.#}% level with the water, {100.0 * shoreSteps[1] / shoreSides:0.#}% one block up, {100.0 * shoreSteps[2] / shoreSides:0.#}% two or more blocks up ({shoreSides} edges).");
             }
 
+            summary.AppendLine(TileSeams.Describe(planner.Tiles, planner.Tiles.TileXOf(centreX), planner.Tiles.TileXOf(centreZ), SeamMinWidth));
             summary.AppendLine($"Water above sea level outside any planned river or bank: {strayWater} columns, {strayNearRivers} of them within {LeakReach} blocks of a bank (possible leaks; the rest are vanilla ponds and springs).");
             if (compared > 0)
             {
@@ -395,6 +511,95 @@ namespace RealisticRivers.Testing
             summary.Append($"Map: {Path.Combine(folder, name + ".png")} (light blue = river water, red = planned channel without water, tan = banks, magenta = stray water, dark blue = sea or lake).");
             File.WriteAllText(Path.Combine(folder, name + ".txt"), summary.ToString());
             return summary.ToString();
+        }
+
+        /// <summary>
+        /// Counts a flowing river column, whether its flow points downstream (within 45 degrees of the plan) and whether
+        /// it matches the plan's direction to the nearest 15 degree step.
+        /// </summary>
+        private static void CountFlow(sbyte direction, bool rapid, RiverColumn river, FlowCounts counts)
+        {
+            if (direction < 0)
+            {
+                return;
+            }
+
+            counts.Flowing++;
+            counts.Rapid += rapid ? 1 : 0;
+            int planned = RiverWater.StepIndex(river.FlowX, river.FlowZ);
+            int difference = Math.Abs(direction - planned) % RiverWaterCodes.Directions;
+            difference = Math.Min(difference, RiverWaterCodes.Directions - difference);
+            counts.Downstream += difference * RiverWaterCodes.StepDegrees <= 45 ? 1 : 0;
+            counts.Matching += difference == 0 ? 1 : 0;
+        }
+
+        /// <summary>
+        /// Walks every planned river's centre line through the generated area and counts points with no water within
+        /// one block (a sideways step from the line allows for rounding), and the runs of such points: each run is one
+        /// place where land crosses the river.
+        /// </summary>
+        private (int Checked, int Dry, int Breaks) CountBreaks(GeneratedArea area)
+        {
+            int checkedPoints = 0;
+            int dryPoints = 0;
+            int breaks = 0;
+            int seaLevel = planner.Settings.SeaLevel;
+            foreach ((int tileX, int tileZ) in TilesTouching(area))
+            {
+                RiverTile tile = planner.Tiles.Get(tileX, tileZ);
+                for (int chain = 0; chain < tile.ChainCount; chain++)
+                {
+                    bool inBreak = false;
+                    for (int point = tile.ChainStart[chain]; point < tile.ChainEnd(chain); point++)
+                    {
+                        int localX = (int)Math.Floor(tile.X[point]) - area.OriginX;
+                        int localZ = (int)Math.Floor(tile.Z[point]) - area.OriginZ;
+                        bool inside = localX >= 1 && localZ >= 1 && localX < area.Side - 1 && localZ < area.Side - 1
+                            && tile.Contains((int)Math.Floor(tile.X[point]), (int)Math.Floor(tile.Z[point]))
+                            && area.Generated[localZ * area.Side + localX] && tile.WaterY[point] >= seaLevel - 1;
+                        if (!inside)
+                        {
+                            inBreak = false;
+                            continue;
+                        }
+
+                        checkedPoints++;
+                        bool wet = false;
+                        for (int dz = -1; dz <= 1 && !wet; dz++)
+                        {
+                            for (int dx = -1; dx <= 1 && !wet; dx++)
+                            {
+                                wet = area.WaterY[(localZ + dz) * area.Side + localX + dx] >= 0;
+                            }
+                        }
+
+                        if (!wet)
+                        {
+                            dryPoints++;
+                            breaks += inBreak ? 0 : 1;
+                        }
+
+                        inBreak = !wet;
+                    }
+                }
+            }
+
+            return (checkedPoints, dryPoints, breaks);
+        }
+
+        private IEnumerable<(int TileX, int TileZ)> TilesTouching(GeneratedArea area)
+        {
+            int first = planner.Tiles.TileXOf(area.OriginX);
+            int last = planner.Tiles.TileXOf(area.OriginX + area.Side - 1);
+            int firstZ = planner.Tiles.TileXOf(area.OriginZ);
+            int lastZ = planner.Tiles.TileXOf(area.OriginZ + area.Side - 1);
+            for (int tileZ = firstZ; tileZ <= lastZ; tileZ++)
+            {
+                for (int tileX = first; tileX <= last; tileX++)
+                {
+                    yield return (tileX, tileZ);
+                }
+            }
         }
 
         private static readonly (int Dx, int Dz)[] NeighbourSides = { (1, 0), (-1, 0), (0, 1), (0, -1) };
@@ -442,6 +647,15 @@ namespace RealisticRivers.Testing
             return false;
         }
 
+        /// <summary>Tallies of the river water's current over the checked channel columns.</summary>
+        private sealed class FlowCounts
+        {
+            public int Flowing;
+            public int Downstream;
+            public int Matching;
+            public int Rapid;
+        }
+
         private sealed class GeneratedArea
         {
             public GeneratedArea(int originX, int originZ, int side)
@@ -454,6 +668,8 @@ namespace RealisticRivers.Testing
                 WaterY = new int[side * side];
                 Bed = new byte[side * side];
                 Ice = new bool[side * side];
+                Flow = new sbyte[side * side];
+                Rapid = new bool[side * side];
                 GroundY = new int[side * side];
                 SurfaceY = new int[side * side];
             }
@@ -470,6 +686,12 @@ namespace RealisticRivers.Testing
 
             /// <summary>The top of the water is ice.</summary>
             public bool[] Ice { get; }
+
+            /// <summary>Flow direction of the water just under the surface (index into the compass directions), -1 still or none.</summary>
+            public sbyte[] Flow { get; }
+
+            /// <summary>The water just under the surface is rapid water.</summary>
+            public bool[] Rapid { get; }
 
             /// <summary>Highest water block, or -1.</summary>
             public int[] WaterY { get; }

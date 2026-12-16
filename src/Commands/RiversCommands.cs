@@ -17,6 +17,9 @@ namespace RealisticRivers.Commands
     /// <summary>Admin and test commands under /realisticrivers.</summary>
     public sealed class RiversCommands
     {
+        /// <summary>Subcommand that switches the river water debug tint.</summary>
+        private const string TintCommand = "tint";
+
         public const string RootCommand = "realisticrivers";
         public const string DataFolder = "RealisticRivers";
         private const int DetailCellSize = 32;
@@ -62,10 +65,15 @@ namespace RealisticRivers.Commands
                     .WithArgs(parsers.OptionalInt("radiusChunks", 16), parsers.OptionalDouble("minWidth", 6))
                     .HandleWith(OnTestRun)
                 .EndSubCommand()
-                .BeginSubCommand("markers")
-                    .WithDescription("Test worlds only: with 'on', newly generated rivers get a dark marker block on top instead of water so they stand out on the world map")
+                .BeginSubCommand("seams")
+                    .WithDescription("Checks where rivers cross the edges of the 16 km tile you are in: whether the neighbouring tiles' plans continue them at the same place, size and level")
+                    .WithArgs(parsers.OptionalDouble("minWidth", 4))
+                    .HandleWith(OnSeams)
+                .EndSubCommand()
+                .BeginSubCommand(TintCommand)
+                    .WithDescription("Turns the light magenta debug tint of this world's river water on or off ('on', 'off', or nothing to switch), in loaded chunks and in chunks generated afterwards")
                     .WithArgs(parsers.OptionalWord("onOrOff"))
-                    .HandleWith(OnMarkers)
+                    .HandleWith(OnTint)
                 .EndSubCommand()
                 .BeginSubCommand("verify")
                     .WithDescription("Compares predicted terrain height and rock with the loaded chunks around you")
@@ -91,8 +99,37 @@ namespace RealisticRivers.Commands
             report.AppendLine($"River planner is on. World {settings.MapSizeX} x {settings.MapSizeZ} blocks, height {settings.MapSizeY}, sea level {settings.SeaLevel}.");
             report.AppendLine($"This world's river settings: {planner.World}.");
             string average = tiles.TilesBuilt > 0 ? $", {tiles.TotalBuildSeconds / tiles.TilesBuilt:0.0} s each on average" : "";
+            foreach (string problem in planner.Compatibility?.Problems() ?? Array.Empty<string>())
+            {
+                report.AppendLine("Warning: " + problem + ".");
+            }
+
             report.Append($"Tiles: {ready} ready, {held - ready} planning; {tiles.TilesBuilt} planned this session{average}. Chunks given rivers this session: {carved}.");
             return TextCommandResult.Success(report.ToString());
+        }
+
+        private TextCommandResult OnSeams(TextCommandCallingArgs args)
+        {
+            planner.TryStart();
+            if (planner.UnavailableReason != null)
+            {
+                return TextCommandResult.Error("River planner is off: " + planner.UnavailableReason + ".");
+            }
+
+            Vec3d position = args.Caller.Pos;
+            if (position == null)
+            {
+                return TextCommandResult.Error("Run it in game, standing in the tile to check.");
+            }
+
+            double minWidth = (double)args[0];
+            IServerPlayer player = args.Caller.Player as IServerPlayer;
+            int groupId = args.Caller.FromChatGroupId;
+            TileCache tiles = planner.Tiles;
+            int tileX = tiles.TileXOf((int)position.X);
+            int tileZ = tiles.TileXOf((int)position.Z);
+            planner.RunInBackground(() => TileSeams.Describe(tiles, tileX, tileZ, minWidth), message => Reply(player, groupId, message));
+            return TextCommandResult.Success("Planning this tile and its four neighbours; the result follows in chat.");
         }
 
         private TextCommandResult OnMap(TextCommandCallingArgs args)
@@ -151,7 +188,7 @@ namespace RealisticRivers.Commands
             int originZ = Math.Max(0, (int)position.Z - half);
             var grid = new PlanningGrid(originX, originZ, DetailCellSize, cells, cells);
             grid.Sample(planner.Sampler, planner.Config.EffectiveThreads(), default);
-            grid.Route(true, RiverTilePlanner.MinOutletLakeKm2, planner.Settings.Seed);
+            grid.Route(true, RiverTilePlanner.OutletKm2(planner.World), planner.Settings.Seed);
 
             int pixelsPerCell = Math.Max(1, 1024 / cells);
             TerrainMapImage image = TerrainMapImage.Render(grid.Width, grid.Height, grid.Heights, grid.Sea, grid.Receivers, grid.DrainageKm2,
@@ -291,18 +328,37 @@ namespace RealisticRivers.Commands
             return TextCommandResult.Success("Test run started; progress goes to the server log" + (player != null ? " and to you." : "."));
         }
 
-        private TextCommandResult OnMarkers(TextCommandCallingArgs args)
+        private TextCommandResult OnTint(TextCommandCallingArgs args)
         {
-            string choice = args[0] as string;
-            if (string.Equals(choice, "on", StringComparison.OrdinalIgnoreCase) || string.Equals(choice, "off", StringComparison.OrdinalIgnoreCase))
+            planner.TryStart();
+            if (planner.Tint == null)
             {
-                planner.Config.DebugMarkRivers = string.Equals(choice, "on", StringComparison.OrdinalIgnoreCase);
-                api.StoreModConfig(planner.Config, RiversConfig.FileName);
+                return TextCommandResult.Error("River water tint is unavailable: " + planner.UnavailableReason + ".");
             }
 
-            return TextCommandResult.Success(planner.Config.DebugMarkRivers
-                ? "River markers are on: rivers in chunks generated from now on are topped with a dark marker block instead of water. Already generated chunks do not change. Turn this off for worlds you want to keep."
-                : "River markers are off: rivers are filled with water.");
+            string choice = args[0] as string;
+            bool on;
+            if (string.Equals(choice, "on", StringComparison.OrdinalIgnoreCase))
+            {
+                on = true;
+            }
+            else if (string.Equals(choice, "off", StringComparison.OrdinalIgnoreCase))
+            {
+                on = false;
+            }
+            else if (string.IsNullOrEmpty(choice))
+            {
+                on = !planner.Tint.Debug;
+            }
+            else
+            {
+                return TextCommandResult.Error("Use 'on', 'off', or nothing to switch.");
+            }
+
+            int changed = planner.Tint.Set(on);
+            return TextCommandResult.Success(on
+                ? $"River water tint is on: {changed} river water blocks in loaded chunks turned light magenta, and newly generated rivers get it too."
+                : $"River water tint is off: {changed} river water blocks in loaded chunks went back to plain water, and newly generated rivers are plain.");
         }
 
         private static string Direction(double dx, double dz)

@@ -3,6 +3,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using RealisticRivers.Commands;
 using RealisticRivers.Core;
+using RealisticRivers.Gen;
 using RealisticRivers.Testing;
 using RealisticRivers.Vanilla;
 using Vintagestory.API.Common;
@@ -42,8 +43,14 @@ namespace RealisticRivers.Planner
         }
         public WorldRiverSettings World { get; private set; }
 
+        /// <summary>The world's river water debug tint; null while the planner is off.</summary>
+        public RiverTint Tint { get; private set; }
+
         /// <summary>Planned river tiles; null while the planner is off.</summary>
         public TileCache Tiles { get; private set; }
+
+        /// <summary>Warnings about other terrain mods and terrain that does not match the prediction.</summary>
+        public CompatibilityCheck Compatibility { get; private set; }
 
         /// <summary>Why planning is unavailable in this world, or null when it is running.</summary>
         public string UnavailableReason { get; private set; } = "the world has not been set up for generation yet";
@@ -125,7 +132,7 @@ namespace RealisticRivers.Planner
                         sapi.Server.ShutDown();
                     }
                 });
-            run.Start(x, z);
+            run.Start(x, z, string.Equals(autoTest.Target, "delta", StringComparison.OrdinalIgnoreCase));
         }
 
         private void OnInitWorldGen()
@@ -161,8 +168,10 @@ namespace RealisticRivers.Planner
             World = WorldRiverSettings.LoadOrLock(sapi, Config, out bool newlyLocked);
             sapi.Logger.Notification("[realisticrivers] {0} river settings for this world: {1}.", newlyLocked ? "Locked in" : "Loaded", World);
 
+            Tint = new RiverTint(sapi, Config.DebugTintRivers);
             Sampler = new TerrainSampler(Settings);
             Rocks = new RockSampler(Sampler);
+            Compatibility = new CompatibilityCheck(sapi, Sampler);
             cancel = new CancellationTokenSource();
             Tiles = new TileCache(Sampler, World, Config.EffectiveThreads(), Config.TileCacheSize, cancel.Token);
             UnavailableReason = null;
@@ -229,6 +238,8 @@ namespace RealisticRivers.Planner
 
             cancel?.Cancel();
             cancel = null;
+            Compatibility?.Dispose();
+            Compatibility = null;
         }
     }
 }

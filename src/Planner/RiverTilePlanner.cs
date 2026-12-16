@@ -21,6 +21,7 @@ namespace RealisticRivers.Planner
         public List<float> Slope { get; } = new List<float>();
         public List<float> Velocity { get; } = new List<float>();
         public List<int> ChainStart { get; } = new List<int>();
+        public List<bool> ChainIsDistributary { get; } = new List<bool>();
 
         public int SeaLevel { get; set; }
     }
@@ -41,6 +42,20 @@ namespace RealisticRivers.Planner
         /// </summary>
         public const double MinOutletLakeKm2 = 1.0;
 
+        /// <summary>
+        /// Smallest body of water, in km², that rivers end in when lakes drain (see
+        /// <see cref="WorldRiverSettings.LakesDrain"/>): the sea, or an inland sea. Smaller lakes fill up and spill, so a
+        /// river entering one leaves it again at its lowest shore and carries on to the sea, as lakes in wet climates
+        /// do. Not in the source; well above vanilla's largest lakes and well below its oceans.
+        /// </summary>
+        public const double MinOceanKm2 = 100.0;
+
+        /// <summary>Smallest water body rivers end in, for a world's settings.</summary>
+        public static double OutletKm2(WorldRiverSettings world)
+        {
+            return world.LakesDrain ? MinOceanKm2 : MinOutletLakeKm2;
+        }
+
         public static RiverTile Build(TerrainSampler sampler, WorldRiverSettings world, int tileX, int tileZ, int threads, CancellationToken cancel)
         {
             var watch = Stopwatch.StartNew();
@@ -58,7 +73,7 @@ namespace RealisticRivers.Planner
             grid.Sample(sampler, threads, cancel, world.ErosionStrength > 0);
             grid.Erode(world.ErosionStrength, world.MaxCutDepth, settings.SeaLevel, MinOutletLakeKm2, settings.Seed);
             cancel.ThrowIfCancellationRequested();
-            grid.Route(true, MinOutletLakeKm2, settings.Seed);
+            grid.Route(true, OutletKm2(world), settings.Seed);
             cancel.ThrowIfCancellationRequested();
 
             var points = new RiverTileBuilder();
@@ -115,13 +130,53 @@ namespace RealisticRivers.Planner
                 lines[i] = Meander(resampled, world, sampler.Settings.Seed, chain.Parent >= 0);
             }
 
-            int[][] ground = PredictGround(sampler, grid, lines, threads, cancel);
             int seaLevel = sampler.Settings.SeaLevel;
+            if (world.LakesDrain)
+            {
+                var noise = new WorldgenNoiseSet(sampler.Settings);
+                for (int i = 0; i < chains.Count; i++)
+                {
+                    if (lines[i] != null && lines[i].Count >= 2 && chains[i].Parent < 0 && chains[i].EndsInWater)
+                    {
+                        ExtendMouth(lines[i], sampler, noise, grid, seaLevel, world.SampleSpacing, world.FollowLand);
+                    }
+                }
+            }
+
+            // Deltas: distributaries are extra lines after the chains, each remembering the river and apex it leaves from.
+            var allLines = new List<List<PathPoint>>(lines);
+            var deltaParent = new List<int>();
+            var deltaApex = new List<int>();
+            if (world.Deltas)
+            {
+                for (int i = 0; i < chains.Count; i++)
+                {
+                    if (lines[i] == null || chains[i].Parent >= 0 || !chains[i].EndsInWater)
+                    {
+                        continue;
+                    }
+
+                    List<DeltaPlanner.Distributary> branches = DeltaPlanner.Plan(lines[i], grid, seaLevel, world.SampleSpacing, world.WidthScale, sampler.Settings.Seed + i);
+                    for (int b = 0; b < branches.Count; b++)
+                    {
+                        allLines.Add(Meander(branches[b].Line, world, sampler.Settings.Seed + 977 * (b + 1), false));
+                        deltaParent.Add(i);
+                        deltaApex.Add(branches[b].ApexIndex);
+                    }
+                }
+            }
+
+            int[][] ground = PredictGround(sampler, grid, allLines.ToArray(), threads, cancel);
+            if (world.FollowLand)
+            {
+                ground = SettleOnLowGround(sampler, world, grid, chains, lines, allLines, deltaParent, deltaApex, ground, threads, cancel);
+            }
+
             points.SeaLevel = seaLevel;
             var junctionWater = new int[chains.Count][];
-            for (int i = 0; i < chains.Count; i++)
+            for (int i = 0; i < allLines.Count; i++)
             {
-                List<PathPoint> line = lines[i];
+                List<PathPoint> line = allLines[i];
                 if (line == null || line.Count < 2)
                 {
                     continue;
@@ -138,8 +193,9 @@ namespace RealisticRivers.Planner
                 }
 
                 int floor = seaLevel - 1;
-                RiverChain chain = chains[i];
-                if (chain.Parent >= 0 && junctionWater[chain.Parent] != null)
+                bool distributary = i >= chains.Count;
+                RiverChain chain = distributary ? null : chains[i];
+                if (chain != null && chain.Parent >= 0 && junctionWater[chain.Parent] != null)
                 {
                     List<PathPoint> parentLine = lines[chain.Parent];
                     PathPoint end = line[count - 1];
@@ -148,10 +204,24 @@ namespace RealisticRivers.Planner
                 }
 
                 WaterProfile.Compute(ground[i], depths, floor, out int[] waterY, out _);
-                junctionWater[i] = waterY;
+                if (distributary)
+                {
+                    // A distributary leaves the main river at its level and never stands above it.
+                    int[] mainWater = junctionWater[deltaParent[i - chains.Count]];
+                    int apexWater = mainWater != null ? mainWater[deltaApex[i - chains.Count]] : floor;
+                    for (int p = 0; p < count; p++)
+                    {
+                        waterY[p] = Math.Max(floor, Math.Min(waterY[p], apexWater));
+                    }
+                }
+                else
+                {
+                    junctionWater[i] = waterY;
+                }
 
                 float[] slopes = SurfaceSlopes(line, waterY);
                 points.ChainStart.Add(points.X.Count);
+                points.ChainIsDistributary.Add(distributary);
                 for (int p = 0; p < count; p++)
                 {
                     points.Slope.Add(slopes[p]);
@@ -166,6 +236,114 @@ namespace RealisticRivers.Planner
                 }
             }
         }
+
+        /// <summary>
+        /// Moves channels that would cut into hillsides onto the lower ground beside them (see <see cref="ChannelSettler"/>),
+        /// then puts every junction back together: a tributary's mouth goes to the nearest point of its moved parent and
+        /// a distributary's head to its river's moved apex, easing the last few points with them. Returns the ground
+        /// predicted along the moved lines.
+        /// </summary>
+        private static int[][] SettleOnLowGround(TerrainSampler sampler, WorldRiverSettings world, PlanningGrid grid, List<RiverChain> chains, List<PathPoint>[] lines, List<List<PathPoint>> allLines, List<int> deltaParent, List<int> deltaApex, int[][] ground, int threads, CancellationToken cancel)
+        {
+            int seaLevel = sampler.Settings.SeaLevel;
+            var estimate = new int[allLines.Count][];
+            for (int i = 0; i < allLines.Count; i++)
+            {
+                if (allLines[i] == null || allLines[i].Count < 2)
+                {
+                    continue;
+                }
+
+                var depths = new int[allLines[i].Count];
+                for (int p = 0; p < depths.Length; p++)
+                {
+                    depths[p] = Math.Max(1, (int)Math.Round(RiverHydraulics.Depth(RiverHydraulics.Discharge(allLines[i][p].AreaKm2))));
+                }
+
+                WaterProfile.Compute(ground[i], depths, seaLevel - 1, out estimate[i], out _);
+            }
+
+            List<PathPoint>[] all = allLines.ToArray();
+            double[][] moves = ChannelSettler.Plan(all, ground, estimate, sampler, grid, threads, cancel);
+            bool anyMoved = false;
+            for (int i = 0; i < all.Length; i++)
+            {
+                if (moves[i] != null)
+                {
+                    all[i] = ChannelSettler.Apply(all[i], moves[i]);
+                    anyMoved = true;
+                }
+            }
+
+            if (!anyMoved)
+            {
+                return ground;
+            }
+
+            // Junctions, parents first (chains are ordered parents first; distributaries come after all chains).
+            for (int i = 0; i < all.Length; i++)
+            {
+                List<PathPoint> line = all[i];
+                if (line == null || line.Count < 2)
+                {
+                    continue;
+                }
+
+                if (i < chains.Count && chains[i].Parent >= 0 && all[chains[i].Parent] != null)
+                {
+                    List<PathPoint> parent = all[chains[i].Parent];
+                    PathPoint end = line[line.Count - 1];
+                    (int segment, double t, _) = Polyline.Nearest(parent, end.X, end.Z);
+                    PathPoint target = Polyline.Lerp(parent[segment], parent[segment + 1], t);
+                    all[i] = EaseEnd(line, target, false);
+                }
+                else if (i >= chains.Count)
+                {
+                    List<PathPoint> main = all[deltaParent[i - chains.Count]];
+                    PathPoint apex = main[Math.Min(deltaApex[i - chains.Count], main.Count - 1)];
+                    all[i] = EaseEnd(line, apex, true);
+                }
+            }
+
+            for (int i = 0; i < all.Length; i++)
+            {
+                allLines[i] = all[i];
+                if (i < lines.Length)
+                {
+                    lines[i] = all[i];
+                }
+            }
+
+            return PredictGround(sampler, grid, all, threads, cancel);
+        }
+
+        /// <summary>Moves one end of a line onto a target point, easing the move out over the points next to it.</summary>
+        private static List<PathPoint> EaseEnd(List<PathPoint> line, PathPoint target, bool start)
+        {
+            int count = line.Count;
+            int endIndex = start ? 0 : count - 1;
+            double shiftX = target.X - line[endIndex].X;
+            double shiftZ = target.Z - line[endIndex].Z;
+            if (Math.Abs(shiftX) < 1e-6 && Math.Abs(shiftZ) < 1e-6)
+            {
+                return line;
+            }
+
+            var eased = new List<PathPoint>(line);
+            int span = Math.Min(EaseJunctionPoints, count - 1);
+            for (int k = 0; k <= span; k++)
+            {
+                int p = start ? k : count - 1 - k;
+                double weight = 1.0 - (double)k / (span + 1);
+                PathPoint point = line[p];
+                eased[p] = new PathPoint(point.X + shiftX * weight, point.Z + shiftZ * weight, point.AreaKm2);
+            }
+
+            return eased;
+        }
+
+        /// <summary>Points over which a junction that moved is eased back into the line. Not in a source.</summary>
+        private const int EaseJunctionPoints = 6;
 
         /// <summary>
         /// Bends a centre line into gentle meanders: a sideways offset that swings with a wavelength and amplitude set
@@ -253,6 +431,97 @@ namespace RealisticRivers.Planner
             return Math.Sqrt(dx * dx + dz * dz);
         }
 
+        /// <summary>Furthest a river mouth is traced past the end of its planned line, in blocks.</summary>
+        private const double MaxMouthExtension = 768;
+
+        /// <summary>Planned points in a row that must lie over water for it to count as the open sea (64 blocks at the default spacing).</summary>
+        private const int OpenWaterPoints = 8;
+
+        /// <summary>Directions tried when tracing a mouth, in radians either side of the river's own direction.</summary>
+        private static readonly double[] MouthTurns = { 0, 0.5, -0.5, 1.0, -1.0 };
+
+        /// <summary>
+        /// Carries a river that ends in sea or lake water on the 64-block routing grid on to open water block by block.
+        /// The grid blurs small coastal lakes and the sea together, so a river can end in a lake a stone's throw from
+        /// the sea. Starting from the end, this follows the river's direction (or, failing that, up to about 60 degrees
+        /// either side) using the exact predicted ground until it has crossed land and reached a stretch of open
+        /// water; the shortest such path is added. Lines that already end in open water are left alone.
+        /// </summary>
+        private static void ExtendMouth(List<PathPoint> line, TerrainSampler sampler, WorldgenNoiseSet noise, PlanningGrid grid, int seaLevel, double spacing, bool dryShores)
+        {
+            PathPoint end = line[line.Count - 1];
+            PathPoint before = line[Math.Max(0, line.Count - 5)];
+            double heading = Math.Atan2(end.Z - before.Z, end.X - before.X);
+            List<PathPoint> best = null;
+            foreach (double turn in MouthTurns)
+            {
+                List<PathPoint> path = TraceToOpenWater(end, heading + turn, sampler, noise, grid, seaLevel, spacing, dryShores);
+                if (path != null && (best == null || path.Count < best.Count))
+                {
+                    best = path;
+                }
+            }
+
+            if (best == null)
+            {
+                return;
+            }
+
+            int join = line.Count - 1;
+            line.AddRange(best);
+            if (dryShores)
+            {
+                // The traced path leaves the river at an angle; round the corner so the mouth bends instead of kinking.
+                int from = Math.Max(0, join - MouthBlendPoints);
+                List<PathPoint> rounded = Polyline.Resample(Polyline.Smooth(line.GetRange(from, line.Count - from), MouthBlendPasses), spacing);
+                line.RemoveRange(from, line.Count - from);
+                line.AddRange(rounded);
+            }
+        }
+
+        /// <summary>Points before the start of a traced mouth that are rounded into it. Not in a source.</summary>
+        private const int MouthBlendPoints = 8;
+
+        /// <summary>Corner-cutting passes that round a traced mouth into its river. Not in a source.</summary>
+        private const int MouthBlendPasses = 4;
+
+        /// <summary>
+        /// Points from a mouth in one direction to open water, or null if it never gets there or crosses no land. With
+        /// <paramref name="dryShores"/>, shallow water that vanilla fills in dry climates counts as land.
+        /// </summary>
+        private static List<PathPoint> TraceToOpenWater(PathPoint start, double heading, TerrainSampler sampler, WorldgenNoiseSet noise, PlanningGrid grid, int seaLevel, double spacing, bool dryShores)
+        {
+            var path = new List<PathPoint>();
+            double stepX = Math.Cos(heading) * spacing;
+            double stepZ = Math.Sin(heading) * spacing;
+            bool crossedLand = false;
+            int water = 0;
+            for (int step = 1; step * spacing <= MaxMouthExtension; step++)
+            {
+                double x = start.X + stepX * step;
+                double z = start.Z + stepZ * step;
+                if (grid.CellAt(x, z) < 0)
+                {
+                    return null;
+                }
+
+                int blockX = (int)Math.Floor(x);
+                int blockZ = (int)Math.Floor(z);
+                ColumnEstimate column = sampler.ExactColumn(noise, blockX, blockZ);
+                int ground = ErosionShift.NewSurface(column.SurfaceY, grid.CutAt(x, z), seaLevel);
+                path.Add(new PathPoint(x, z, start.AreaKm2));
+                bool wet = dryShores ? DryShore.StaysWet(ground, column.Rain, seaLevel) : ground < seaLevel - 1;
+                crossedLand |= !wet;
+                water = wet ? water + 1 : 0;
+                if (water >= OpenWaterPoints)
+                {
+                    return crossedLand ? path : null;
+                }
+            }
+
+            return null;
+        }
+
         /// <summary>Points on each side used to measure the water surface slope (8 points = 64 blocks at the default spacing).</summary>
         private const int SlopeWindow = 8;
 
@@ -336,13 +605,19 @@ namespace RealisticRivers.Planner
             {
                 (int line, int point) = work[index];
                 PathPoint position = lines[line][point];
-                int x = (int)Math.Floor(position.X);
-                int z = (int)Math.Floor(position.Z);
-                int vanilla = sampler.ExactColumn(noiseSets.Value, x, z).SurfaceY;
-                ground[line][point] = ErosionShift.NewSurface(vanilla, grid.CutAt(x + 0.5, z + 0.5), sampler.Settings.SeaLevel);
+                ground[line][point] = PredictedGround(sampler, grid, noiseSets.Value, position.X, position.Z);
             });
 
             return ground;
+        }
+
+        /// <summary>Predicted ground of the block column at a position: vanilla's height lowered by this tile's erosion.</summary>
+        internal static int PredictedGround(TerrainSampler sampler, PlanningGrid grid, WorldgenNoiseSet noise, double x, double z)
+        {
+            int blockX = (int)Math.Floor(x);
+            int blockZ = (int)Math.Floor(z);
+            int vanilla = sampler.ExactColumn(noise, blockX, blockZ).SurfaceY;
+            return ErosionShift.NewSurface(vanilla, grid.CutAt(blockX + 0.5, blockZ + 0.5), sampler.Settings.SeaLevel);
         }
     }
 }

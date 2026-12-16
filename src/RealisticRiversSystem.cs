@@ -1,4 +1,5 @@
 using HarmonyLib;
+using RealisticRivers.Blocks;
 using Vintagestory.API.Client;
 using Vintagestory.API.Common;
 using Vintagestory.API.Server;
@@ -15,6 +16,7 @@ namespace RealisticRivers
 
         public override void Start(ICoreAPI api)
         {
+            api.RegisterBlockClass(RiverWaterCodes.BlockClass, typeof(BlockRiverWater));
             harmony = new Harmony(HarmonyId);
             harmony.PatchAll(typeof(RealisticRiversSystem).Assembly);
         }

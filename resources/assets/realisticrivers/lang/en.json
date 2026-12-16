@@ -1,3 +1,5 @@
 {
-	"block-rivermarker": "River marker (Realistic Rivers debug)"
+	"block-rivermarker": "River marker (Realistic Rivers debug)",
+	"block-riverwater-plain-*": "River water",
+	"block-riverwater-debug-*": "River water (Realistic Rivers debug tint)"
 }
