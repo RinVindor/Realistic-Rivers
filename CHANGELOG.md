@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.8.8
+- Test run: new target `descent` goes to the river whose water drops most over about a kilometre of its course. Every test run now reports how high the tile's land and rivers reach (highest land, highest river water, highest river start, and the share of river points 10, 20, 40 and 80 blocks above sea level), and writes a side view of the target river from its start to its end (`*_profile.png`). No change to generation.
+
 ## 0.8.7
 - Rivers flow straight through small lakes. Where a river crossed a lake under 1 km², it lost its banks and current for the crossing, and the pond fill beside the river stopped in a straight line wherever the crossing began, leaving straight-edged strips and wedges of land in the lake. Now the river keeps its channel and current through a small lake, and the lake is filled in beside it like any other pond, with the same soft edge. Large lakes and the sea are crossed as still water as before. Locked into each world (`SmallLakesFlow`); older worlds keep their crossings.
 
