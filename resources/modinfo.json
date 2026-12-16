@@ -2,7 +2,7 @@
 	"type": "code",
 	"modid": "realisticrivers",
 	"name": "Realistic Rivers",
-	"version": "0.7.5",
+	"version": "0.8.0",
 	"description": "Rivers that form in the mountains, gather tributaries and grow to real-world sizes as they carve through softer rock on their way to the sea.",
 	"authors": [
 		"RinVindor"

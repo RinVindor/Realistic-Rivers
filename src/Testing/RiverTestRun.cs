@@ -629,6 +629,10 @@ namespace RealisticRivers.Testing
             }
 
             summary.AppendLine(TileSeams.Describe(planner.Tiles, planner.Tiles.TileXOf(centreX), planner.Tiles.TileXOf(centreZ), SeamMinWidth));
+            RiverTile centreTile = planner.Tiles.GetForBlock(centreX, centreZ);
+            summary.AppendLine(centreTile.StitchSummary != null
+                ? $"Stitching of tile {centreTile.TileX},{centreTile.TileZ} to its neighbours: {centreTile.StitchSummary}."
+                : $"Tile {centreTile.TileX},{centreTile.TileZ} keeps its own plan{(planner.World.StitchTiles ? "; its neighbours take its rivers along the shared edges" : " (tiles are not stitched in this world)")}.");
             summary.AppendLine($"Water above sea level outside any planned river or bank: {strayWater} columns, {strayNearRivers} of them within {LeakReach} blocks of a bank (possible leaks; the rest are vanilla ponds and springs).");
             if (compared > 0)
             {

@@ -51,6 +51,9 @@ namespace RealisticRivers.Planner
 
         public double BuildSeconds { get; set; }
 
+        /// <summary>What stitching to the neighbouring tiles' plans did, or null for a tile that keeps its own plan.</summary>
+        public string StitchSummary { get; set; }
+
         private readonly Dictionary<int, int[]> segmentsByChunk;
 
         /// <summary>Downstream direction at each point, averaged over the points either side so it turns smoothly.</summary>

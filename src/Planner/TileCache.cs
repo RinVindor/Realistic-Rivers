@@ -203,18 +203,45 @@ namespace RealisticRivers.Planner
 
         private RiverTile Build(int tileX, int tileZ)
         {
+            // A tile that takes its neighbours' rivers near the edges needs their plans first. They never need another
+            // tile's plan in turn, so this cannot wait on itself; they are fetched before taking the build gate.
+            RiverTile[] neighbours = null;
+            if (world.StitchTiles && world.CarveRivers && !TileStitcher.IsLead(tileX, tileZ))
+            {
+                neighbours = new[]
+                {
+                    Neighbour(tileX - 1, tileZ),
+                    Neighbour(tileX + 1, tileZ),
+                    Neighbour(tileX, tileZ - 1),
+                    Neighbour(tileX, tileZ + 1),
+                };
+            }
+
+            RiverTile tile;
             buildGate.Wait(cancel);
             try
             {
-                RiverTile tile = RiverTilePlanner.Build(sampler, world, tileX, tileZ, threads, cancel);
+                tile = RiverTilePlanner.Build(sampler, world, tileX, tileZ, threads, cancel);
                 TilesBuilt++;
                 TotalBuildSeconds += tile.BuildSeconds;
-                return tile;
             }
             finally
             {
                 buildGate.Release();
             }
+
+            return neighbours != null ? TileStitcher.Stitch(tile, neighbours, out _) : tile;
+        }
+
+        /// <summary>A neighbouring tile's plan, or null beyond the edge of the world.</summary>
+        private RiverTile Neighbour(int tileX, int tileZ)
+        {
+            if (tileX < 0 || tileZ < 0 || (long)tileX * world.TileSize >= sampler.Settings.MapSizeX || (long)tileZ * world.TileSize >= sampler.Settings.MapSizeZ)
+            {
+                return null;
+            }
+
+            return Get(tileX, tileZ);
         }
 
         private sealed class Entry
