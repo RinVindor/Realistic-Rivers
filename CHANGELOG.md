@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.7.2
+- Rounded the bend where a river mouth traced to the sea leaves the river; it made a sharp kink a few hundred blocks inland.
+
 ## 0.7.1
 - A river moved onto lower ground now bends into and out of the move over about 100 blocks, instead of jogging sideways over 30.
 

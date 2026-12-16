@@ -462,11 +462,28 @@ namespace RealisticRivers.Planner
                 }
             }
 
-            if (best != null)
+            if (best == null)
             {
-                line.AddRange(best);
+                return;
+            }
+
+            int join = line.Count - 1;
+            line.AddRange(best);
+            if (dryShores)
+            {
+                // The traced path leaves the river at an angle; round the corner so the mouth bends instead of kinking.
+                int from = Math.Max(0, join - MouthBlendPoints);
+                List<PathPoint> rounded = Polyline.Resample(Polyline.Smooth(line.GetRange(from, line.Count - from), MouthBlendPasses), spacing);
+                line.RemoveRange(from, line.Count - from);
+                line.AddRange(rounded);
             }
         }
+
+        /// <summary>Points before the start of a traced mouth that are rounded into it. Not in a source.</summary>
+        private const int MouthBlendPoints = 8;
+
+        /// <summary>Corner-cutting passes that round a traced mouth into its river. Not in a source.</summary>
+        private const int MouthBlendPasses = 4;
 
         /// <summary>
         /// Points from a mouth in one direction to open water, or null if it never gets there or crosses no land. With
