@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.11
+- Hill streams keep their water. A boulder dropped into a steep stream one block deep took the whole of its water, so steep hill streams were left with dry gaps. Boulders now need water at least two blocks deep (worlds with hill streams only).
+- Test run: the river profile shows the bed, the water and the ground cut away above it (the water was hidden behind the old ground line); the planning grid line counts hill stream starts; the map's land shading runs to 160 blocks above sea level so plateaus show their relief.
+
 ## 0.8.10
 - Streams now start in the hills. Rivers used to begin only where 0.5 km² of land drains to one spot, and vanilla's hills are scattered knobs that never gather that much before reaching the lowland, so every river began within 9 blocks of sea level and only ran past the hills. Now a stream also begins where the ground is steep enough for its drainage, following the channel-head rule real streams follow (drainage area times slope squared, Montgomery and Dietrich 1988): on a steep hillside from as little as 0.02 km². These hill streams are 1 to 2 blocks wide and run down into the rivers below. Locked into each world (`HillStreams`); older worlds keep their rivers.
 - Test run: the `descent` target also finds streams under 2 blocks wide.

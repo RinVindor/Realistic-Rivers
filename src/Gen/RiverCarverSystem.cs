@@ -257,7 +257,8 @@ namespace RealisticRivers.Gen
 
         /// <summary>
         /// Loose bed and boulders for a channel column: the top bed blocks become gravel or sand of their own rock,
-        /// chosen by the flow speed, and steep reaches get scattered boulders standing in the water.
+        /// chosen by the flow speed, and steep reaches get scattered boulders standing in the water. With hill streams,
+        /// a boulder needs water at least two blocks deep, so it never takes the whole of a shallow stream's water.
         /// </summary>
         private void Dress(IServerChunk[] chunks, RiverTile tile, RiverColumn river, int x, int z, int localX, int localZ, int bedTop, int waterTop, int seed, int fluid)
         {
@@ -277,7 +278,7 @@ namespace RealisticRivers.Gen
                 }
             }
 
-            if (bed.LooseFor(rockId).Gravel != 0 && bedTop + 1 <= waterTop && RiverBed.HasBoulder(seed, x, z, tile.Slope[river.Point]))
+            if (bed.LooseFor(rockId).Gravel != 0 && bedTop + (planner.World.HillStreams ? 2 : 1) <= waterTop && RiverBed.HasBoulder(seed, x, z, tile.Slope[river.Point]))
             {
                 IChunkBlocks data = chunks[(bedTop + 1) / ChunkSize].Data;
                 int index = ChunkIndex3d(localX, (bedTop + 1) % ChunkSize, localZ);

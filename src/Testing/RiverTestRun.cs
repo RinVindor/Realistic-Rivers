@@ -322,9 +322,10 @@ namespace RealisticRivers.Testing
         /// each height, how many cells drain enough to carry a river, and the largest drainage reached. Tells apart
         /// "no high land", "high land that never gathers enough water" and "rivers lost after the grid".
         /// </summary>
-        private static string GridHeightSummary(RiverTile tile, double minDrainageKm2)
+        private static string GridHeightSummary(RiverTile tile, double minDrainageKm2, bool hillStreams)
         {
             PlanningGrid grid = tile.Grid;
+            bool[] heads = hillStreams && grid.Receivers != null ? ChannelHeads.Find(grid.Width, grid.Heights, grid.Receivers, grid.WetDrainageKm2, grid.Outlets, grid.CellSize) : null;
             int[] bands = { 0, 10, 20, 40, 80 };
             var land = new int[bands.Length];
             var rivers = new int[bands.Length];
@@ -348,13 +349,13 @@ namespace RealisticRivers.Testing
 
                     land[band]++;
                     double drainage = grid.WetDrainageKm2 != null ? grid.WetDrainageKm2[cell] : 0;
-                    rivers[band] += drainage >= minDrainageKm2 ? 1 : 0;
+                    rivers[band] += drainage >= minDrainageKm2 || (heads != null && heads[cell]) ? 1 : 0;
                     largest[band] = Math.Max(largest[band], drainage);
                     wetMean[band] += PlanningGrid.RainWeight(grid.Rain[cell]);
                 }
             }
 
-            var line = new StringBuilder("Planning grid by height above sea level (land cells / cells draining enough for a river / largest drainage km² / mean rain weight): ");
+            var line = new StringBuilder("Planning grid by height above sea level (land cells / cells draining enough for a river or starting a hill stream / largest drainage km² / mean rain weight): ");
             for (int band = 0; band < bands.Length; band++)
             {
                 line.Append($"{(band > 0 ? "; " : string.Empty)}{bands[band]}+: {land[band]} / {rivers[band]} / {largest[band]:0.##} / {(land[band] > 0 ? wetMean[band] / land[band] : 0):0.##}");
@@ -397,8 +398,8 @@ namespace RealisticRivers.Testing
         }
 
         /// <summary>
-        /// Side view of the target river's chain from its start to its end: ground (brown) and water (blue) along the
-        /// river, 2 pixels per block of height, with the tested area marked in grey.
+        /// Side view of the target river's chain from its start to its end: bed (brown), water (blue) and the ground
+        /// cut away above it (tan) along the river, 2 pixels per block of height, with the tested area marked in grey.
         /// </summary>
         private void DrawProfile(RiverTile tile, int point, GeneratedArea area, string path)
         {
@@ -429,8 +430,10 @@ namespace RealisticRivers.Testing
                 for (int row = 0; row < height; row++)
                 {
                     int y = high + 4 - row / Scale;
-                    (byte r, byte g, byte b) colour = y <= tile.GroundY[p] ? ((byte)120, (byte)90, (byte)60)
+                    int bedTop = tile.WaterY[p] - tile.Depth[p];
+                    (byte r, byte g, byte b) colour = y <= bedTop ? ((byte)120, (byte)90, (byte)60)
                         : y <= tile.WaterY[p] ? ((byte)40, (byte)110, (byte)255)
+                        : y <= tile.GroundY[p] ? ((byte)200, (byte)170, (byte)130)
                         : inArea ? ((byte)215, (byte)215, (byte)215) : ((byte)245, (byte)245, (byte)245);
                     if (y == tile.SeaLevel - 1 && y > tile.WaterY[p] && y > tile.GroundY[p])
                     {
@@ -807,7 +810,7 @@ namespace RealisticRivers.Testing
                     }
                     else
                     {
-                        double shade = Math.Clamp((surface - seaLevel) / 80.0, 0, 1);
+                        double shade = Math.Clamp((surface - seaLevel) / 160.0, 0, 1);
                         colour = river.Found
                             ? ((byte)(190 + 40 * shade), (byte)(170 + 40 * shade), (byte)(120 + 40 * shade))
                             : ((byte)(70 + 120 * shade), (byte)(120 + 80 * shade), (byte)(60 + 100 * shade));
@@ -881,7 +884,7 @@ namespace RealisticRivers.Testing
 
             RiverTile heightTile = planner.Tiles.GetForBlock(centreX, centreZ);
             summary.AppendLine(HeightSummary(heightTile));
-            summary.AppendLine(GridHeightSummary(heightTile, planner.World.MinDrainageKm2));
+            summary.AppendLine(GridHeightSummary(heightTile, planner.World.MinDrainageKm2, planner.World.HillStreams));
             DrawGrid(heightTile, planner.World.MinDrainageKm2, Path.Combine(folder, name + "_grid.png"));
             summary.AppendLine($"Planning grid of the tile: {Path.Combine(folder, name + "_grid.png")} (grey = land by height, white at 160 blocks up; dark blue = sea and lakes; cyan = grid cells draining at least {planner.World.MinDrainageKm2:0.##} km², where rivers start; red = planned river points).");
             if (targetTile != null && targetPoint >= 0)
@@ -889,7 +892,7 @@ namespace RealisticRivers.Testing
                 int chain = ChainOf(targetTile, targetPoint);
                 int first = targetTile.ChainStart[chain];
                 int last = targetTile.ChainEnd(chain) - 1;
-                summary.AppendLine($"Target river from its start to its end: {(last - first) * planner.World.SampleSpacing} blocks, water from {targetTile.WaterY[first] - seaLevel} to {targetTile.WaterY[last] - seaLevel} blocks above sea level. Profile: {Path.Combine(folder, name + "_profile.png")} (brown = ground, blue = water, grey = tested area, 2 pixels per block).");
+                summary.AppendLine($"Target river from its start to its end: {(last - first) * planner.World.SampleSpacing} blocks, water from {targetTile.WaterY[first] - seaLevel} to {targetTile.WaterY[last] - seaLevel} blocks above sea level. Profile: {Path.Combine(folder, name + "_profile.png")} (brown = bed, blue = water, tan = ground cut away for the channel, grey = tested area, 2 pixels per block).");
             }
 
             summary.AppendLine(TileSeams.Describe(planner.Tiles, planner.Tiles.TileXOf(centreX), planner.Tiles.TileXOf(centreZ), SeamMinWidth));
