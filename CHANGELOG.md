@@ -3,7 +3,7 @@
 ## 0.8.0
 - Rivers meet across the edges of the 16 km planning tiles. Every other tile, like the dark squares of a chessboard, now takes its neighbours' rivers for 1.5 km along each edge, and eases its own rivers onto them where they meet, so both sides of an edge carve the same river at the same place and water level. Before, about one river in five jumped sideways or ended at a tile edge. Planning such a tile first plans its four neighbours, so the first tile of a new world can take a little longer.
 - Locked into each world (`StitchTiles`); worlds started with an earlier version keep their earlier edges.
-- Test run: reports how many rivers were joined at the tile's edges and how far they moved.
+- Test run: reports how many rivers were joined at the tile's edges and how far they moved. The `large` target also finds lowland rivers whose water stands at sea level.
 
 ## 0.7.5
 - Test run targets: besides the nearest river and deltas, a test run can now look at the steepest river, the biggest drop in water level, the widest river, or the river crossing a tile edge that the neighbouring tile continues worst (`/realisticrivers testrun [radius] [minWidth] [target]`; the automatic test takes several targets separated by commas).

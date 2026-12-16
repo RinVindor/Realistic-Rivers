@@ -141,7 +141,7 @@ namespace RealisticRivers.Testing
             });
         }
 
-        /// <summary>The point of the tile's own rivers (not delta branches, inside the tile, above sea) with the highest score.</summary>
+        /// <summary>The point of the tile's own rivers (not delta branches, inside the tile, at or above sea level) with the highest score.</summary>
         private static int BestPoint(RiverTile tile, System.Func<int, double> score)
         {
             int best = -1;
@@ -155,7 +155,7 @@ namespace RealisticRivers.Testing
 
                 for (int p = tile.ChainStart[chain]; p < tile.ChainEnd(chain); p++)
                 {
-                    if (!tile.Contains((int)tile.X[p], (int)tile.Z[p]) || tile.WaterY[p] < tile.SeaLevel)
+                    if (!tile.Contains((int)tile.X[p], (int)tile.Z[p]) || tile.WaterY[p] < tile.SeaLevel - 1)
                     {
                         continue;
                     }
