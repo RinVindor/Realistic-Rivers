@@ -252,6 +252,24 @@ namespace RealisticRivers.Planner
             return preference;
         }
 
+        private readonly object largeWaterLock = new object();
+        private readonly Dictionary<double, bool[]> largeWater = new Dictionary<double, bool[]>();
+
+        /// <summary>Water cells in connected bodies of at least the given area, or touching the grid edge; worked out once per area and kept.</summary>
+        public bool[] LargeWaterCells(double minKm2)
+        {
+            lock (largeWaterLock)
+            {
+                if (!largeWater.TryGetValue(minKm2, out bool[] cells))
+                {
+                    cells = LargeWater(minKm2);
+                    largeWater[minKm2] = cells;
+                }
+
+                return cells;
+            }
+        }
+
         /// <summary>Water cells in connected bodies of at least the given area, or touching the grid edge.</summary>
         private bool[] LargeWater(double minKm2)
         {

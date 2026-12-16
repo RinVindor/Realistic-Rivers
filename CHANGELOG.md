@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.8.5
+- Small ponds beside rivers are filled in. Vanilla scatters many small sea-level hollows full of still water over lowlands, and a river cut through them ran through a field of pools. Now any pond within 64 blocks of a flowing river is filled with ground level with the river's water (vanilla then puts its usual soil on top), so the river runs through dry land. Lakes of 1 km² or more and the sea are kept, and rivers still flow into and out of them. Locked into each world (`FillPonds`); older worlds keep their ponds.
+
 ## 0.8.4
 - No more twin rivers along tile edges. Where a tile keeps one of its own rivers near an edge because the neighbouring tile's plan has no match for it, that river now ends where it comes alongside one of the neighbour's rivers and joins it. Before, the two could run side by side in one valley for hundreds of blocks, sometimes flowing opposite ways.
 - Delta branches fan out towards the open water seen from the split, instead of along the river's last heading, which could run along the shore. They cross small coastal ponds instead of stopping in the first one, and the split may lie beyond a pond. The biggest rivers, which often met a pond first, now get deltas again.

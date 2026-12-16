@@ -130,6 +130,7 @@ namespace RealisticRivers.Gen
             int[] climateCorners = RiverBed.ClimateCorners(mapChunk, request.ChunkX, request.ChunkZ, sapi.WorldManager.RegionSize);
             int seed = planner.Settings.Seed;
             bool pondBanks = planner.World.PondBanks;
+            bool fillPonds = planner.World.FillPonds;
 
             for (int localZ = 0; localZ < ChunkSize; localZ++)
             {
@@ -137,8 +138,9 @@ namespace RealisticRivers.Gen
                 {
                     int column = localZ * ChunkSize + localX;
                     int groundY = terrainHeight[column];
-                    RiverColumn river = tile.Query(baseX + localX, baseZ + localZ);
-                    ColumnCarve carve = ColumnCarve.Decide(river, groundY, seaLevel, pondBanks);
+                    bool fillHere = fillPonds && groundY < seaLevel - 1 && !tile.InLargeWater(baseX + localX, baseZ + localZ);
+                    RiverColumn river = tile.Query(baseX + localX, baseZ + localZ, fillHere ? ChannelShape.PondFillReach : ChannelShape.BankReach);
+                    ColumnCarve carve = ColumnCarve.Decide(river, groundY, seaLevel, pondBanks, fillHere);
                     if (carve.KeepUnderwater)
                     {
                         // Already under a pond: nothing to cut, but the water must survive vanilla's soil pass.

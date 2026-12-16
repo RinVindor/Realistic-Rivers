@@ -18,6 +18,13 @@ namespace RealisticRivers.Core
         public const double PondBankReach = 3;
 
         /// <summary>
+        /// Reach, in blocks beyond the channel edge, within which small ponds beside a river are filled in with ground
+        /// (see <see cref="RealisticRivers.Planner.WorldRiverSettings.FillPonds"/>). Not in the source: about the width of the
+        /// lowland flats where vanilla's scattered sea-level hollows crowd a river.
+        /// </summary>
+        public const double PondFillReach = 64;
+
+        /// <summary>
         /// Width of the level shore beside the water, in blocks beyond the channel edge: ground here is cut down to the
         /// water's own level, like a vanilla lake shore, so animals and players can walk straight out of the river and
         /// drink from it. Not in the source; chosen so every channel has at least one level ring of shore.
