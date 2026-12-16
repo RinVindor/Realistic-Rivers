@@ -18,10 +18,13 @@ namespace RealisticRivers.Testing
         public double MinRiverWidth { get; set; } = 6;
 
         /// <summary>
-        /// What to test near the spawn, one or more of river, delta, steep, fall, large and edge separated by commas
+        /// What to test near the spawn, one or more of river, delta, steep, fall, large, edge and deltascan separated by commas
         /// (run one after another; see RiverTestRun.Start).
         /// </summary>
         public string Target { get; set; } = "river";
+
+        /// <summary>Rings of 16 km tiles the delta and deltascan targets look through (1 = the spawn tile and the eight around it).</summary>
+        public int DeltaSearchTiles { get; set; } = 1;
 
         /// <summary>Stop the server when the test run has written its report.</summary>
         public bool ShutDownWhenDone { get; set; } = true;

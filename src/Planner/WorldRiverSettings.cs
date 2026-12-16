@@ -15,7 +15,7 @@ namespace RealisticRivers.Planner
         public const string SaveKey = "realisticrivers:worldsettings";
 
         /// <summary>Layout version of the stored settings.</summary>
-        public const int CurrentVersion = 6;
+        public const int CurrentVersion = 7;
 
         public int Version { get; set; } = CurrentVersion;
 
@@ -52,6 +52,13 @@ namespace RealisticRivers.Planner
         /// settings were locked before deltas existed keep this off, so their new chunks match the old ones.
         /// </summary>
         public bool Deltas { get; set; } = true;
+
+        /// <summary>
+        /// Smallest rain-weighted drainage area, in km², of a river that builds a delta (see
+        /// <see cref="DeltaPlanner.MinAreaKm2"/>). Worlds whose settings were locked before 0.8.1 keep 100, so their
+        /// new chunks match the old ones.
+        /// </summary>
+        public double DeltaMinAreaKm2 { get; set; } = DeltaPlanner.MinAreaKm2;
 
         /// <summary>
         /// Lakes fill and spill: a river flowing into a lake leaves it again at its lowest shore and carries on to the
@@ -102,6 +109,7 @@ namespace RealisticRivers.Planner
             SampleSpacing = Math.Clamp(SampleSpacing, 2, 32);
             ErosionStrength = Math.Clamp(ErosionStrength, 0, 5);
             MaxCutDepth = Math.Clamp(MaxCutDepth, 0, 200);
+            DeltaMinAreaKm2 = Math.Clamp(DeltaMinAreaKm2, 1, 100000);
         }
 
         /// <summary>The settings stored in the save, or the mod config's values stored there now if the save has none.</summary>
@@ -161,13 +169,19 @@ namespace RealisticRivers.Planner
                 settings.StitchTiles = false;
             }
 
+            if (settings.Version < 7)
+            {
+                // Locked when deltas needed 100 km² of drainage: mouths already generated there have none below that.
+                settings.DeltaMinAreaKm2 = 100;
+            }
+
             settings.Validate();
             return settings;
         }
 
         public override string ToString()
         {
-            return $"rivers {(CarveRivers ? "on" : "off")}, from {MinDrainageKm2:0.##} km² of drainage, width x{WidthScale:0.##}, tiles {TileSize} blocks with {Halo}-block margin, {CellSize}-block routing cells, erosion x{ErosionStrength:0.##} (cuts up to {MaxCutDepth} blocks), deltas {(Deltas ? "on" : "off")}, lakes {(LakesDrain ? "drain to the sea" : "end rivers")}, channels {(FollowLand ? "follow low ground" : "keep the planned course")}, tiles {(StitchTiles ? "stitched at their edges" : "planned on their own")}";
+            return $"rivers {(CarveRivers ? "on" : "off")}, from {MinDrainageKm2:0.##} km² of drainage, width x{WidthScale:0.##}, tiles {TileSize} blocks with {Halo}-block margin, {CellSize}-block routing cells, erosion x{ErosionStrength:0.##} (cuts up to {MaxCutDepth} blocks), deltas {(Deltas ? $"from {DeltaMinAreaKm2:0.##} km²" : "off")}, lakes {(LakesDrain ? "drain to the sea" : "end rivers")}, channels {(FollowLand ? "follow low ground" : "keep the planned course")}, tiles {(StitchTiles ? "stitched at their edges" : "planned on their own")}";
         }
     }
 }

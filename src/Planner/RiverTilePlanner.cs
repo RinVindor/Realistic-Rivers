@@ -24,6 +24,9 @@ namespace RealisticRivers.Planner
         public List<int> ChainStart { get; } = new List<int>();
         public List<bool> ChainIsDistributary { get; } = new List<bool>();
 
+        /// <summary>Every river mouth the delta planner looked at, for the delta scan report.</summary>
+        public List<DeltaPlanner.MouthReport> Mouths { get; } = new List<DeltaPlanner.MouthReport>();
+
         public int SeaLevel { get; set; }
     }
 
@@ -157,7 +160,9 @@ namespace RealisticRivers.Planner
                         continue;
                     }
 
-                    List<DeltaPlanner.Distributary> branches = DeltaPlanner.Plan(lines[i], grid, seaLevel, world.SampleSpacing, world.WidthScale, sampler.Settings.Seed + i);
+                    var mouth = new DeltaPlanner.MouthReport();
+                    List<DeltaPlanner.Distributary> branches = DeltaPlanner.Plan(lines[i], grid, seaLevel, world.SampleSpacing, world.WidthScale, sampler.Settings.Seed + i, world.DeltaMinAreaKm2, mouth);
+                    points.Mouths.Add(mouth);
                     for (int b = 0; b < branches.Count; b++)
                     {
                         allLines.Add(Meander(branches[b].Line, world, sampler.Settings.Seed + 977 * (b + 1), false));
