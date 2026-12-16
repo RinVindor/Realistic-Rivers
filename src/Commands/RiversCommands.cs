@@ -1,0 +1,507 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Text;
+using RealisticRivers.Core;
+using RealisticRivers.Gen;
+using RealisticRivers.Planner;
+using RealisticRivers.Testing;
+using RealisticRivers.Vanilla;
+using Vintagestory.API.Common;
+using Vintagestory.API.MathTools;
+using Vintagestory.API.Server;
+
+namespace RealisticRivers.Commands
+{
+    /// <summary>Admin and test commands under /realisticrivers.</summary>
+    public sealed class RiversCommands
+    {
+        public const string RootCommand = "realisticrivers";
+        public const string DataFolder = "RealisticRivers";
+        private const int DetailCellSize = 32;
+        private const int VerifyStep = 8;
+
+        private readonly RiverPlannerSystem planner;
+        private readonly ICoreServerAPI api;
+
+        public RiversCommands(RiverPlannerSystem planner, ICoreServerAPI api)
+        {
+            this.planner = planner;
+            this.api = api;
+        }
+
+        public void Register()
+        {
+            CommandArgumentParsers parsers = api.ChatCommands.Parsers;
+            api.ChatCommands.Create(RootCommand)
+                .WithDescription("Realistic Rivers planner tools")
+                .RequiresPrivilege(Privilege.controlserver)
+                .BeginSubCommand("status")
+                    .WithDescription("Shows whether the river planner is running, this world's river settings and planned tiles")
+                    .HandleWith(OnStatus)
+                .EndSubCommand()
+                .BeginSubCommand("map")
+                    .WithDescription("Draws the planned rivers of the 16 km tile you are in, or with 'detail' a close drainage map around you, as a PNG in the game's data folder")
+                    .WithArgs(parsers.OptionalWord("detail"))
+                    .HandleWith(OnMap)
+                .EndSubCommand()
+                .BeginSubCommand("here")
+                    .WithDescription("Shows the nearest planned river and the predicted terrain where you stand")
+                    .RequiresPlayer()
+                    .HandleWith(OnHere)
+                .EndSubCommand()
+                .BeginSubCommand("find")
+                    .WithDescription("Teleports you to the nearest planned river in your tile at least this many blocks wide")
+                    .RequiresPlayer()
+                    .WithArgs(parsers.OptionalDouble("minWidth", 4))
+                    .HandleWith(OnFind)
+                .EndSubCommand()
+                .BeginSubCommand("testrun")
+                    .WithDescription("Generates the land around the nearest river, then saves a map of what was built and a report to the game's data folder")
+                    .WithArgs(parsers.OptionalInt("radiusChunks", 16), parsers.OptionalDouble("minWidth", 6))
+                    .HandleWith(OnTestRun)
+                .EndSubCommand()
+                .BeginSubCommand("markers")
+                    .WithDescription("Test worlds only: with 'on', newly generated rivers get a dark marker block on top instead of water so they stand out on the world map")
+                    .WithArgs(parsers.OptionalWord("onOrOff"))
+                    .HandleWith(OnMarkers)
+                .EndSubCommand()
+                .BeginSubCommand("verify")
+                    .WithDescription("Compares predicted terrain height and rock with the loaded chunks around you")
+                    .RequiresPlayer()
+                    .WithArgs(parsers.OptionalInt("radiusChunks", 3))
+                    .HandleWith(OnVerify)
+                .EndSubCommand();
+        }
+
+        private TextCommandResult OnStatus(TextCommandCallingArgs args)
+        {
+            planner.TryStart();
+            if (planner.UnavailableReason != null)
+            {
+                return TextCommandResult.Success("River planner is off: " + planner.UnavailableReason + ".");
+            }
+
+            VanillaWorldgenSettings settings = planner.Settings;
+            TileCache tiles = planner.Tiles;
+            (int held, int ready) = tiles.Counts();
+            long carved = api.ModLoader.GetModSystem<RiverCarverSystem>()?.ChunksCarved ?? 0;
+            var report = new StringBuilder();
+            report.AppendLine($"River planner is on. World {settings.MapSizeX} x {settings.MapSizeZ} blocks, height {settings.MapSizeY}, sea level {settings.SeaLevel}.");
+            report.AppendLine($"This world's river settings: {planner.World}.");
+            string average = tiles.TilesBuilt > 0 ? $", {tiles.TotalBuildSeconds / tiles.TilesBuilt:0.0} s each on average" : "";
+            report.Append($"Tiles: {ready} ready, {held - ready} planning; {tiles.TilesBuilt} planned this session{average}. Chunks given rivers this session: {carved}.");
+            return TextCommandResult.Success(report.ToString());
+        }
+
+        private TextCommandResult OnMap(TextCommandCallingArgs args)
+        {
+            planner.TryStart();
+            if (planner.UnavailableReason != null)
+            {
+                return TextCommandResult.Error("River planner is off: " + planner.UnavailableReason + ".");
+            }
+
+            string kind = args[0] as string;
+            Vec3d position = args.Caller.Pos;
+            IServerPlayer player = args.Caller.Player as IServerPlayer;
+            int groupId = args.Caller.FromChatGroupId;
+            string folder = api.GetOrCreateDataPath(DataFolder);
+
+            if (string.Equals(kind, "detail", StringComparison.OrdinalIgnoreCase))
+            {
+                if (position == null)
+                {
+                    return TextCommandResult.Error("The detail map is drawn around a player; run it in game.");
+                }
+
+                int sizeKm = planner.Config.DetailMapSizeKm;
+                planner.RunInBackground(() => DrawDetailMap(folder, position, sizeKm), message => Reply(player, groupId, message));
+                return TextCommandResult.Success($"Drawing a {sizeKm} km detail map around you; this can take a minute.");
+            }
+
+            if (position == null)
+            {
+                return TextCommandResult.Error("The tile map is drawn around a player; run it in game.");
+            }
+
+            planner.RunInBackground(() => DrawTileMap(folder, position), message => Reply(player, groupId, message));
+            return TextCommandResult.Success("Drawing the planned rivers of your tile; if the tile is not planned yet this takes a few seconds.");
+        }
+
+        private string DrawTileMap(string folder, Vec3d position)
+        {
+            RiverTile tile = planner.Tiles.GetForBlock((int)position.X, (int)position.Z);
+            PlanningGrid grid = tile.Grid;
+            int pixelsPerCell = Math.Max(1, 1024 / Math.Max(grid.Width, grid.Height));
+            TerrainMapImage image = RiverTileImage.Render(tile, planner.Settings.SeaLevel, planner.Settings.MapSizeY, pixelsPerCell);
+            image.Marker(RiverTileImage.GridX(grid, position.X), RiverTileImage.GridZ(grid, position.Z));
+            string path = Path.Combine(folder, $"tilemap_{tile.TileX}_{tile.TileZ}.png");
+            PngWriter.Write(path, image.Width, image.Height, image.Rgb);
+            return $"Tile map saved to {path}: {tile.ChainCount} river stretches, {tile.ChunkCountWithRivers} chunks with rivers, planned in {tile.BuildSeconds:0.0} s. White square = tile edge, red cross = you.";
+        }
+
+        private string DrawDetailMap(string folder, Vec3d position, int sizeKm)
+        {
+            var watch = Stopwatch.StartNew();
+            int cells = sizeKm * 1000 / DetailCellSize;
+            int half = cells * DetailCellSize / 2;
+            int originX = Math.Max(0, (int)position.X - half);
+            int originZ = Math.Max(0, (int)position.Z - half);
+            var grid = new PlanningGrid(originX, originZ, DetailCellSize, cells, cells);
+            grid.Sample(planner.Sampler, planner.Config.EffectiveThreads(), default);
+            grid.Route(true, RiverTilePlanner.MinOutletLakeKm2, planner.Settings.Seed);
+
+            int pixelsPerCell = Math.Max(1, 1024 / cells);
+            TerrainMapImage image = TerrainMapImage.Render(grid.Width, grid.Height, grid.Heights, grid.Sea, grid.Receivers, grid.DrainageKm2,
+                planner.Config.MapMinRiverKm2, planner.Settings.SeaLevel, planner.Settings.MapSizeY, grid.CellSize, pixelsPerCell);
+            image.Marker((position.X - originX) / DetailCellSize, (position.Z - originZ) / DetailCellSize);
+
+            string path = Path.Combine(folder, $"detailmap_{(int)position.X}_{(int)position.Z}.png");
+            PngWriter.Write(path, image.Width, image.Height, image.Rgb);
+            double largest = 0;
+            foreach (double area in grid.DrainageKm2)
+            {
+                largest = Math.Max(largest, area);
+            }
+
+            return $"Detail map saved to {path} ({sizeKm} km across, {DetailCellSize}-block cells, drawn in {watch.Elapsed.TotalSeconds:0.0} s; largest drainage inside {largest:0.#} km², not counting water from outside the map).";
+        }
+
+        private TextCommandResult OnHere(TextCommandCallingArgs args)
+        {
+            planner.TryStart();
+            if (planner.UnavailableReason != null)
+            {
+                return TextCommandResult.Error("River planner is off: " + planner.UnavailableReason + ".");
+            }
+
+            BlockPos pos = args.Caller.Pos.AsBlockPos;
+            int actualSurface = ActualSurfaceY(pos.X, pos.Z, out int actualRockY, out string actualRock);
+            IServerPlayer player = args.Caller.Player as IServerPlayer;
+            int groupId = args.Caller.FromChatGroupId;
+            planner.RunInBackground(() => DescribeHere(pos, actualSurface, actualRockY, actualRock), message => Reply(player, groupId, message));
+            return TextCommandResult.Success("Looking up the planned rivers here.");
+        }
+
+        private string DescribeHere(BlockPos pos, int actualSurface, int actualRockY, string actualRock)
+        {
+            var report = new StringBuilder();
+            report.AppendLine($"At x {pos.X}, z {pos.Z}:");
+            RiverTile tile = planner.Tiles.GetForBlock(pos.X, pos.Z);
+            int nearest = tile.NearestPoint(pos.X + 0.5, pos.Z + 0.5, 0, out double distance);
+            if (nearest < 0)
+            {
+                report.AppendLine("No planned river in this tile.");
+            }
+            else
+            {
+                double discharge = RiverHydraulics.Discharge(tile.AreaKm2[nearest]);
+                report.AppendLine($"Nearest planned river: {distance:0} blocks {Direction(tile.X[nearest] - pos.X, tile.Z[nearest] - pos.Z)}, at x {tile.X[nearest]:0}, z {tile.Z[nearest]:0}.");
+                report.AppendLine($"There: {tile.HalfWidth[nearest] * 2:0.#} blocks wide, {tile.Depth[nearest]} deep, water surface y {tile.WaterY[nearest]} (ground y {tile.GroundY[nearest]} after erosion), drains {tile.AreaKm2[nearest]:0.#} km² rain-weighted, about {discharge:0.#} m³/s, flowing {tile.Velocity[nearest]:0.##} m/s on a slope of 1 in {(tile.Slope[nearest] > 0 ? 1 / tile.Slope[nearest] : 9999):0}.");
+            }
+
+            RiverColumn column = tile.Query(pos.X, pos.Z);
+            if (column.InChannel)
+            {
+                report.AppendLine("You are inside its channel.");
+            }
+            else if (column.Found)
+            {
+                report.AppendLine($"You are on its bank, {column.DistanceFromEdge:0} blocks from the water's edge.");
+            }
+
+            var noise = new WorldgenNoiseSet(planner.Settings);
+            ColumnEstimate predicted = planner.Sampler.ExactColumn(noise, pos.X, pos.Z);
+            int eroded = planner.ErodedSurface(predicted.SurfaceY, pos.X, pos.Z);
+            report.Append($"Predicted vanilla surface y {predicted.SurfaceY}, after erosion y {eroded} ({planner.Tiles.CutAt(pos.X, pos.Z):0.#} blocks cut)");
+            report.AppendLine(actualSurface >= 0 ? $", actual y {actualSurface} (after rivers)." : " (chunk not loaded).");
+            string landform = planner.Settings.Landforms.LandFormsByIndex[predicted.LandformIndex].Code;
+            report.AppendLine($"Landform: {landform}. Rain: {predicted.Rain}/255. Salt water: {(predicted.SaltWater ? "yes" : "no")}.");
+
+            int[] rocks = planner.Rocks.RockColumn(noise, pos.X, pos.Z, eroded);
+            int rockY = actualRockY >= 0 && actualRockY < rocks.Length ? actualRockY : eroded;
+            string predictedRock = RockSampler.RockName(api.World, rocks[Math.Clamp(rockY, 0, rocks.Length - 1)]);
+            report.Append($"Predicted rock at y {rockY}: {predictedRock}");
+            report.Append(actualRockY >= 0 ? $", actual {actualRock}." : ".");
+            return report.ToString();
+        }
+
+        private TextCommandResult OnFind(TextCommandCallingArgs args)
+        {
+            planner.TryStart();
+            if (planner.UnavailableReason != null)
+            {
+                return TextCommandResult.Error("River planner is off: " + planner.UnavailableReason + ".");
+            }
+
+            double minWidth = Math.Max(0, (double)args[0]);
+            IServerPlayer player = args.Caller.Player as IServerPlayer;
+            if (player?.Entity == null)
+            {
+                return TextCommandResult.Error("Run this in game.");
+            }
+
+            int groupId = args.Caller.FromChatGroupId;
+            Vec3d position = args.Caller.Pos;
+            Vec3d target = null;
+            planner.RunInBackground(() =>
+            {
+                RiverTile tile = planner.Tiles.GetForBlock((int)position.X, (int)position.Z);
+                int nearest = tile.NearestPoint(position.X, position.Z, minWidth, out double distance);
+                if (nearest < 0)
+                {
+                    return $"No planned river at least {minWidth:0.#} blocks wide in this tile.";
+                }
+
+                target = new Vec3d(tile.X[nearest], tile.WaterY[nearest] + 2, tile.Z[nearest]);
+                return $"Teleporting {distance:0} blocks to a river {tile.HalfWidth[nearest] * 2:0.#} blocks wide, water at y {tile.WaterY[nearest]}. If the land there is not generated yet it is carved as it loads.";
+            }, message =>
+            {
+                Reply(player, groupId, message);
+                if (target != null)
+                {
+                    player.Entity.TeleportTo(target);
+                }
+            });
+
+            return TextCommandResult.Success("Searching for a river.");
+        }
+
+        private TextCommandResult OnTestRun(TextCommandCallingArgs args)
+        {
+            planner.TryStart();
+            if (planner.UnavailableReason != null)
+            {
+                return TextCommandResult.Error("River planner is off: " + planner.UnavailableReason + ".");
+            }
+
+            IServerPlayer player = args.Caller.Player as IServerPlayer;
+            int groupId = args.Caller.FromChatGroupId;
+            Vec3d position = args.Caller.Pos;
+            int x = position != null ? (int)position.X : planner.Settings.MapSizeX / 2;
+            int z = position != null ? (int)position.Z : planner.Settings.MapSizeZ / 2;
+            var run = new RiverTestRun(planner, api, (int)args[0], (double)args[1], message =>
+            {
+                api.Logger.Notification("[realisticrivers] {0}", message);
+                Reply(player, groupId, message);
+            }, null);
+            run.Start(x, z);
+            return TextCommandResult.Success("Test run started; progress goes to the server log" + (player != null ? " and to you." : "."));
+        }
+
+        private TextCommandResult OnMarkers(TextCommandCallingArgs args)
+        {
+            string choice = args[0] as string;
+            if (string.Equals(choice, "on", StringComparison.OrdinalIgnoreCase) || string.Equals(choice, "off", StringComparison.OrdinalIgnoreCase))
+            {
+                planner.Config.DebugMarkRivers = string.Equals(choice, "on", StringComparison.OrdinalIgnoreCase);
+                api.StoreModConfig(planner.Config, RiversConfig.FileName);
+            }
+
+            return TextCommandResult.Success(planner.Config.DebugMarkRivers
+                ? "River markers are on: rivers in chunks generated from now on are topped with a dark marker block instead of water. Already generated chunks do not change. Turn this off for worlds you want to keep."
+                : "River markers are off: rivers are filled with water.");
+        }
+
+        private static string Direction(double dx, double dz)
+        {
+            if (Math.Abs(dx) < 1 && Math.Abs(dz) < 1)
+            {
+                return "away";
+            }
+
+            double angle = Math.Atan2(dz, dx) * 180 / Math.PI;
+            string[] names = { "east", "south-east", "south", "south-west", "west", "north-west", "north", "north-east" };
+            int sector = (int)Math.Round(angle / 45.0);
+            return names[((sector % 8) + 8) % 8] + " of you";
+        }
+
+        private TextCommandResult OnVerify(TextCommandCallingArgs args)
+        {
+            planner.TryStart();
+            if (planner.UnavailableReason != null)
+            {
+                return TextCommandResult.Error("River planner is off: " + planner.UnavailableReason + ".");
+            }
+
+            int radius = Math.Clamp((int)args[0], 0, 16);
+            BlockPos center = args.Caller.Pos.AsBlockPos;
+            int centerChunkX = center.X / 32;
+            int centerChunkZ = center.Z / 32;
+            var samples = new List<VerifySample>();
+            for (int chunkX = centerChunkX - radius; chunkX <= centerChunkX + radius; chunkX++)
+            {
+                for (int chunkZ = centerChunkZ - radius; chunkZ <= centerChunkZ + radius; chunkZ++)
+                {
+                    if (chunkX < 0 || chunkZ < 0 || api.WorldManager.GetMapChunk(chunkX, chunkZ) == null)
+                    {
+                        continue;
+                    }
+
+                    for (int dx = VerifyStep / 2; dx < 32; dx += VerifyStep)
+                    {
+                        for (int dz = VerifyStep / 2; dz < 32; dz += VerifyStep)
+                        {
+                            int x = chunkX * 32 + dx;
+                            int z = chunkZ * 32 + dz;
+                            int surface = ActualSurfaceY(x, z, out int rockY, out string rock);
+                            if (surface >= 0)
+                            {
+                                samples.Add(new VerifySample { X = x, Z = z, ActualY = surface, ActualRockY = rockY, ActualRock = rock });
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (samples.Count == 0)
+            {
+                return TextCommandResult.Error("No loaded chunks around you.");
+            }
+
+            IServerPlayer player = args.Caller.Player as IServerPlayer;
+            int groupId = args.Caller.FromChatGroupId;
+            planner.RunInBackground(() => CompareSamples(samples), message => Reply(player, groupId, message));
+            return TextCommandResult.Success($"Comparing {samples.Count} columns with the prediction.");
+        }
+
+        private string CompareSamples(List<VerifySample> samples)
+        {
+            var noise = new WorldgenNoiseSet(planner.Settings);
+            int exact = 0;
+            int close = 0;
+            long totalError = 0;
+            int rockChecked = 0;
+            int rockMatched = 0;
+            VerifySample worst = samples[0];
+            int worstError = -1;
+            foreach (VerifySample sample in samples)
+            {
+                ColumnEstimate column = planner.Sampler.ExactColumn(noise, sample.X, sample.Z);
+                int predictedY = planner.ErodedSurface(column.SurfaceY, sample.X, sample.Z);
+                int error = Math.Abs(predictedY - sample.ActualY);
+                totalError += error;
+                if (error == 0)
+                {
+                    exact++;
+                }
+
+                if (error <= 2)
+                {
+                    close++;
+                }
+
+                if (error > worstError)
+                {
+                    worstError = error;
+                    worst = sample;
+                    worst.PredictedY = predictedY;
+                }
+
+                if (sample.ActualRockY >= 0 && sample.ActualRockY <= predictedY)
+                {
+                    int[] rocks = planner.Rocks.RockColumn(noise, sample.X, sample.Z, predictedY);
+                    rockChecked++;
+                    if (RockSampler.RockName(api.World, rocks[sample.ActualRockY]) == sample.ActualRock)
+                    {
+                        rockMatched++;
+                    }
+                }
+            }
+
+            int count = samples.Count;
+            var report = new StringBuilder();
+            report.AppendLine($"Checked {count} columns. Surface height: {100.0 * exact / count:0.#}% exact, {100.0 * close / count:0.#}% within 2 blocks, mean error {(double)totalError / count:0.##} blocks.");
+            report.AppendLine($"Largest miss: x {worst.X}, z {worst.Z}, predicted y {worst.PredictedY}, actual y {worst.ActualY}.");
+            report.Append(rockChecked > 0 ? $"Top rock: {100.0 * rockMatched / rockChecked:0.#}% of {rockChecked} columns match." : "Top rock: no exposed rock found to compare.");
+            return report.ToString();
+        }
+
+        /// <summary>
+        /// Top of the natural ground (rock, soil, gravel, sand) in a loaded column, ignoring plants, snow, ice and water,
+        /// plus the first rock block at or below it. -1 when the chunk is not loaded.
+        /// </summary>
+        private int ActualSurfaceY(int x, int z, out int rockY, out string rockName)
+        {
+            rockY = -1;
+            rockName = null;
+            IMapChunk mapChunk = api.WorldManager.GetMapChunk(x / 32, z / 32);
+            if (mapChunk == null)
+            {
+                return -1;
+            }
+
+            IBlockAccessor blocks = api.World.BlockAccessor;
+            int startY = Math.Min(api.WorldManager.MapSizeY - 1, mapChunk.RainHeightMap[(z % 32) * 32 + (x % 32)] + 1);
+            var pos = new BlockPos(x, startY, z);
+            int surface = -1;
+            for (int y = startY; y > 0; y--)
+            {
+                pos.Y = y;
+                Block block = blocks.GetBlock(pos);
+                if (IsGround(block))
+                {
+                    surface = y;
+                    break;
+                }
+            }
+
+            if (surface < 0)
+            {
+                return -1;
+            }
+
+            for (int y = surface; y > Math.Max(0, surface - 24); y--)
+            {
+                pos.Y = y;
+                Block block = blocks.GetBlock(pos);
+                if (block?.Code != null && block.Code.Path.StartsWith("rock-", StringComparison.Ordinal))
+                {
+                    rockY = y;
+                    rockName = block.Code.Path.Substring("rock-".Length);
+                    break;
+                }
+            }
+
+            return surface;
+        }
+
+        private static bool IsGround(Block block)
+        {
+            if (block == null || block.BlockId == 0)
+            {
+                return false;
+            }
+
+            switch (block.BlockMaterial)
+            {
+                case EnumBlockMaterial.Stone:
+                case EnumBlockMaterial.Soil:
+                case EnumBlockMaterial.Gravel:
+                case EnumBlockMaterial.Sand:
+                case EnumBlockMaterial.Ore:
+                case EnumBlockMaterial.Mantle:
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        private static void Reply(IServerPlayer player, int groupId, string message)
+        {
+            player?.SendMessage(groupId, message, EnumChatType.CommandSuccess);
+        }
+
+        private struct VerifySample
+        {
+            public int X;
+            public int Z;
+            public int ActualY;
+            public int PredictedY;
+            public int ActualRockY;
+            public string ActualRock;
+        }
+    }
+}

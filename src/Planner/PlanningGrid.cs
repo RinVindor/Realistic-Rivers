@@ -1,0 +1,323 @@
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
+using RealisticRivers.Core;
+using RealisticRivers.Vanilla;
+using Vintagestory.API.Common;
+
+namespace RealisticRivers.Planner
+{
+    /// <summary>
+    /// A square-celled grid laid over the world, sampled from predicted vanilla terrain, with flow routed to the
+    /// sea and drainage area summed downstream.
+    /// </summary>
+    public sealed class PlanningGrid
+    {
+        public int OriginX { get; }
+        public int OriginZ { get; }
+        public int CellSize { get; }
+        public int Width { get; }
+        public int Height { get; }
+
+        /// <summary>Predicted surface height of each cell's sample column.</summary>
+        public float[] Heights { get; }
+
+        /// <summary>Cells whose ground is below sea level, which vanilla fills with sea or lake water.</summary>
+        public bool[] Sea { get; }
+
+        /// <summary>Vanilla rainfall, 0 to 255.</summary>
+        public byte[] Rain { get; }
+
+        /// <summary>
+        /// Relative erodibility of the rock under each cell, by depth (see <see cref="StreamPowerErosion.Layers"/>);
+        /// null until <see cref="Sample"/> is asked for rock.
+        /// </summary>
+        public float[] Erodibility { get; private set; }
+
+        /// <summary>Blocks cut from each cell by erosion (0 or more); all zero until <see cref="Erode"/> runs.</summary>
+        public float[] Cut { get; }
+
+        /// <summary>Water cells that take river flow out of the grid: the sea and large lakes (see <see cref="Route"/>).</summary>
+        public bool[] Outlets { get; private set; }
+
+        public int[] Receivers { get; private set; }
+        public float[] FilledHeights { get; private set; }
+
+        /// <summary>Upstream drainage area in km².</summary>
+        public double[] DrainageKm2 { get; private set; }
+
+        /// <summary>Upstream drainage area in km², weighted by rainfall (what river size is computed from).</summary>
+        public double[] WetDrainageKm2 { get; private set; }
+
+        public PlanningGrid(int originX, int originZ, int cellSize, int width, int height)
+        {
+            OriginX = originX;
+            OriginZ = originZ;
+            CellSize = cellSize;
+            Width = width;
+            Height = height;
+            Heights = new float[width * height];
+            Sea = new bool[width * height];
+            Rain = new byte[width * height];
+            Cut = new float[width * height];
+        }
+
+        public double CellAreaKm2 => (double)CellSize * CellSize / 1_000_000.0;
+
+        /// <summary>Block x, z of a cell's sample column (its centre).</summary>
+        public (int X, int Z) SamplePoint(int cellX, int cellZ)
+        {
+            return (OriginX + cellX * CellSize + CellSize / 2, OriginZ + cellZ * CellSize + CellSize / 2);
+        }
+
+        /// <summary>Cell index containing a block position, or -1 outside the grid.</summary>
+        public int CellAt(double blockX, double blockZ)
+        {
+            int cellX = (int)Math.Floor((blockX - OriginX) / CellSize);
+            int cellZ = (int)Math.Floor((blockZ - OriginZ) / CellSize);
+            if (cellX < 0 || cellZ < 0 || cellX >= Width || cellZ >= Height)
+            {
+                return -1;
+            }
+
+            return cellZ * Width + cellX;
+        }
+
+        /// <summary>
+        /// Samples every cell, in parallel; each thread uses its own set of vanilla generators. With
+        /// <paramref name="withRock"/> it also predicts the rock layers under each cell for erosion.
+        /// </summary>
+        public void Sample(TerrainSampler sampler, int threads, CancellationToken cancel, bool withRock = false)
+        {
+            RockSampler rocks = withRock ? new RockSampler(sampler) : null;
+            Dictionary<int, float> rockErodibility = withRock ? ErodibilityByBlock(sampler.Settings) : null;
+            Erodibility = withRock ? new float[Width * Height * StreamPowerErosion.Layers] : null;
+            using var noiseSets = new ThreadLocal<WorldgenNoiseSet>(() => new WorldgenNoiseSet(sampler.Settings));
+            int seaLevel = sampler.Settings.SeaLevel;
+            var options = new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, threads), CancellationToken = cancel };
+            Parallel.For(0, Height, options, cellZ =>
+            {
+                WorldgenNoiseSet noise = noiseSets.Value;
+                for (int cellX = 0; cellX < Width; cellX++)
+                {
+                    (int x, int z) = SamplePoint(cellX, cellZ);
+                    ColumnEstimate column = sampler.ExactColumn(noise, x, z);
+                    int cell = cellZ * Width + cellX;
+                    Heights[cell] = column.SurfaceY;
+                    Sea[cell] = column.SurfaceY < seaLevel - 1;
+                    Rain[cell] = (byte)Math.Clamp(column.Rain, 0, 255);
+                    if (rocks != null)
+                    {
+                        FillErodibility(rocks.RockColumn(noise, x, z, column.SurfaceY), column.SurfaceY, cell, rockErodibility);
+                    }
+                }
+            });
+        }
+
+        private void FillErodibility(int[] rockByY, int surfaceY, int cell, Dictionary<int, float> rockErodibility)
+        {
+            for (int layer = 0; layer < StreamPowerErosion.Layers; layer++)
+            {
+                int y = surfaceY - layer * StreamPowerErosion.LayerThickness - StreamPowerErosion.LayerThickness / 2;
+                int rock = rockByY[Math.Clamp(y, 0, rockByY.Length - 1)];
+                Erodibility[cell * StreamPowerErosion.Layers + layer] = rockErodibility.TryGetValue(rock, out float value) ? value : RockErodibility.Unknown;
+            }
+        }
+
+        /// <summary>Erodibility of every rock block vanilla's strata can place; the filler rock counts as granite.</summary>
+        private static Dictionary<int, float> ErodibilityByBlock(VanillaWorldgenSettings settings)
+        {
+            var result = new Dictionary<int, float> { [settings.DefaultRockId] = RockErodibility.For("granite") };
+            foreach (RockStratum stratum in settings.Strata?.Variants ?? Array.Empty<RockStratum>())
+            {
+                result[stratum.BlockId] = RockErodibility.For(stratum.BlockCode?.Path);
+            }
+
+            return result;
+        }
+
+        /// <summary>
+        /// How many times wider than one cell the valleys erosion cuts are, each side. Not in the source; two cells
+        /// (128 blocks) gives valley sides that lean back from the river at hill-like slopes.
+        /// </summary>
+        public const int ValleyWideningPasses = 2;
+
+        /// <summary>
+        /// Cuts valleys into the sampled heights with stream power erosion (see <see cref="StreamPowerErosion"/>).
+        /// Land is never cut below sea level or by more than <paramref name="maxCut"/> blocks; water cells are left
+        /// alone. Fills <see cref="Cut"/> and lowers <see cref="Heights"/>, so routing afterwards follows the valleys.
+        /// </summary>
+        public void Erode(double strength, int maxCut, int seaLevel, double minOutletKm2, int seed)
+        {
+            if (strength <= 0 || Erodibility == null)
+            {
+                return;
+            }
+
+            int count = Width * Height;
+            var original = (float[])Heights.Clone();
+            var floor = new float[count];
+            var wetArea = new double[count];
+            double cellArea = CellAreaKm2;
+            for (int i = 0; i < count; i++)
+            {
+                floor[i] = Sea[i] ? Heights[i] : Math.Max(Heights[i] - maxCut, Math.Min(Heights[i], seaLevel));
+                wetArea[i] = cellArea * RainWeight(Rain[i]);
+            }
+
+            bool[] outlets = LargeWater(minOutletKm2);
+            StreamPowerErosion.Run(Width, Height, Heights, outlets, floor, wetArea, Erodibility, strength, FlatPreference(seed));
+            for (int i = 0; i < count; i++)
+            {
+                Cut[i] = original[i] - Heights[i];
+            }
+
+            StreamPowerErosion.WidenValleys(Width, Height, Cut, Sea, ValleyWideningPasses);
+            for (int i = 0; i < count; i++)
+            {
+                Cut[i] = Math.Clamp(Cut[i], 0, original[i] - floor[i]);
+                Heights[i] = original[i] - Cut[i];
+            }
+        }
+
+        /// <summary>
+        /// Blocks cut at a block position, interpolated between the cell centres around it (0 outside the grid).
+        /// </summary>
+        public double CutAt(double blockX, double blockZ)
+        {
+            double gx = (blockX - OriginX) / CellSize - 0.5;
+            double gz = (blockZ - OriginZ) / CellSize - 0.5;
+            int x0 = (int)Math.Floor(gx);
+            int z0 = (int)Math.Floor(gz);
+            double fx = gx - x0;
+            double fz = gz - z0;
+            double a = CutClamped(x0, z0);
+            double b = CutClamped(x0 + 1, z0);
+            double c = CutClamped(x0, z0 + 1);
+            double d = CutClamped(x0 + 1, z0 + 1);
+            return (a * (1 - fx) + b * fx) * (1 - fz) + (c * (1 - fx) + d * fx) * fz;
+        }
+
+        private float CutClamped(int cellX, int cellZ)
+        {
+            return Cut[Math.Clamp(cellZ, 0, Height - 1) * Width + Math.Clamp(cellX, 0, Width - 1)];
+        }
+
+        /// <summary>
+        /// Routes flow and sums drainage areas. Water ends in the sea, in lakes of at least
+        /// <paramref name="minOutletKm2"/>, and (when asked) off the grid edge. Smaller ponds are crossed by the rivers
+        /// that reach them, so they do not cut the drainage network into thousands of tiny basins.
+        /// </summary>
+        /// <param name="seed">World seed, for the pattern water follows across flat ground.</param>
+        public void Route(bool edgesAreOutlets, double minOutletKm2, int seed)
+        {
+            Outlets = LargeWater(minOutletKm2);
+            FlowRouting.Route(Width, Height, Heights, Outlets, edgesAreOutlets, FlatPreference(seed), out float[] filled, out int[] receivers, out int[] order);
+            FilledHeights = filled;
+            Receivers = receivers;
+
+            double cellArea = CellAreaKm2;
+            var area = new double[Heights.Length];
+            var wetArea = new double[Heights.Length];
+            for (int i = 0; i < area.Length; i++)
+            {
+                area[i] = cellArea;
+                wetArea[i] = cellArea * RainWeight(Rain[i]);
+            }
+
+            DrainageKm2 = FlowRouting.Accumulate(receivers, order, area);
+            WetDrainageKm2 = FlowRouting.Accumulate(receivers, order, wetArea);
+        }
+
+        /// <summary>
+        /// Wavelength, in blocks, of the pattern water follows across flat ground. Not in the source; about the size of
+        /// vanilla's smaller hills, so streams wander over a plain instead of crossing it in straight lines.
+        /// </summary>
+        public const double FlatPatternBlocks = 384;
+
+        /// <summary>Smooth noise per cell from world position, so every tile sees the same pattern.</summary>
+        private float[] FlatPreference(int seed)
+        {
+            var preference = new float[Width * Height];
+            for (int cellZ = 0; cellZ < Height; cellZ++)
+            {
+                for (int cellX = 0; cellX < Width; cellX++)
+                {
+                    (int x, int z) = SamplePoint(cellX, cellZ);
+                    preference[cellZ * Width + cellX] = ValueNoise.Sample(seed, x, z, FlatPatternBlocks);
+                }
+            }
+
+            return preference;
+        }
+
+        /// <summary>Water cells in connected bodies of at least the given area, or touching the grid edge.</summary>
+        private bool[] LargeWater(double minKm2)
+        {
+            int count = Width * Height;
+            var result = new bool[count];
+            var seen = new bool[count];
+            var body = new List<int>();
+            var stack = new Stack<int>();
+            for (int start = 0; start < count; start++)
+            {
+                if (!Sea[start] || seen[start])
+                {
+                    continue;
+                }
+
+                body.Clear();
+                bool touchesEdge = false;
+                seen[start] = true;
+                stack.Push(start);
+                while (stack.Count > 0)
+                {
+                    int cell = stack.Pop();
+                    body.Add(cell);
+                    int x = cell % Width;
+                    int z = cell / Width;
+                    touchesEdge |= x == 0 || z == 0 || x == Width - 1 || z == Height - 1;
+                    for (int dz = -1; dz <= 1; dz++)
+                    {
+                        for (int dx = -1; dx <= 1; dx++)
+                        {
+                            int nx = x + dx;
+                            int nz = z + dz;
+                            if (nx < 0 || nz < 0 || nx >= Width || nz >= Height)
+                            {
+                                continue;
+                            }
+
+                            int neighbour = nz * Width + nx;
+                            if (Sea[neighbour] && !seen[neighbour])
+                            {
+                                seen[neighbour] = true;
+                                stack.Push(neighbour);
+                            }
+                        }
+                    }
+                }
+
+                if (touchesEdge || body.Count * CellAreaKm2 >= minKm2)
+                {
+                    foreach (int cell in body)
+                    {
+                        result[cell] = true;
+                    }
+                }
+            }
+
+            return result;
+        }
+
+        /// <summary>
+        /// Share of rain that becomes river flow, relative to a world-average climate. Not in the source; vanilla
+        /// rainfall 0 to 255 is mapped linearly to 0 to 2 so a mid-rainfall climate counts its area once.
+        /// </summary>
+        public static double RainWeight(byte rain)
+        {
+            return rain / 127.5;
+        }
+    }
+}

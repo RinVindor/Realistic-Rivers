@@ -1,0 +1,233 @@
+using System;
+using System.Collections.Generic;
+using RealisticRivers.Core;
+
+namespace RealisticRivers.Planner
+{
+    /// <summary>
+    /// The planned rivers of one tile: points along each river with its size and water level, and for every chunk
+    /// inside the tile the river segments close enough to change it.
+    /// </summary>
+    public sealed class RiverTile
+    {
+        public int TileX { get; }
+        public int TileZ { get; }
+        public int OriginX { get; }
+        public int OriginZ { get; }
+        public int Size { get; }
+
+        /// <summary>The routing grid the tile was planned on, including the margin around it.</summary>
+        public PlanningGrid Grid { get; }
+
+        public double[] X { get; }
+        public double[] Z { get; }
+        public float[] HalfWidth { get; }
+        public int[] Depth { get; }
+        public int[] WaterY { get; }
+
+        /// <summary>Predicted vanilla ground height at each point.</summary>
+        public int[] GroundY { get; }
+
+        /// <summary>The world's sea level; vanilla lakes have their surface one block below it.</summary>
+        public int SeaLevel { get; }
+
+        /// <summary>Rain-weighted drainage area at each point, in km².</summary>
+        public float[] AreaKm2 { get; }
+
+        /// <summary>Water surface slope at each point (drop per block, averaged over about 128 blocks).</summary>
+        public float[] Slope { get; }
+
+        /// <summary>Mean flow speed at each point, in m/s.</summary>
+        public float[] Velocity { get; }
+
+        /// <summary>First point of each river chain; a chain's points run to the next chain's first point.</summary>
+        public int[] ChainStart { get; }
+
+        public double BuildSeconds { get; set; }
+
+        private readonly Dictionary<int, int[]> segmentsByChunk;
+        private readonly int chunksPerSide;
+
+        public RiverTile(int tileX, int tileZ, int size, PlanningGrid grid, RiverTileBuilder points)
+        {
+            TileX = tileX;
+            TileZ = tileZ;
+            Size = size;
+            OriginX = tileX * size;
+            OriginZ = tileZ * size;
+            Grid = grid;
+            X = points.X.ToArray();
+            Z = points.Z.ToArray();
+            HalfWidth = points.HalfWidth.ToArray();
+            Depth = points.Depth.ToArray();
+            WaterY = points.WaterY.ToArray();
+            GroundY = points.GroundY.ToArray();
+            SeaLevel = points.SeaLevel;
+            AreaKm2 = points.AreaKm2.ToArray();
+            Slope = points.Slope.ToArray();
+            Velocity = points.Velocity.ToArray();
+            ChainStart = points.ChainStart.ToArray();
+            chunksPerSide = size / 32;
+            segmentsByChunk = IndexSegments();
+        }
+
+        public int PointCount => X.Length;
+
+        public int ChainCount => ChainStart.Length;
+
+        /// <summary>Index one past the last point of a chain.</summary>
+        public int ChainEnd(int chain)
+        {
+            return chain + 1 < ChainStart.Length ? ChainStart[chain + 1] : X.Length;
+        }
+
+        public int ChunkCountWithRivers => segmentsByChunk.Count;
+
+        public bool Contains(int blockX, int blockZ)
+        {
+            return blockX >= OriginX && blockZ >= OriginZ && blockX < OriginX + Size && blockZ < OriginZ + Size;
+        }
+
+        /// <summary>True when some river reaches into this chunk (chunk coordinates are world chunk numbers).</summary>
+        public bool HasRiversInChunk(int chunkX, int chunkZ)
+        {
+            return segmentsByChunk.ContainsKey(ChunkKey(chunkX, chunkZ));
+        }
+
+        /// <summary>
+        /// The river reaching a block column: of all segments listed for its chunk, the one whose channel edge is
+        /// nearest. Columns outside this tile find nothing.
+        /// </summary>
+        public RiverColumn Query(int blockX, int blockZ)
+        {
+            var result = new RiverColumn();
+            if (!Contains(blockX, blockZ) || !segmentsByChunk.TryGetValue(ChunkKey(TerrainFloorDiv(blockX), TerrainFloorDiv(blockZ)), out int[] segments))
+            {
+                return result;
+            }
+
+            double px = blockX + 0.5;
+            double pz = blockZ + 0.5;
+            double bestEdge = double.MaxValue;
+            foreach (int start in segments)
+            {
+                int end = start + 1;
+                double distance = Polyline.DistanceToSegment(X[start], Z[start], X[end], Z[end], px, pz, out double t);
+                double halfWidth = HalfWidth[start] + (HalfWidth[end] - HalfWidth[start]) * t;
+                double edge = distance - halfWidth;
+                if (edge < bestEdge)
+                {
+                    bestEdge = edge;
+                    int nearer = t < 0.5 ? start : end;
+                    result.Found = true;
+                    result.Distance = distance;
+                    result.HalfWidth = halfWidth;
+                    result.WaterY = WaterY[nearer];
+                    result.Depth = (int)Math.Round(Depth[start] + (Depth[end] - Depth[start]) * t);
+                    result.Point = nearer;
+                    result.InLake = InWater(start) && InWater(end);
+                }
+            }
+
+            if (result.Found && result.DistanceFromEdge > ChannelShape.BankReach)
+            {
+                result.Found = false;
+            }
+
+            return result;
+        }
+
+        /// <summary>True when the plan's ground at a point lies under the level of lakes and the sea.</summary>
+        public bool InWater(int point)
+        {
+            return GroundY[point] < SeaLevel - 1;
+        }
+
+        /// <summary>The planned point nearest to a block position, searching every point (for commands, not worldgen).</summary>
+        public int NearestPoint(double blockX, double blockZ, double minWidth, out double distance)
+        {
+            int best = -1;
+            distance = double.MaxValue;
+            for (int i = 0; i < X.Length; i++)
+            {
+                if (HalfWidth[i] * 2 < minWidth || !Contains((int)X[i], (int)Z[i]))
+                {
+                    continue;
+                }
+
+                double dx = X[i] - blockX;
+                double dz = Z[i] - blockZ;
+                double d = Math.Sqrt(dx * dx + dz * dz);
+                if (d < distance)
+                {
+                    distance = d;
+                    best = i;
+                }
+            }
+
+            return best;
+        }
+
+        private int ChunkKey(int chunkX, int chunkZ)
+        {
+            int localX = chunkX - OriginX / 32;
+            int localZ = chunkZ - OriginZ / 32;
+            if (localX < 0 || localZ < 0 || localX >= chunksPerSide || localZ >= chunksPerSide)
+            {
+                return -1;
+            }
+
+            return localZ * chunksPerSide + localX;
+        }
+
+        private static int TerrainFloorDiv(int block)
+        {
+            return block >= 0 ? block / 32 : (block - 31) / 32;
+        }
+
+        private Dictionary<int, int[]> IndexSegments()
+        {
+            var lists = new Dictionary<int, List<int>>();
+            double reach = ChannelShape.BankReach + 1;
+            for (int chain = 0; chain < ChainStart.Length; chain++)
+            {
+                int end = ChainEnd(chain);
+                for (int start = ChainStart[chain]; start < end - 1; start++)
+                {
+                    double margin = Math.Max(HalfWidth[start], HalfWidth[start + 1]) + reach;
+                    int minChunkX = TerrainFloorDiv((int)Math.Floor(Math.Min(X[start], X[start + 1]) - margin));
+                    int maxChunkX = TerrainFloorDiv((int)Math.Floor(Math.Max(X[start], X[start + 1]) + margin));
+                    int minChunkZ = TerrainFloorDiv((int)Math.Floor(Math.Min(Z[start], Z[start + 1]) - margin));
+                    int maxChunkZ = TerrainFloorDiv((int)Math.Floor(Math.Max(Z[start], Z[start + 1]) + margin));
+                    for (int chunkZ = minChunkZ; chunkZ <= maxChunkZ; chunkZ++)
+                    {
+                        for (int chunkX = minChunkX; chunkX <= maxChunkX; chunkX++)
+                        {
+                            int key = ChunkKey(chunkX, chunkZ);
+                            if (key < 0)
+                            {
+                                continue;
+                            }
+
+                            if (!lists.TryGetValue(key, out List<int> list))
+                            {
+                                list = new List<int>();
+                                lists[key] = list;
+                            }
+
+                            list.Add(start);
+                        }
+                    }
+                }
+            }
+
+            var index = new Dictionary<int, int[]>(lists.Count);
+            foreach (KeyValuePair<int, List<int>> entry in lists)
+            {
+                index[entry.Key] = entry.Value.ToArray();
+            }
+
+            return index;
+        }
+    }
+}

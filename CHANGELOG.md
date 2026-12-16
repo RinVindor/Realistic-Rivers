@@ -1,4 +1,52 @@
 # Changelog
 
+## 0.5.0
+- Erosion: before rivers are planned, each 16 km tile is worn down by rivers with the stream power model (Braun and Willett 2013). Hills get gullies and valleys, cut deeper in soft rock (shale, chalk, claystone, sandstone) than in hard rock (granite, chert, basalt). Land is never cut below sea level or deeper than 60 blocks.
+- A new worldgen step lowers each new chunk column to the eroded height right after vanilla builds the land, so rock layers, caves, soil and plants all follow the new valleys. Tile edges are blended so the land has no seams.
+- Rivers are planned and carved on the eroded land.
+- New settings `ErosionStrength` and `ErosionMaxCutDepth`, locked into each world. Worlds started with an earlier version keep erosion off.
+- `here`, `verify` and the test run compare with the eroded height; the test run reports how much land was lowered.
+
+## 0.4.1
+- River banks now meet the water at its own level, like a lake shore, then rise gently (half a block per block for the first few blocks) before the steeper valley sides. Animals and players can walk out of the river and drink from it instead of facing a one-block step.
+- Where a river crosses a lake, the lake is left as it is instead of having a channel and banks cut across its shallows.
+- The test run reports how high the ground beside the water stands.
+
+## 0.4.0
+- Every river now has a flow speed from its slope and depth (Manning's equation). `/realisticrivers here` shows it.
+- River beds are loose material of the local rock: gravel where the water runs fast, sand where it runs slowly (Hjulström 1935).
+- Steep reaches (over 3% slope) get scattered boulders standing in the water.
+- Rivers freeze over in cold climates and at height, using vanilla's lake ice rule at the river's own level.
+- The test run reports bed materials and frozen share.
+
+## 0.3.4
+- Fixed dry river reaches near sea level (often below a lake): vanilla's soil layer pass raises ground below sea level in dry climates and filled those channels with rock. Such channels are now restored right after that pass.
+
+## 0.3.3
+- Test run: finds river water hidden under overhanging trees, plants or snow, checks it is at the planned level, and splits stray water into possible leaks near rivers and vanilla ponds elsewhere.
+
+## 0.3.2
+- New `/realisticrivers testrun`: generates the land around a river and saves a map of what was really built, with the plan laid over it, plus a report (share of the planned channel holding water, stray water, terrain match away from rivers).
+- Automatic test run for test servers, switched on by `ModConfig/realisticrivers-autotest.json`.
+
+## 0.3.1
+- Rivers no longer run in long straight lines across flat or filled ground: water there follows a smooth pattern from the world seed.
+- Gentle meanders: every river swings sideways with a wavelength and amplitude set by its width (Leopold and Wolman 1960), varying along its length.
+- New test command `/realisticrivers markers on|off` and config `DebugMarkRivers`: tops rivers with a dark marker block so they stand out on the world map.
+- Worlds started with 0.3.0 get different river paths in chunks generated after updating.
+
+## 0.3.0
+- Rivers are now carved into newly generated chunks: channels sized from drainage area, still water whose level steps down towards the sea, tributaries that meet their main river at its level, and sloped banks.
+- Rivers are planned in 16 km tiles (with 4 km of land around each tile) instead of one coarse whole-world map. Tiles are planned when needed and ahead of players.
+- Small below-sea-level ponds no longer swallow the streams that reach them; rivers flow through them.
+- River settings (`CarveRivers`, `RiverMinDrainageKm2`, `RiverWidthScale`) are locked into each world on first start.
+- New commands `/realisticrivers find`; `map` now draws your tile's planned rivers and `here` shows the nearest river.
+- Config version 2: `BasinMapMaxCells` removed; river and tile cache settings added.
+
+## 0.2.0
+- River planner, first step: predicts vanilla terrain height and surface rock for any column without generating it, and builds a whole-world drainage map in the background when a world starts (saved with the world). No blocks are changed yet.
+- New admin commands: `/realisticrivers status`, `/realisticrivers map`, `/realisticrivers map detail`, `/realisticrivers here` and `/realisticrivers verify`.
+- New config file `ModConfig/realisticrivers.json`.
+
 ## 0.1.0
 - First version: empty mod that loads on Vintage Story 1.22.7 and 1.23.

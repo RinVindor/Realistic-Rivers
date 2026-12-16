@@ -1,0 +1,73 @@
+namespace RealisticRivers
+{
+    /// <summary>Settings in ModConfig/realisticrivers.json. Every setting is described in README.md.</summary>
+    public class RiversConfig
+    {
+        public const string FileName = "realisticrivers.json";
+
+        /// <summary>Layout version of this file; raise it and migrate when a default changes.</summary>
+        public const int CurrentVersion = 3;
+
+        public int ConfigVersion { get; set; } = CurrentVersion;
+
+        /// <summary>Whether new worlds get rivers. Locked into each world the first time the mod runs in it.</summary>
+        public bool CarveRivers { get; set; } = true;
+
+        /// <summary>Smallest rain-weighted drainage area, in km², that becomes a river. Locked into each world.</summary>
+        public double RiverMinDrainageKm2 { get; set; } = 0.5;
+
+        /// <summary>Multiplies every river's width. Locked into each world.</summary>
+        public double RiverWidthScale { get; set; } = 1.0;
+
+        /// <summary>
+        /// How strongly rivers cut valleys into the land before they are carved: 0 off, 1 default, up to 5. Locked into
+        /// each world.
+        /// </summary>
+        public double ErosionStrength { get; set; } = 1.0;
+
+        /// <summary>Deepest valley erosion may cut, in blocks. Locked into each world.</summary>
+        public int ErosionMaxCutDepth { get; set; } = 60;
+
+        /// <summary>Threads the planner may use. 0 picks half the processor cores.</summary>
+        public int PlannerThreads { get; set; }
+
+        /// <summary>Planned 16 km tiles kept in memory.</summary>
+        public int TileCacheSize { get; set; } = 12;
+
+        /// <summary>Plan the tiles around players in the background before their chunks generate.</summary>
+        public bool PlanAheadOfPlayers { get; set; } = true;
+
+        /// <summary>
+        /// Test worlds only: tops every river channel with a dark marker block instead of water, so the rivers stand
+        /// out on the in-game world map. Affects chunks generated while it is on.
+        /// </summary>
+        public bool DebugMarkRivers { get; set; }
+
+        /// <summary>Smallest drainage area, in km², drawn as a river on the detail map.</summary>
+        public double MapMinRiverKm2 { get; set; } = 0.5;
+
+        /// <summary>Side length, in km, of the detail map drawn by "/realisticrivers map detail".</summary>
+        public int DetailMapSizeKm { get; set; } = 8;
+
+        public int EffectiveThreads()
+        {
+            return PlannerThreads > 0 ? PlannerThreads : System.Math.Max(1, System.Environment.ProcessorCount / 2);
+        }
+
+        /// <summary>Brings an older file up to date and clamps values to safe ranges.</summary>
+        public void Migrate()
+        {
+            // Version 1 had a whole-world basin map setting, which is gone; its other settings carry over unchanged.
+            // Version 3 added the erosion settings, which start at their defaults.
+            ConfigVersion = CurrentVersion;
+            RiverMinDrainageKm2 = System.Math.Clamp(RiverMinDrainageKm2, 0.05, 1000);
+            RiverWidthScale = System.Math.Clamp(RiverWidthScale, 0.1, 10);
+            ErosionStrength = System.Math.Clamp(ErosionStrength, 0, 5);
+            ErosionMaxCutDepth = System.Math.Clamp(ErosionMaxCutDepth, 0, 200);
+            PlannerThreads = System.Math.Clamp(PlannerThreads, 0, 64);
+            TileCacheSize = System.Math.Clamp(TileCacheSize, 4, 400);
+            MapMinRiverKm2 = System.Math.Clamp(MapMinRiverKm2, 0.01, 10000);
+            DetailMapSizeKm = System.Math.Clamp(DetailMapSizeKm, 1, 32);
+        }
+    }
+}

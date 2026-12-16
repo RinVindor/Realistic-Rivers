@@ -1,0 +1,480 @@
+using System;
+using System.IO;
+using System.Text;
+using System.Threading;
+using RealisticRivers.Commands;
+using RealisticRivers.Core;
+using RealisticRivers.Planner;
+using RealisticRivers.Vanilla;
+using Vintagestory.API.Common;
+using Vintagestory.API.MathTools;
+using Vintagestory.API.Server;
+
+namespace RealisticRivers.Testing
+{
+    /// <summary>
+    /// Generates the land around a planned river, then checks what was really built: draws a top-down map of the
+    /// generated blocks with the plan laid over it and measures how much of the planned channel holds water and how
+    /// closely untouched land matches the terrain prediction. Writes a PNG and a text report to the game's data folder.
+    /// </summary>
+    public sealed class RiverTestRun
+    {
+        private const int ChunkSize = 32;
+        private const int StallLimitSeconds = 180;
+        private const int PredictionStep = 4;
+
+        /// <summary>How far below the rain height to look for water hidden under trees, plants or snow.</summary>
+        private const int MaxCoverDepth = 40;
+
+        /// <summary>Stray water this close to a planned river's bank counts as a possible leak.</summary>
+        private const int LeakReach = 16;
+
+        private readonly RiverPlannerSystem planner;
+        private readonly ICoreServerAPI api;
+        private readonly int radiusChunks;
+        private readonly double minWidth;
+        private readonly Action<string> report;
+        private readonly Action onFinished;
+
+        private int centreChunkX;
+        private int centreChunkZ;
+        private int expected;
+        private int loaded;
+        private long watchdog;
+        private DateTime lastProgress;
+        private bool finished;
+
+        public RiverTestRun(RiverPlannerSystem planner, ICoreServerAPI api, int radiusChunks, double minWidth, Action<string> report, Action onFinished)
+        {
+            this.planner = planner;
+            this.api = api;
+            this.radiusChunks = Math.Clamp(radiusChunks, 1, 64);
+            this.minWidth = minWidth;
+            this.report = report;
+            this.onFinished = onFinished;
+        }
+
+        /// <summary>Starts near a block position: on the nearest planned river at least the minimum width, if there is one.</summary>
+        public void Start(int nearX, int nearZ)
+        {
+            planner.RunInBackground(() =>
+            {
+                RiverTile tile = planner.Tiles.GetForBlock(nearX, nearZ);
+                int point = tile.NearestPoint(nearX, nearZ, minWidth, out _);
+                if (point < 0)
+                {
+                    point = tile.NearestPoint(nearX, nearZ, 0, out _);
+                }
+
+                int x = point >= 0 ? (int)tile.X[point] : nearX;
+                int z = point >= 0 ? (int)tile.Z[point] : nearZ;
+                centreChunkX = x / ChunkSize;
+                centreChunkZ = z / ChunkSize;
+                string river = point >= 0 ? $"a river {tile.HalfWidth[point] * 2:0.#} blocks wide" : "no planned river (none in this tile)";
+                return $"Test run: generating {(2 * radiusChunks + 1) * (2 * radiusChunks + 1)} chunk columns around x {x}, z {z}, on {river}.";
+            }, message =>
+            {
+                report(message);
+                if (!message.StartsWith("Failed", StringComparison.Ordinal))
+                {
+                    LoadArea();
+                }
+                else
+                {
+                    Finish();
+                }
+            });
+        }
+
+        private void LoadArea()
+        {
+            int side = 2 * radiusChunks + 1;
+            expected = side * side;
+            lastProgress = DateTime.UtcNow;
+            for (int dz = -radiusChunks; dz <= radiusChunks; dz++)
+            {
+                for (int dx = -radiusChunks; dx <= radiusChunks; dx++)
+                {
+                    var options = new ChunkLoadOptions { KeepLoaded = true, OnLoaded = OnColumnLoaded };
+                    api.WorldManager.LoadChunkColumnPriority(centreChunkX + dx, centreChunkZ + dz, options);
+                }
+            }
+
+            watchdog = api.Event.RegisterGameTickListener(OnWatchdog, 5000);
+        }
+
+        private void OnColumnLoaded()
+        {
+            lastProgress = DateTime.UtcNow;
+            if (Interlocked.Increment(ref loaded) == expected)
+            {
+                api.Event.EnqueueMainThreadTask(Collect, "realisticrivers-testrun");
+            }
+        }
+
+        private void OnWatchdog(float deltaSeconds)
+        {
+            if (finished)
+            {
+                return;
+            }
+
+            if ((DateTime.UtcNow - lastProgress).TotalSeconds > StallLimitSeconds)
+            {
+                report($"Test run: chunk generation stalled at {loaded} of {expected} columns; checking what is there.");
+                Collect();
+            }
+        }
+
+        /// <summary>Reads the generated columns on the main thread, then analyses them in the background.</summary>
+        private void Collect()
+        {
+            if (finished)
+            {
+                return;
+            }
+
+            finished = true;
+            api.Event.UnregisterGameTickListener(watchdog);
+            int side = (2 * radiusChunks + 1) * ChunkSize;
+            int originX = (centreChunkX - radiusChunks) * ChunkSize;
+            int originZ = (centreChunkZ - radiusChunks) * ChunkSize;
+            var columns = new GeneratedArea(originX, originZ, side);
+            IBlockAccessor blocks = api.World.BlockAccessor;
+            var pos = new BlockPos(0, 0, 0);
+            for (int chunkZ = 0; chunkZ < side / ChunkSize; chunkZ++)
+            {
+                for (int chunkX = 0; chunkX < side / ChunkSize; chunkX++)
+                {
+                    IMapChunk mapChunk = api.WorldManager.GetMapChunk(originX / ChunkSize + chunkX, originZ / ChunkSize + chunkZ);
+                    if (mapChunk == null)
+                    {
+                        continue;
+                    }
+
+                    for (int i = 0; i < ChunkSize * ChunkSize; i++)
+                    {
+                        int localX = chunkX * ChunkSize + i % ChunkSize;
+                        int localZ = chunkZ * ChunkSize + i / ChunkSize;
+                        int column = localZ * side + localX;
+                        columns.Generated[column] = true;
+                        columns.GroundY[column] = mapChunk.WorldGenTerrainHeightMap[i];
+                        int rainY = mapChunk.RainHeightMap[i];
+                        pos.Set(originX + localX, rainY, originZ + localZ);
+                        columns.SurfaceY[column] = rainY;
+                        columns.WaterY[column] = TopWaterY(blocks, pos, rainY);
+                        columns.Water[column] = columns.WaterY[column] == rainY;
+                        columns.Bed[column] = BedKind(blocks, pos, columns.GroundY[column]);
+                        if (columns.WaterY[column] >= 0)
+                        {
+                            pos.Y = columns.WaterY[column];
+                            string top = blocks.GetBlock(pos, BlockLayersAccess.Fluid)?.Code?.Path;
+                            columns.Ice[column] = top != null && top.StartsWith("lakeice", StringComparison.Ordinal);
+                        }
+                    }
+                }
+            }
+
+            string folder = api.GetOrCreateDataPath(RiversCommands.DataFolder);
+            planner.RunInBackground(() => Analyse(columns, folder), message =>
+            {
+                report(message);
+                Finish();
+            });
+        }
+
+        /// <summary>
+        /// Highest water block in a column, looking down from the rain height through leaves, plants and air (so a
+        /// river under overhanging trees still counts), or -1 when solid ground comes first.
+        /// </summary>
+        private static int TopWaterY(IBlockAccessor blocks, BlockPos pos, int rainY)
+        {
+            for (int y = rainY; y > Math.Max(0, rainY - MaxCoverDepth); y--)
+            {
+                pos.Y = y;
+                Block fluid = blocks.GetBlock(pos, BlockLayersAccess.Fluid);
+                // Water, or ice on a frozen river (vanilla keeps lake ice in the fluid layer).
+                if (fluid != null && fluid.BlockId != 0)
+                {
+                    return y;
+                }
+
+                Block solid = blocks.GetBlock(pos, BlockLayersAccess.Solid);
+                bool cover = solid == null || solid.BlockId == 0 || solid.BlockMaterial == EnumBlockMaterial.Leaves
+                    || solid.BlockMaterial == EnumBlockMaterial.Plant || solid.BlockMaterial == EnumBlockMaterial.Wood
+                    || solid.BlockMaterial == EnumBlockMaterial.Snow;
+                if (!cover)
+                {
+                    return -1;
+                }
+            }
+
+            return -1;
+        }
+
+        /// <summary>What the top solid block is: 1 gravel, 2 sand, 3 rock, 0 anything else.</summary>
+        private static byte BedKind(IBlockAccessor blocks, BlockPos pos, int groundY)
+        {
+            pos.Y = groundY;
+            string path = blocks.GetBlock(pos, BlockLayersAccess.Solid)?.Code?.Path;
+            if (path == null)
+            {
+                return 0;
+            }
+
+            if (path.StartsWith("gravel-", StringComparison.Ordinal))
+            {
+                return 1;
+            }
+
+            if (path.StartsWith("sand-", StringComparison.Ordinal))
+            {
+                return 2;
+            }
+
+            return path.StartsWith("rock-", StringComparison.Ordinal) ? (byte)3 : (byte)0;
+        }
+
+        private void Finish()
+        {
+            finished = true;
+            onFinished?.Invoke();
+        }
+
+        private string Analyse(GeneratedArea area, string folder)
+        {
+            int side = area.Side;
+            int seaLevel = planner.Settings.SeaLevel;
+            var noise = new WorldgenNoiseSet(planner.Settings);
+            var rgb = new byte[side * side * 3];
+            int generated = 0;
+            int channelColumns = 0;
+            int channelWithWater = 0;
+            int channelCovered = 0;
+            int gravelBeds = 0;
+            int sandBeds = 0;
+            int rockBeds = 0;
+            int iced = 0;
+            int channelWrongLevel = 0;
+            int strayNearRivers = 0;
+            int strayWater = 0;
+            var shoreSteps = new int[3];
+            int compared = 0;
+            int exact = 0;
+            int close = 0;
+            long totalError = 0;
+            int erodedColumns = 0;
+            int maxErosionCut = 0;
+            long totalErosionCut = 0;
+
+            RiverTile tile = null;
+            for (int localZ = 0; localZ < side; localZ++)
+            {
+                for (int localX = 0; localX < side; localX++)
+                {
+                    int column = localZ * side + localX;
+                    if (!area.Generated[column])
+                    {
+                        continue;
+                    }
+
+                    generated++;
+                    int x = area.OriginX + localX;
+                    int z = area.OriginZ + localZ;
+                    if (tile == null || !tile.Contains(x, z))
+                    {
+                        tile = planner.Tiles.GetForBlock(x, z);
+                    }
+
+                    RiverColumn river = tile.Query(x, z);
+                    if (river.InLake)
+                    {
+                        // Stretches that cross a lake are left as the lake; judge them as ordinary ground.
+                        river.Found = false;
+                    }
+
+                    int waterY = area.WaterY[column];
+                    bool water = waterY >= 0;
+                    int surface = area.SurfaceY[column];
+                    (byte r, byte g, byte b) colour;
+                    if (river.InChannel && river.WaterY >= seaLevel - 1)
+                    {
+                        int vanillaGround = planner.ErodedSurface(planner.Sampler.ExactColumn(noise, x, z).SurfaceY, x, z);
+                        if (vanillaGround >= seaLevel - 1)
+                        {
+                            channelColumns++;
+                            gravelBeds += area.Bed[column] == 1 ? 1 : 0;
+                            sandBeds += area.Bed[column] == 2 ? 1 : 0;
+                            rockBeds += area.Bed[column] == 3 ? 1 : 0;
+                            iced += area.Ice[column] ? 1 : 0;
+                            if (water && Math.Abs(waterY - river.WaterY) <= 1)
+                            {
+                                CountShore(area, localX, localZ, waterY, shoreSteps);
+                                channelWithWater++;
+                                channelCovered += area.Water[column] ? 0 : 1;
+                            }
+                            else if (water)
+                            {
+                                channelWrongLevel++;
+                            }
+                        }
+
+                        colour = water ? ((byte)40, (byte)110, (byte)255) : ((byte)230, (byte)30, (byte)30);
+                    }
+                    else if (water)
+                    {
+                        bool above = waterY >= seaLevel;
+                        if (above && !river.Found)
+                        {
+                            strayWater++;
+                            strayNearRivers += NearRiver(tile, x, z) ? 1 : 0;
+                        }
+
+                        colour = above && !river.Found ? ((byte)255, (byte)0, (byte)255) : ((byte)20, (byte)40, (byte)110);
+                    }
+                    else
+                    {
+                        double shade = Math.Clamp((surface - seaLevel) / 80.0, 0, 1);
+                        colour = river.Found
+                            ? ((byte)(190 + 40 * shade), (byte)(170 + 40 * shade), (byte)(120 + 40 * shade))
+                            : ((byte)(70 + 120 * shade), (byte)(120 + 80 * shade), (byte)(60 + 100 * shade));
+                    }
+
+                    int pixel = column * 3;
+                    rgb[pixel] = colour.r;
+                    rgb[pixel + 1] = colour.g;
+                    rgb[pixel + 2] = colour.b;
+
+                    if (!river.Found && localX % PredictionStep == 0 && localZ % PredictionStep == 0)
+                    {
+                        int vanilla = planner.Sampler.ExactColumn(noise, x, z).SurfaceY;
+                        int predicted = planner.ErodedSurface(vanilla, x, z);
+                        int error = Math.Abs(predicted - area.GroundY[column]);
+                        int cut = vanilla - predicted;
+                        erodedColumns += cut > 0 ? 1 : 0;
+                        maxErosionCut = Math.Max(maxErosionCut, cut);
+                        totalErosionCut += cut;
+                        compared++;
+                        totalError += error;
+                        exact += error == 0 ? 1 : 0;
+                        close += error <= 2 ? 1 : 0;
+                    }
+                }
+            }
+
+            int centreX = area.OriginX + side / 2;
+            int centreZ = area.OriginZ + side / 2;
+            string name = $"testrun_{centreX}_{centreZ}";
+            PngWriter.Write(Path.Combine(folder, name + ".png"), side, side, rgb);
+
+            var summary = new StringBuilder();
+            summary.AppendLine($"Realistic Rivers test run around x {centreX}, z {centreZ}: {generated} of {side * side} columns generated.");
+            summary.AppendLine(channelColumns > 0
+                ? $"Planned channel on land: {channelColumns} columns, {100.0 * channelWithWater / channelColumns:0.#}% hold water at the planned level ({channelCovered} of them under trees, plants or snow), {channelWrongLevel} hold water at another level, {channelColumns - channelWithWater - channelWrongLevel} are dry."
+                : "Planned channel on land: none in this area.");
+            if (channelColumns > 0)
+            {
+                summary.AppendLine($"Channel bed (top block): {100.0 * gravelBeds / channelColumns:0.#}% gravel, {100.0 * sandBeds / channelColumns:0.#}% sand, {100.0 * rockBeds / channelColumns:0.#}% bare rock, the rest other blocks or boulders. Frozen surface: {100.0 * iced / channelColumns:0.#}%.");
+            }
+
+            int shoreSides = shoreSteps[0] + shoreSteps[1] + shoreSteps[2];
+            if (shoreSides > 0)
+            {
+                summary.AppendLine($"Shore beside the water: {100.0 * shoreSteps[0] / shoreSides:0.#}% level with the water, {100.0 * shoreSteps[1] / shoreSides:0.#}% one block up, {100.0 * shoreSteps[2] / shoreSides:0.#}% two or more blocks up ({shoreSides} edges).");
+            }
+
+            summary.AppendLine($"Water above sea level outside any planned river or bank: {strayWater} columns, {strayNearRivers} of them within {LeakReach} blocks of a bank (possible leaks; the rest are vanilla ponds and springs).");
+            if (compared > 0)
+            {
+                summary.AppendLine($"Erosion away from rivers: {100.0 * erodedColumns / compared:0.#}% of sampled columns lowered, mean {(double)totalErosionCut / compared:0.#} blocks, deepest {maxErosionCut}.");
+            }
+
+            summary.AppendLine(compared > 0
+                ? $"Terrain away from rivers vs prediction (after erosion) ({compared} columns): {100.0 * exact / compared:0.#}% exact, {100.0 * close / compared:0.#}% within 2 blocks, mean error {(double)totalError / compared:0.##}."
+                : "Terrain away from rivers: nothing to compare.");
+            summary.Append($"Map: {Path.Combine(folder, name + ".png")} (light blue = river water, red = planned channel without water, tan = banks, magenta = stray water, dark blue = sea or lake).");
+            File.WriteAllText(Path.Combine(folder, name + ".txt"), summary.ToString());
+            return summary.ToString();
+        }
+
+        private static readonly (int Dx, int Dz)[] NeighbourSides = { (1, 0), (-1, 0), (0, 1), (0, -1) };
+
+        /// <summary>
+        /// Counts the dry ground next to a river water column by how far it stands above the water's top block:
+        /// 0 = level (walk straight out), 1 = one block up, 2 = two or more.
+        /// </summary>
+        private static void CountShore(GeneratedArea area, int localX, int localZ, int waterY, int[] steps)
+        {
+            int side = area.Side;
+            foreach ((int dx, int dz) in NeighbourSides)
+            {
+                int nx = localX + dx;
+                int nz = localZ + dz;
+                if (nx < 0 || nz < 0 || nx >= side || nz >= side)
+                {
+                    continue;
+                }
+
+                int neighbour = nz * side + nx;
+                if (!area.Generated[neighbour] || area.WaterY[neighbour] >= 0)
+                {
+                    continue;
+                }
+
+                int step = area.GroundY[neighbour] - waterY;
+                steps[Math.Clamp(step, 0, 2)]++;
+            }
+        }
+
+        private static bool NearRiver(RiverTile tile, int x, int z)
+        {
+            for (int dz = -LeakReach; dz <= LeakReach; dz += LeakReach / 2)
+            {
+                for (int dx = -LeakReach; dx <= LeakReach; dx += LeakReach / 2)
+                {
+                    if (tile.Query(x + dx, z + dz).Found)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        private sealed class GeneratedArea
+        {
+            public GeneratedArea(int originX, int originZ, int side)
+            {
+                OriginX = originX;
+                OriginZ = originZ;
+                Side = side;
+                Generated = new bool[side * side];
+                Water = new bool[side * side];
+                WaterY = new int[side * side];
+                Bed = new byte[side * side];
+                Ice = new bool[side * side];
+                GroundY = new int[side * side];
+                SurfaceY = new int[side * side];
+            }
+
+            public int OriginX { get; }
+            public int OriginZ { get; }
+            public int Side { get; }
+            public bool[] Generated { get; }
+            /// <summary>Water shows at the rain height (not hidden under trees or plants).</summary>
+            public bool[] Water { get; }
+
+            /// <summary>Top solid block kind, see <see cref="BedKind"/>.</summary>
+            public byte[] Bed { get; }
+
+            /// <summary>The top of the water is ice.</summary>
+            public bool[] Ice { get; }
+
+            /// <summary>Highest water block, or -1.</summary>
+            public int[] WaterY { get; }
+            public int[] GroundY { get; }
+            public int[] SurfaceY { get; }
+        }
+    }
+}

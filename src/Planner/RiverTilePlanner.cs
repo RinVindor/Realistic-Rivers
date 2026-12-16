@@ -1,0 +1,348 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Threading;
+using System.Threading.Tasks;
+using RealisticRivers.Core;
+using RealisticRivers.Vanilla;
+
+namespace RealisticRivers.Planner
+{
+    /// <summary>Point lists collected while a tile is planned.</summary>
+    public sealed class RiverTileBuilder
+    {
+        public List<double> X { get; } = new List<double>();
+        public List<double> Z { get; } = new List<double>();
+        public List<float> HalfWidth { get; } = new List<float>();
+        public List<int> Depth { get; } = new List<int>();
+        public List<int> WaterY { get; } = new List<int>();
+        public List<int> GroundY { get; } = new List<int>();
+        public List<float> AreaKm2 { get; } = new List<float>();
+        public List<float> Slope { get; } = new List<float>();
+        public List<float> Velocity { get; } = new List<float>();
+        public List<int> ChainStart { get; } = new List<int>();
+
+        public int SeaLevel { get; set; }
+    }
+
+    /// <summary>
+    /// Plans the rivers of one tile from predicted vanilla terrain: routes flow on a grid covering the tile and a
+    /// margin around it, turns the drainage network into smooth centre lines, sizes each river from its drainage
+    /// area and sets water levels from the exact predicted ground along the line.
+    /// </summary>
+    public static class RiverTilePlanner
+    {
+        /// <summary>Corner-cutting passes applied to grid paths; three turn 64-block steps into gentle curves.</summary>
+        private const int SmoothingPasses = 3;
+
+        /// <summary>
+        /// Smallest lake, in km², that rivers end in. Not in the source; smaller ponds are crossed instead, because
+        /// vanilla scatters many small below-sea-level hollows that would otherwise each swallow a tiny basin.
+        /// </summary>
+        public const double MinOutletLakeKm2 = 1.0;
+
+        public static RiverTile Build(TerrainSampler sampler, WorldRiverSettings world, int tileX, int tileZ, int threads, CancellationToken cancel)
+        {
+            var watch = Stopwatch.StartNew();
+            VanillaWorldgenSettings settings = sampler.Settings;
+            int tileSize = world.TileSize;
+            int cell = world.CellSize;
+            int originX = Math.Max(0, tileX * tileSize - world.Halo);
+            int originZ = Math.Max(0, tileZ * tileSize - world.Halo);
+            int endX = Math.Min(settings.MapSizeX, (tileX + 1) * tileSize + world.Halo);
+            int endZ = Math.Min(settings.MapSizeZ, (tileZ + 1) * tileSize + world.Halo);
+            int width = Math.Max(2, (endX - originX) / cell);
+            int height = Math.Max(2, (endZ - originZ) / cell);
+
+            var grid = new PlanningGrid(originX, originZ, cell, width, height);
+            grid.Sample(sampler, threads, cancel, world.ErosionStrength > 0);
+            grid.Erode(world.ErosionStrength, world.MaxCutDepth, settings.SeaLevel, MinOutletLakeKm2, settings.Seed);
+            cancel.ThrowIfCancellationRequested();
+            grid.Route(true, MinOutletLakeKm2, settings.Seed);
+            cancel.ThrowIfCancellationRequested();
+
+            var points = new RiverTileBuilder();
+            if (world.CarveRivers)
+            {
+                PlanRivers(sampler, world, grid, tileX * tileSize, tileZ * tileSize, tileSize, points, threads, cancel);
+            }
+
+            var tile = new RiverTile(tileX, tileZ, tileSize, grid, points);
+            tile.BuildSeconds = watch.Elapsed.TotalSeconds;
+            return tile;
+        }
+
+        private static void PlanRivers(TerrainSampler sampler, WorldRiverSettings world, PlanningGrid grid, int tileOriginX, int tileOriginZ, int tileSize, RiverTileBuilder points, int threads, CancellationToken cancel)
+        {
+            List<RiverChain> chains = RiverNetwork.ExtractChains(grid.Receivers, grid.Outlets, grid.WetDrainageKm2, world.MinDrainageKm2);
+            bool[] needed = ChainsReachingTile(chains, grid, tileOriginX, tileOriginZ, tileSize);
+
+            // Centre lines, parents first so a tributary can end exactly on its parent's line.
+            var lines = new List<PathPoint>[chains.Count];
+            for (int i = 0; i < chains.Count; i++)
+            {
+                if (!needed[i])
+                {
+                    continue;
+                }
+
+                RiverChain chain = chains[i];
+                var gridPath = new List<PathPoint>(chain.Cells.Count);
+                foreach (int cellIndex in chain.Cells)
+                {
+                    (int x, int z) = grid.SamplePoint(cellIndex % grid.Width, cellIndex / grid.Width);
+                    gridPath.Add(new PathPoint(x + 0.5, z + 0.5, grid.WetDrainageKm2[cellIndex]));
+                }
+
+                // The joining cell belongs to the parent; size the end of a tributary by its own flow.
+                if (chain.Parent >= 0 && gridPath.Count >= 2)
+                {
+                    PathPoint last = gridPath[gridPath.Count - 1];
+                    gridPath[gridPath.Count - 1] = new PathPoint(last.X, last.Z, gridPath[gridPath.Count - 2].AreaKm2);
+                }
+
+                List<PathPoint> smooth = Polyline.Smooth(gridPath, SmoothingPasses);
+                if (chain.Parent >= 0 && lines[chain.Parent] != null)
+                {
+                    List<PathPoint> parentLine = lines[chain.Parent];
+                    PathPoint end = smooth[smooth.Count - 1];
+                    (int segment, double t, _) = Polyline.Nearest(parentLine, end.X, end.Z);
+                    PathPoint onParent = Polyline.Lerp(parentLine[segment], parentLine[segment + 1], t);
+                    smooth[smooth.Count - 1] = new PathPoint(onParent.X, onParent.Z, end.AreaKm2);
+                }
+
+                List<PathPoint> resampled = smooth.Count >= 2 ? Polyline.Resample(smooth, world.SampleSpacing) : smooth;
+                lines[i] = Meander(resampled, world, sampler.Settings.Seed, chain.Parent >= 0);
+            }
+
+            int[][] ground = PredictGround(sampler, grid, lines, threads, cancel);
+            int seaLevel = sampler.Settings.SeaLevel;
+            points.SeaLevel = seaLevel;
+            var junctionWater = new int[chains.Count][];
+            for (int i = 0; i < chains.Count; i++)
+            {
+                List<PathPoint> line = lines[i];
+                if (line == null || line.Count < 2)
+                {
+                    continue;
+                }
+
+                int count = line.Count;
+                var depths = new int[count];
+                var halfWidths = new float[count];
+                for (int p = 0; p < count; p++)
+                {
+                    double discharge = RiverHydraulics.Discharge(line[p].AreaKm2);
+                    halfWidths[p] = (float)Math.Max(0.5, RiverHydraulics.Width(discharge) * world.WidthScale / 2);
+                    depths[p] = Math.Max(1, (int)Math.Round(RiverHydraulics.Depth(discharge)));
+                }
+
+                int floor = seaLevel - 1;
+                RiverChain chain = chains[i];
+                if (chain.Parent >= 0 && junctionWater[chain.Parent] != null)
+                {
+                    List<PathPoint> parentLine = lines[chain.Parent];
+                    PathPoint end = line[count - 1];
+                    (int segment, double t, _) = Polyline.Nearest(parentLine, end.X, end.Z);
+                    floor = Math.Max(floor, junctionWater[chain.Parent][t < 0.5 ? segment : segment + 1]);
+                }
+
+                WaterProfile.Compute(ground[i], depths, floor, out int[] waterY, out _);
+                junctionWater[i] = waterY;
+
+                float[] slopes = SurfaceSlopes(line, waterY);
+                points.ChainStart.Add(points.X.Count);
+                for (int p = 0; p < count; p++)
+                {
+                    points.Slope.Add(slopes[p]);
+                    points.Velocity.Add((float)RiverHydraulics.Velocity(depths[p], slopes[p]));
+                    points.X.Add(line[p].X);
+                    points.Z.Add(line[p].Z);
+                    points.HalfWidth.Add(halfWidths[p]);
+                    points.Depth.Add(depths[p]);
+                    points.WaterY.Add(waterY[p]);
+                    points.GroundY.Add(ground[i][p]);
+                    points.AreaKm2.Add((float)line[p].AreaKm2);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Bends a centre line into gentle meanders: a sideways offset that swings with a wavelength and amplitude set
+        /// by the river's width, kept within half a routing cell so the river stays in its valley. A tributary's end
+        /// stays on its parent's line.
+        /// Source: Leopold and Wolman (1960), "River meanders", Geological Society of America Bulletin 71(6):
+        /// wavelength 10.9 W^1.01, amplitude 2.7 W^1.1 (W = channel width).
+        /// </summary>
+        /// <summary>
+        /// Largest sideways swing as a share of the wavelength. Not in the source; below Leopold and Wolman's 0.25 so
+        /// small streams, whose wavelength is held at two routing cells, do not turn into tight zigzags.
+        /// </summary>
+        private const double MaxSwingPerWavelength = 0.15;
+
+        private static List<PathPoint> Meander(List<PathPoint> line, WorldRiverSettings world, int seed, bool endOnParent)
+        {
+            int count = line.Count;
+            if (count < 3)
+            {
+                return line;
+            }
+
+            double maxAmplitude = world.CellSize * 0.375;
+            double minWavelength = world.CellSize * 2;
+            double taper = world.CellSize * 0.75;
+            double phase = ValueNoise.Hash(seed, (int)Math.Floor(line[0].X), (int)Math.Floor(line[0].Z)) * 2 * Math.PI;
+            double phase0 = phase * 10;
+            double secondPhase = ValueNoise.Hash(seed + 1, (int)Math.Floor(line[0].X), (int)Math.Floor(line[0].Z)) * 2 * Math.PI;
+            var offsets = new double[count];
+            double travelled = 0;
+            double totalLength = 0;
+            for (int i = 1; i < count; i++)
+            {
+                totalLength += Distance(line[i - 1], line[i]);
+            }
+
+            for (int i = 0; i < count; i++)
+            {
+                double width = Math.Max(1, RiverHydraulics.Width(RiverHydraulics.Discharge(line[i].AreaKm2)) * world.WidthScale);
+                if (i > 0)
+                {
+                    double step = Distance(line[i - 1], line[i]);
+                    travelled += step;
+                    double wavelength = Math.Max(minWavelength, 10.9 * Math.Pow(width, 1.01));
+                    phase += 2 * Math.PI * step / wavelength;
+                }
+
+                // Real bends are irregular: the swing grows and fades along the river (slow noise along its length).
+                double wavelengthHere = Math.Max(minWavelength, 10.9 * Math.Pow(width, 1.01));
+                double envelope = 0.35 + 0.65 * ValueNoise.Sample(seed + 2, travelled / wavelengthHere, phase0, 3);
+                double amplitude = envelope * Math.Min(Math.Min(maxAmplitude, 2.7 * Math.Pow(width, 1.1)), wavelengthHere * MaxSwingPerWavelength);
+                double fade = Math.Min(1, travelled / taper);
+                if (endOnParent)
+                {
+                    fade = Math.Min(fade, (totalLength - travelled) / taper);
+                }
+
+                offsets[i] = amplitude * Math.Clamp(fade, 0, 1) * (0.75 * Math.Sin(phase) + 0.25 * Math.Sin(1.73 * phase + secondPhase));
+            }
+
+            var result = new List<PathPoint>(count);
+            for (int i = 0; i < count; i++)
+            {
+                PathPoint before = line[Math.Max(0, i - 2)];
+                PathPoint after = line[Math.Min(count - 1, i + 2)];
+                double dx = after.X - before.X;
+                double dz = after.Z - before.Z;
+                double length = Math.Sqrt(dx * dx + dz * dz);
+                if (length <= 0)
+                {
+                    result.Add(line[i]);
+                    continue;
+                }
+
+                result.Add(new PathPoint(line[i].X - dz / length * offsets[i], line[i].Z + dx / length * offsets[i], line[i].AreaKm2));
+            }
+
+            return result;
+        }
+
+        private static double Distance(PathPoint a, PathPoint b)
+        {
+            double dx = b.X - a.X;
+            double dz = b.Z - a.Z;
+            return Math.Sqrt(dx * dx + dz * dz);
+        }
+
+        /// <summary>Points on each side used to measure the water surface slope (8 points = 64 blocks at the default spacing).</summary>
+        private const int SlopeWindow = 8;
+
+        /// <summary>Water surface slope at each point, measured over a window so one-block steps average out.</summary>
+        private static float[] SurfaceSlopes(List<PathPoint> line, int[] waterY)
+        {
+            int count = line.Count;
+            var along = new double[count];
+            for (int i = 1; i < count; i++)
+            {
+                along[i] = along[i - 1] + Distance(line[i - 1], line[i]);
+            }
+
+            var slopes = new float[count];
+            for (int i = 0; i < count; i++)
+            {
+                int upstream = Math.Max(0, i - SlopeWindow);
+                int downstream = Math.Min(count - 1, i + SlopeWindow);
+                double length = along[downstream] - along[upstream];
+                slopes[i] = length > 0 ? (float)Math.Max(0, (waterY[upstream] - waterY[downstream]) / length) : 0f;
+            }
+
+            return slopes;
+        }
+
+        /// <summary>Chains with a cell near the tile, plus every chain they flow into (whose water levels they need).</summary>
+        private static bool[] ChainsReachingTile(List<RiverChain> chains, PlanningGrid grid, int tileOriginX, int tileOriginZ, int tileSize)
+        {
+            int margin = grid.CellSize * 2;
+            var needed = new bool[chains.Count];
+            for (int i = 0; i < chains.Count; i++)
+            {
+                foreach (int cellIndex in chains[i].Cells)
+                {
+                    (int x, int z) = grid.SamplePoint(cellIndex % grid.Width, cellIndex / grid.Width);
+                    if (x >= tileOriginX - margin && z >= tileOriginZ - margin && x < tileOriginX + tileSize + margin && z < tileOriginZ + tileSize + margin)
+                    {
+                        needed[i] = true;
+                        break;
+                    }
+                }
+            }
+
+            // Chains are ordered parents first, so walking backwards reaches every child before its parent.
+            for (int i = chains.Count - 1; i >= 0; i--)
+            {
+                if (needed[i] && chains[i].Parent >= 0)
+                {
+                    needed[chains[i].Parent] = true;
+                }
+            }
+
+            return needed;
+        }
+
+        /// <summary>
+        /// Exact predicted ground height at every point, computed in parallel: vanilla's height lowered by this tile's
+        /// erosion cut.
+        /// </summary>
+        private static int[][] PredictGround(TerrainSampler sampler, PlanningGrid grid, List<PathPoint>[] lines, int threads, CancellationToken cancel)
+        {
+            var ground = new int[lines.Length][];
+            var work = new List<(int Line, int Point)>();
+            for (int i = 0; i < lines.Length; i++)
+            {
+                if (lines[i] == null)
+                {
+                    continue;
+                }
+
+                ground[i] = new int[lines[i].Count];
+                for (int p = 0; p < lines[i].Count; p++)
+                {
+                    work.Add((i, p));
+                }
+            }
+
+            using var noiseSets = new ThreadLocal<WorldgenNoiseSet>(() => new WorldgenNoiseSet(sampler.Settings));
+            var options = new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, threads), CancellationToken = cancel };
+            Parallel.For(0, work.Count, options, index =>
+            {
+                (int line, int point) = work[index];
+                PathPoint position = lines[line][point];
+                int x = (int)Math.Floor(position.X);
+                int z = (int)Math.Floor(position.Z);
+                int vanilla = sampler.ExactColumn(noiseSets.Value, x, z).SurfaceY;
+                ground[line][point] = ErosionShift.NewSurface(vanilla, grid.CutAt(x + 0.5, z + 0.5), sampler.Settings.SeaLevel);
+            });
+
+            return ground;
+        }
+    }
+}

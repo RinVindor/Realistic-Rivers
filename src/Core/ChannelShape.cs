@@ -1,0 +1,59 @@
+using System;
+
+namespace RealisticRivers.Core
+{
+    /// <summary>What a river does to one block column, from its distance to the centre line.</summary>
+    public static class ChannelShape
+    {
+        /// <summary>Horizontal reach of the valley sides cut beside a channel, in blocks.</summary>
+        public const double BankReach = 24;
+
+        /// <summary>Within this many blocks of the channel edge, ground lower than the water is built up into a bank.</summary>
+        public const double LeveeReach = 2;
+
+        /// <summary>
+        /// Width of the level shore beside the water, in blocks beyond the channel edge: ground here is cut down to the
+        /// water's own level, like a vanilla lake shore, so animals and players can walk straight out of the river and
+        /// drink from it. Not in the source; chosen so every channel has at least one level ring of shore.
+        /// </summary>
+        public const double ShoreWidth = 1.5;
+
+        /// <summary>Horizontal reach of the gentle lower bank beyond the shore, in blocks.</summary>
+        public const double GentleBankReach = 4;
+
+        /// <summary>
+        /// Lower bank steepness: blocks of rise per block of distance. Not in the source; half a block per block, so
+        /// the first steps up from the water come every second block instead of every block.
+        /// </summary>
+        public const double GentleBankSlope = 0.5;
+
+        /// <summary>
+        /// Valley side steepness above the lower bank: blocks of rise per block of distance. Not in the source;
+        /// chosen so banks are walkable slopes rather than walls.
+        /// </summary>
+        public const double BankSlope = 1.0;
+
+        /// <summary>
+        /// Top solid block of the bed at a distance from the centre line: a half-ellipse, deepest in the middle and at
+        /// least one block of water everywhere inside the channel.
+        /// </summary>
+        public static int BedTop(double distance, double halfWidth, int waterY, int depth)
+        {
+            double fraction = halfWidth <= 0 ? 1 : Math.Min(1, distance / halfWidth);
+            int localDepth = Math.Max(1, (int)Math.Ceiling(depth * Math.Sqrt(1 - fraction * fraction)));
+            return waterY - localDepth;
+        }
+
+        /// <summary>
+        /// Highest ground allowed at a distance beyond the channel edge: level with the water on the shore, then a
+        /// gentle lower bank, then valley sides that slope up from it.
+        /// </summary>
+        public static int BankTop(double distanceFromEdge, int waterY)
+        {
+            double beyondShore = Math.Max(0, distanceFromEdge - ShoreWidth);
+            double gentle = Math.Min(beyondShore, GentleBankReach);
+            double steep = Math.Max(0, beyondShore - GentleBankReach);
+            return waterY + (int)Math.Ceiling(gentle * GentleBankSlope + steep * BankSlope);
+        }
+    }
+}
