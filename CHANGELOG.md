@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.8.9
+- Test run: reports the tile's planning grid by height above sea level (land, cells draining enough for a river, largest drainage, rain) and writes a map of the grid (`*_grid.png`), to find out why no river starts in the hills. No change to generation.
+
 ## 0.8.8
 - Test run: new target `descent` goes to the river whose water drops most over about a kilometre of its course. Every test run now reports how high the tile's land and rivers reach (highest land, highest river water, highest river start, and the share of river points 10, 20, 40 and 80 blocks above sea level), and writes a side view of the target river from its start to its end (`*_profile.png`). No change to generation.
 

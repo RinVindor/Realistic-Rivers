@@ -318,6 +318,85 @@ namespace RealisticRivers.Testing
         }
 
         /// <summary>
+        /// The tile's land and its drainage on the planning grid, by height above sea level: how much land there is at
+        /// each height, how many cells drain enough to carry a river, and the largest drainage reached. Tells apart
+        /// "no high land", "high land that never gathers enough water" and "rivers lost after the grid".
+        /// </summary>
+        private static string GridHeightSummary(RiverTile tile, double minDrainageKm2)
+        {
+            PlanningGrid grid = tile.Grid;
+            int[] bands = { 0, 10, 20, 40, 80 };
+            var land = new int[bands.Length];
+            var rivers = new int[bands.Length];
+            var largest = new double[bands.Length];
+            var wetMean = new double[bands.Length];
+            for (int cell = 0; cell < grid.Heights.Length; cell++)
+            {
+                (int x, int z) = grid.SamplePoint(cell % grid.Width, cell / grid.Width);
+                if (!tile.Contains(x, z) || grid.Sea[cell])
+                {
+                    continue;
+                }
+
+                double above = grid.Heights[cell] - tile.SeaLevel;
+                for (int band = 0; band < bands.Length; band++)
+                {
+                    if (above < bands[band])
+                    {
+                        continue;
+                    }
+
+                    land[band]++;
+                    double drainage = grid.WetDrainageKm2 != null ? grid.WetDrainageKm2[cell] : 0;
+                    rivers[band] += drainage >= minDrainageKm2 ? 1 : 0;
+                    largest[band] = Math.Max(largest[band], drainage);
+                    wetMean[band] += PlanningGrid.RainWeight(grid.Rain[cell]);
+                }
+            }
+
+            var line = new StringBuilder("Planning grid by height above sea level (land cells / cells draining enough for a river / largest drainage km² / mean rain weight): ");
+            for (int band = 0; band < bands.Length; band++)
+            {
+                line.Append($"{(band > 0 ? "; " : string.Empty)}{bands[band]}+: {land[band]} / {rivers[band]} / {largest[band]:0.##} / {(land[band] > 0 ? wetMean[band] / land[band] : 0):0.##}");
+            }
+
+            return line.Append('.').ToString();
+        }
+
+        /// <summary>Map of the tile's planning grid: land height, sea, cells that drain enough for a river, planned points.</summary>
+        private static void DrawGrid(RiverTile tile, double minDrainageKm2, string path)
+        {
+            PlanningGrid grid = tile.Grid;
+            int width = grid.Width;
+            int height = grid.Height;
+            var rgb = new byte[width * height * 3];
+            for (int cell = 0; cell < width * height; cell++)
+            {
+                double above = grid.Heights[cell] - tile.SeaLevel;
+                byte grey = (byte)Math.Clamp(60 + above * 195 / 160, 0, 255);
+                (byte r, byte g, byte b) colour = grid.Sea[cell] ? ((byte)20, (byte)40, (byte)110)
+                    : grid.WetDrainageKm2 != null && grid.WetDrainageKm2[cell] >= minDrainageKm2 ? ((byte)0, (byte)200, (byte)220)
+                    : (grey, grey, grey);
+                rgb[cell * 3] = colour.r;
+                rgb[cell * 3 + 1] = colour.g;
+                rgb[cell * 3 + 2] = colour.b;
+            }
+
+            for (int p = 0; p < tile.PointCount; p++)
+            {
+                int cell = grid.CellAt(tile.X[p], tile.Z[p]);
+                if (cell >= 0)
+                {
+                    rgb[cell * 3] = 230;
+                    rgb[cell * 3 + 1] = 30;
+                    rgb[cell * 3 + 2] = 30;
+                }
+            }
+
+            PngWriter.Write(path, width, height, rgb);
+        }
+
+        /// <summary>
         /// Side view of the target river's chain from its start to its end: ground (brown) and water (blue) along the
         /// river, 2 pixels per block of height, with the tested area marked in grey.
         /// </summary>
@@ -800,7 +879,11 @@ namespace RealisticRivers.Testing
                 summary.AppendLine($"Shore beside the water: {100.0 * shoreSteps[0] / shoreSides:0.#}% level with the water, {100.0 * shoreSteps[1] / shoreSides:0.#}% one block up, {100.0 * shoreSteps[2] / shoreSides:0.#}% two or more blocks up ({shoreSides} edges).");
             }
 
-            summary.AppendLine(HeightSummary(planner.Tiles.GetForBlock(centreX, centreZ)));
+            RiverTile heightTile = planner.Tiles.GetForBlock(centreX, centreZ);
+            summary.AppendLine(HeightSummary(heightTile));
+            summary.AppendLine(GridHeightSummary(heightTile, planner.World.MinDrainageKm2));
+            DrawGrid(heightTile, planner.World.MinDrainageKm2, Path.Combine(folder, name + "_grid.png"));
+            summary.AppendLine($"Planning grid of the tile: {Path.Combine(folder, name + "_grid.png")} (grey = land by height, white at 160 blocks up; dark blue = sea and lakes; cyan = grid cells draining at least {planner.World.MinDrainageKm2:0.##} km², where rivers start; red = planned river points).");
             if (targetTile != null && targetPoint >= 0)
             {
                 int chain = ChainOf(targetTile, targetPoint);
