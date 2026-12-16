@@ -144,11 +144,23 @@ namespace RealisticRivers.Gen
                         int pondTop = Math.Min(carve.WaterTop, topY);
                         bool pondFreezes = RiverBed.Freezes(climateCorners, localX, localZ, pondTop, seaLevel) && bed.IceBlockId != 0;
                         int pondFluid = water.For(river, carve.StillWater, tile.Slope[river.Point], debugTint);
+                        int pondBed = groundY;
+                        if (!carve.StillWater && pondTop > groundY)
+                        {
+                            // A pond on the river's course: cut its floor to the channel and give it the river's own
+                            // loose bed, instead of vanilla's bare lake floor.
+                            pondBed = Math.Clamp(carve.SolidTop, 1, groundY);
+                            ApplyColumn(chunks, localX, localZ, groundY, pondBed, pondTop, pondFluid);
+                            Dress(chunks, tile, river, baseX + localX, baseZ + localZ, localX, localZ, pondBed, pondTop, seed, pondFluid);
+                            terrainHeight[column] = (ushort)pondBed;
+                            changed = true;
+                        }
+
                         sunken ??= new List<SunkenColumn>();
                         sunken.Add(new SunkenColumn
                         {
                             Column = column,
-                            BedTop = groundY,
+                            BedTop = pondBed,
                             WaterTop = pondTop,
                             Fluid = pondFluid,
                             TopFluid = pondFreezes ? bed.IceBlockId : pondFluid,

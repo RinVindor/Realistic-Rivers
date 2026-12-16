@@ -492,6 +492,12 @@ namespace RealisticRivers.Testing
                 summary.AppendLine($"Current: {flow.Flowing} river water columns outside lakes flow and {stillColumns} are still; {(flow.Flowing > 0 ? 100.0 * flow.Downstream / flow.Flowing : 0):0.#}% of the flowing ones point downstream (within 45 degrees of the plan) and {(flow.Flowing > 0 ? 100.0 * flow.Matching / flow.Flowing : 0):0.#}% match the planned direction to the nearest 15 degrees; {flow.Rapid} are rapids.");
             }
 
+            (double bendWidths, int bendX, int bendZ, int sharpBends) = SharpestBend(area);
+            if (bendWidths < double.MaxValue)
+            {
+                summary.AppendLine($"Sharpest bend of a river 2 or more blocks wide: radius {bendWidths:0.##} channel widths at x {bendX}, z {bendZ}; {sharpBends} planned points bend tighter than {SharpBendWidths} widths.");
+            }
+
             int shoreSides = shoreSteps[0] + shoreSteps[1] + shoreSteps[2];
             if (shoreSides > 0)
             {
@@ -585,6 +591,66 @@ namespace RealisticRivers.Testing
             }
 
             return (checkedPoints, dryPoints, breaks);
+        }
+
+        /// <summary>Points either side used to measure a bend (24 blocks each way at the default spacing).</summary>
+        private const int BendReach = 3;
+
+        /// <summary>Bends tighter than this many channel widths count as sharp. Real bends are about 2 to 3 widths (Leopold and Wolman 1960).</summary>
+        private const double SharpBendWidths = 1.5;
+
+        /// <summary>
+        /// The sharpest bend of the planned centre lines inside the area, as its radius in channel widths (from the
+        /// circle through a point and the points 24 blocks either side), and how many points bend more tightly than
+        /// <see cref="SharpBendWidths"/>.
+        /// </summary>
+        private (double Widths, int X, int Z, int Sharp) SharpestBend(GeneratedArea area)
+        {
+            double best = double.MaxValue;
+            int bestX = 0;
+            int bestZ = 0;
+            int sharp = 0;
+            foreach ((int tileX, int tileZ) in TilesTouching(area))
+            {
+                RiverTile tile = planner.Tiles.Get(tileX, tileZ);
+                for (int chain = 0; chain < tile.ChainCount; chain++)
+                {
+                    int first = tile.ChainStart[chain] + BendReach;
+                    int last = tile.ChainEnd(chain) - 1 - BendReach;
+                    for (int point = first; point <= last; point++)
+                    {
+                        int x = (int)Math.Floor(tile.X[point]);
+                        int z = (int)Math.Floor(tile.Z[point]);
+                        int localX = x - area.OriginX;
+                        int localZ = z - area.OriginZ;
+                        if (localX < 0 || localZ < 0 || localX >= area.Side || localZ >= area.Side || !tile.Contains(x, z) || tile.HalfWidth[point] < 1)
+                        {
+                            continue;
+                        }
+
+                        double radius = Circumradius(tile.X[point - BendReach], tile.Z[point - BendReach], tile.X[point], tile.Z[point], tile.X[point + BendReach], tile.Z[point + BendReach]);
+                        double widths = radius / (2 * tile.HalfWidth[point]);
+                        sharp += widths < SharpBendWidths ? 1 : 0;
+                        if (widths < best)
+                        {
+                            best = widths;
+                            bestX = x;
+                            bestZ = z;
+                        }
+                    }
+                }
+            }
+
+            return (best, bestX, bestZ, sharp);
+        }
+
+        private static double Circumradius(double ax, double az, double bx, double bz, double cx, double cz)
+        {
+            double ab = Math.Sqrt((bx - ax) * (bx - ax) + (bz - az) * (bz - az));
+            double bc = Math.Sqrt((cx - bx) * (cx - bx) + (cz - bz) * (cz - bz));
+            double ca = Math.Sqrt((ax - cx) * (ax - cx) + (az - cz) * (az - cz));
+            double cross = Math.Abs((bx - ax) * (cz - az) - (bz - az) * (cx - ax));
+            return cross < 1e-9 ? double.MaxValue : ab * bc * ca / (2 * cross);
         }
 
         private IEnumerable<(int TileX, int TileZ)> TilesTouching(GeneratedArea area)

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.3
+- The bend where a river mouth traced to the sea leaves the river is now a smooth curve about 240 blocks long, so the water no longer turns a tight corner a few hundred blocks inland. 0.7.2 only rounded the last few blocks of it.
+- Where a river runs through a pond, the pond floor is cut to the river's channel and gets the river's sand or gravel bed, instead of keeping a bare rock floor with ridges where the pond was shallower than the river.
+- Test run: reports the sharpest bend of the planned rivers, as its radius in channel widths.
+
 ## 0.7.2
 - Rounded the bend where a river mouth traced to the sea leaves the river; it made a sharp kink a few hundred blocks inland.
 

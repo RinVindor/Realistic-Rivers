@@ -471,19 +471,70 @@ namespace RealisticRivers.Planner
             line.AddRange(best);
             if (dryShores)
             {
-                // The traced path leaves the river at an angle; round the corner so the mouth bends instead of kinking.
-                int from = Math.Max(0, join - MouthBlendPoints);
-                List<PathPoint> rounded = Polyline.Resample(Polyline.Smooth(line.GetRange(from, line.Count - from), MouthBlendPasses), spacing);
-                line.RemoveRange(from, line.Count - from);
-                line.AddRange(rounded);
+                RoundCorner(line, join, best.Count - OpenWaterPoints, spacing);
             }
         }
 
-        /// <summary>Points before the start of a traced mouth that are rounded into it. Not in a source.</summary>
-        private const int MouthBlendPoints = 8;
+        /// <summary>
+        /// Reach of the curve that rounds the corner where a traced mouth leaves its river, in blocks along the line on
+        /// each side of the corner. Real bends have a radius of about two to three channel widths (Leopold and Wolman
+        /// 1960, "River meanders", GSA Bulletin 71(6)); this is long enough that even a 60 degree turn of a wide lowland
+        /// river bends at least that gently. The value itself is not in the source.
+        /// </summary>
+        private const double MouthCornerReach = 120;
 
-        /// <summary>Corner-cutting passes that round a traced mouth into its river. Not in a source.</summary>
-        private const int MouthBlendPasses = 4;
+        /// <summary>
+        /// Replaces the points within <see cref="MouthCornerReach"/> of a corner with a smooth curve (a cubic Hermite
+        /// spline) that leaves the river along its own direction and joins the traced path along the path's direction,
+        /// so the water bends gradually instead of turning a tight corner. At most <paramref name="downstreamLimit"/>
+        /// points after the corner are used, so the mouth still reaches open water where it was traced to.
+        /// </summary>
+        private static void RoundCorner(List<PathPoint> line, int corner, int downstreamLimit, double spacing)
+        {
+            int reach = (int)Math.Round(MouthCornerReach / spacing);
+            int back = Math.Min(reach, corner - 1);
+            int ahead = Math.Min(reach, Math.Min(downstreamLimit, line.Count - 2 - corner));
+            if (back < 2 || ahead < 2)
+            {
+                return;
+            }
+
+            int from = corner - back;
+            int to = corner + ahead;
+            PathPoint a = line[from];
+            PathPoint b = line[to];
+            (double tax, double taz) = Direction(line[from - 1], line[from + 1]);
+            (double tbx, double tbz) = Direction(line[to - 1], line[to + 1]);
+            double chord = Distance(a, b);
+            int samples = Math.Max(8, (int)Math.Ceiling(chord / spacing) * 4);
+            var curve = new List<PathPoint>(samples + 1);
+            for (int k = 0; k <= samples; k++)
+            {
+                double t = (double)k / samples;
+                double t2 = t * t;
+                double t3 = t2 * t;
+                double h00 = 2 * t3 - 3 * t2 + 1;
+                double h10 = t3 - 2 * t2 + t;
+                double h01 = -2 * t3 + 3 * t2;
+                double h11 = t3 - t2;
+                double x = h00 * a.X + h10 * chord * tax + h01 * b.X + h11 * chord * tbx;
+                double z = h00 * a.Z + h10 * chord * taz + h01 * b.Z + h11 * chord * tbz;
+                double area = a.AreaKm2 + (b.AreaKm2 - a.AreaKm2) * t;
+                curve.Add(new PathPoint(x, z, area));
+            }
+
+            List<PathPoint> resampled = Polyline.Resample(curve, spacing);
+            line.RemoveRange(from, to - from + 1);
+            line.InsertRange(from, resampled);
+        }
+
+        private static (double X, double Z) Direction(PathPoint from, PathPoint to)
+        {
+            double dx = to.X - from.X;
+            double dz = to.Z - from.Z;
+            double length = Math.Sqrt(dx * dx + dz * dz);
+            return length > 0 ? (dx / length, dz / length) : (0, 0);
+        }
 
         /// <summary>
         /// Points from a mouth in one direction to open water, or null if it never gets there or crosses no land. With

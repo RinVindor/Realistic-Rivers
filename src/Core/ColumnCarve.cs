@@ -50,9 +50,10 @@ namespace RealisticRivers.Core
         public int WaterTop;
 
         /// <summary>
-        /// The column is a channel column that is already under water (a pond or lake below sea level): nothing is cut
-        /// now, but the water must be put back after vanilla's soil pass, which raises such ground in dry climates
-        /// and would otherwise leave a strip of land across the river.
+        /// The column is a channel column that is already under water (a pond or lake below sea level). A pond's floor
+        /// is only deepened to the channel's shape (a lake's is left alone), and the water must be put back after
+        /// vanilla's soil pass, which raises such ground in dry climates and would otherwise leave a strip of land
+        /// across the river.
         /// </summary>
         public bool KeepUnderwater;
 
@@ -88,6 +89,12 @@ namespace RealisticRivers.Core
                     result.WaterTop = lakeLevel;
                     result.KeepUnderwater = true;
                     result.StillWater = river.InLake;
+                    if (!river.InLake)
+                    {
+                        // A pond the river runs through: deepen its floor to the channel's own shape, so the bed has
+                        // no ridges where the pond is shallower than the river.
+                        result.SolidTop = Math.Min(groundY, ChannelShape.BedTop(river.Distance, river.HalfWidth, lakeLevel, river.Depth));
+                    }
                 }
 
                 return result;
