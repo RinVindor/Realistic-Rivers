@@ -198,6 +198,7 @@ namespace RealisticRivers.Planner
             pieces.AddRange(leadRuns);
 
             var builder = new RiverTileBuilder { SeaLevel = own.SeaLevel };
+            builder.Mouths.AddRange(own.Mouths);
             foreach (Piece piece in pieces)
             {
                 if (piece.Previous != null)

@@ -49,6 +49,9 @@ namespace RealisticRivers.Planner
         /// <summary>Whether each chain is a delta distributary leaving a larger river near its mouth.</summary>
         public bool[] ChainIsDistributary { get; }
 
+        /// <summary>The river mouths whose coast point lies inside this tile, with what the delta planner made of each.</summary>
+        public DeltaPlanner.MouthReport[] Mouths { get; }
+
         public double BuildSeconds { get; set; }
 
         /// <summary>What stitching to the neighbouring tiles' plans did, or null for a tile that keeps its own plan.</summary>
@@ -85,6 +88,7 @@ namespace RealisticRivers.Planner
             Shift = points.Shift.ToArray();
             ChainStart = points.ChainStart.ToArray();
             ChainIsDistributary = points.ChainIsDistributary.ToArray();
+            Mouths = points.Mouths.FindAll(m => m.X >= OriginX && m.Z >= OriginZ && m.X < OriginX + size && m.Z < OriginZ + size).ToArray();
             chunksPerSide = size / 32;
             segmentsByChunk = IndexSegments();
             (flowX, flowZ) = Directions();

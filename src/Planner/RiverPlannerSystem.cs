@@ -143,6 +143,7 @@ namespace RealisticRivers.Planner
                         sapi.Server.ShutDown();
                     }
                 });
+            run.DeltaSearchTiles = autoTest.DeltaSearchTiles;
             run.Start(x, z, targets[index]);
         }
 

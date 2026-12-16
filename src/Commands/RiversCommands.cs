@@ -65,6 +65,11 @@ namespace RealisticRivers.Commands
                     .WithArgs(parsers.OptionalInt("radiusChunks", 16), parsers.OptionalDouble("minWidth", 6), parsers.OptionalWordRange("target", RiverTestRun.Targets))
                     .HandleWith(OnTestRun)
                 .EndSubCommand()
+                .BeginSubCommand("deltas")
+                    .WithDescription("Plans the tiles around you out to this many rings (no chunks generated) and saves a report and map of every river mouth: its size, and whether it got a delta or why not")
+                    .WithArgs(parsers.OptionalInt("radiusTiles", 1))
+                    .HandleWith(OnDeltas)
+                .EndSubCommand()
                 .BeginSubCommand("seams")
                     .WithDescription("Checks where rivers cross the edges of the 16 km tile you are in: whether the neighbouring tiles' plans continue them at the same place, size and level")
                     .WithArgs(parsers.OptionalDouble("minWidth", 4))
@@ -326,6 +331,31 @@ namespace RealisticRivers.Commands
             }, null);
             run.Start(x, z, args[2] as string);
             return TextCommandResult.Success("Test run started; progress goes to the server log" + (player != null ? " and to you." : "."));
+        }
+
+        private TextCommandResult OnDeltas(TextCommandCallingArgs args)
+        {
+            planner.TryStart();
+            if (planner.UnavailableReason != null)
+            {
+                return TextCommandResult.Error("River planner is off: " + planner.UnavailableReason + ".");
+            }
+
+            IServerPlayer player = args.Caller.Player as IServerPlayer;
+            int groupId = args.Caller.FromChatGroupId;
+            Vec3d position = args.Caller.Pos;
+            int x = position != null ? (int)position.X : planner.Settings.MapSizeX / 2;
+            int z = position != null ? (int)position.Z : planner.Settings.MapSizeZ / 2;
+            var run = new RiverTestRun(planner, api, 1, 0, message =>
+            {
+                api.Logger.Notification("[realisticrivers] {0}", message);
+                Reply(player, groupId, message);
+            }, null)
+            {
+                DeltaSearchTiles = Math.Clamp((int)args[0], 0, 4),
+            };
+            run.Start(x, z, "deltascan");
+            return TextCommandResult.Success("Delta scan started; a tile takes about ten seconds to plan.");
         }
 
         private TextCommandResult OnTint(TextCommandCallingArgs args)

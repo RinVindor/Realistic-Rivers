@@ -40,29 +40,52 @@ namespace RealisticRivers.Planner
             public int ApexIndex;
         }
 
+        /// <summary>What happened at one river mouth: where the river meets the water, its size, and whether it got a delta and why not.</summary>
+        public sealed class MouthReport
+        {
+            public double X;
+            public double Z;
+            public double AreaKm2;
+
+            /// <summary>Ground at the apex above sea level, in blocks; int.MinValue when the apex was never found.</summary>
+            public int ApexRise = int.MinValue;
+
+            /// <summary>"delta" (with branches), "small", "steep", "short", "no coast", or "no branches" (none reached water).</summary>
+            public string Outcome;
+
+            public int Branches;
+        }
+
         /// <summary>
         /// Plans the delta of a river whose centre line (upstream to downstream) ends in sea or lake water. Returns no
         /// distributaries when the river is too small or the coast too steep. Otherwise the main line's drainage below the
-        /// apex is reduced to its own share, so its width shrinks.
+        /// apex is reduced to its own share, so its width shrinks. The optional report says which of these happened.
         /// </summary>
-        public static List<Distributary> Plan(List<PathPoint> line, PlanningGrid grid, int seaLevel, double spacing, double widthScale, int seed)
+        public static List<Distributary> Plan(List<PathPoint> line, PlanningGrid grid, int seaLevel, double spacing, double widthScale, int seed, MouthReport report = null)
         {
             var result = new List<Distributary>();
+            report ??= new MouthReport();
             int count = line.Count;
             if (count < 4)
             {
+                report.Outcome = "short";
                 return result;
             }
 
             int coast = LastLandPoint(line, grid);
             if (coast < 2)
             {
+                report.Outcome = "no coast";
                 return result;
             }
 
             double area = line[coast].AreaKm2;
+            report.X = line[coast].X;
+            report.Z = line[coast].Z;
+            report.AreaKm2 = area;
             if (area < MinAreaKm2)
             {
+                report.Outcome = "small";
                 return result;
             }
 
@@ -77,8 +100,14 @@ namespace RealisticRivers.Planner
             }
 
             int apexCell = grid.CellAt(line[apex].X, line[apex].Z);
+            if (apexCell >= 0)
+            {
+                report.ApexRise = (int)Math.Round(grid.Heights[apexCell] - seaLevel);
+            }
+
             if (apex == 0 || apexCell < 0 || grid.Heights[apexCell] - seaLevel > MaxApexRise)
             {
+                report.Outcome = "steep";
                 return result;
             }
 
@@ -114,6 +143,8 @@ namespace RealisticRivers.Planner
                 }
             }
 
+            report.Branches = result.Count;
+            report.Outcome = result.Count > 0 ? "delta" : "no branches";
             return result;
         }
 

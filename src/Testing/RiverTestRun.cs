@@ -61,9 +61,18 @@ namespace RealisticRivers.Testing
         }
 
         /// <summary>The kinds of place a test run can look at; see <see cref="Start"/>.</summary>
-        public static readonly string[] Targets = { "river", "delta", "steep", "fall", "large", "edge" };
+        public static readonly string[] Targets = { "river", "delta", "steep", "fall", "large", "edge", "deltascan" };
+
+        /// <summary>
+        /// Rings of tiles around the start that "delta" searches (stopping at the first ring with a delta) and
+        /// "deltascan" plans in full. 1 = the start tile and the eight around it.
+        /// </summary>
+        public int DeltaSearchTiles { get; set; } = 1;
 
         private string target = "river";
+
+        /// <summary>Marks a report from a run that only planned and generates no chunks.</summary>
+        private const string ScanOnly = "\u0001";
 
         /// <summary>
         /// Starts near a block position, at a place chosen from the plan of the tile there:
@@ -71,6 +80,8 @@ namespace RealisticRivers.Testing
         /// eight around it; "steep" the steepest river at least two blocks wide; "fall" the biggest drop in water level
         /// between two planned points (a waterfall or step); "large" the widest river on land; "edge" the river
         /// crossing an edge of the tile that its neighbour's plan continues worst. Falls back to the nearest river.
+        /// "deltascan" generates nothing: it plans <see cref="DeltaSearchTiles"/> rings of tiles and reports every river
+        /// mouth in them (see <see cref="DeltaScan"/>).
         /// </summary>
         public void Start(int nearX, int nearZ, string kind = "river")
         {
@@ -84,10 +95,29 @@ namespace RealisticRivers.Testing
                 int? edgeZ = null;
                 switch (target)
                 {
+                    case "deltascan":
+                    {
+                        var scan = new DeltaScan(planner);
+                        scan.Scan(nearX, nearZ, Math.Max(0, DeltaSearchTiles), false);
+                        return ScanOnly + scan.WriteReport(api.GetOrCreateDataPath(RiversCommands.DataFolder), $"{planner.Settings.Seed}_{nearX}_{nearZ}", nearX, nearZ);
+                    }
+
                     case "delta":
-                        (tile, point) = NearestDelta(nearX, nearZ) ?? (tile, -1);
-                        found = point >= 0 && IsApex(tile, point) ? "a delta" : "no delta in this tile or the eight around it";
+                    {
+                        var scan = new DeltaScan(planner);
+                        scan.Scan(nearX, nearZ, Math.Max(1, DeltaSearchTiles), true);
+                        scan.WriteReport(api.GetOrCreateDataPath(RiversCommands.DataFolder), $"{planner.Settings.Seed}_{nearX}_{nearZ}", nearX, nearZ);
+                        var mouth = scan.NearestDelta(nearX, nearZ);
+                        if (mouth != null)
+                        {
+                            tile = mouth.Value.Tile;
+                            point = tile.NearestDeltaApex(mouth.Value.Mouth.X, mouth.Value.Mouth.Z, out _);
+                        }
+
+                        found = point >= 0 && IsApex(tile, point) ? $"a delta (river draining {mouth?.Mouth.AreaKm2:0} km²)" : $"no delta within {Math.Max(1, DeltaSearchTiles)} tiles";
                         break;
+                    }
+
                     case "steep":
                         point = BestPoint(tile, p => tile.HalfWidth[p] >= 1 ? tile.Slope[p] : double.NaN);
                         found = point >= 0 ? $"the steepest river, slope {tile.Slope[point] * 100:0.##}%, flow {tile.Velocity[point]:0.##} m/s" : null;
@@ -129,6 +159,13 @@ namespace RealisticRivers.Testing
                 return $"Test run ({target}): generating {(2 * radiusChunks + 1) * (2 * radiusChunks + 1)} chunk columns around x {x}, z {z}, on {river}.";
             }, message =>
             {
+                if (message.StartsWith(ScanOnly, StringComparison.Ordinal))
+                {
+                    report(message.Substring(ScanOnly.Length));
+                    Finish();
+                    return;
+                }
+
                 report(message);
                 if (!message.StartsWith("Failed", StringComparison.Ordinal))
                 {
@@ -230,37 +267,6 @@ namespace RealisticRivers.Testing
             }
 
             return result;
-        }
-
-        /// <summary>The nearest delta apex in the tile around a position and the eight tiles next to it (plans them all).</summary>
-        private (RiverTile Tile, int Point)? NearestDelta(int nearX, int nearZ)
-        {
-            int centreX = planner.Tiles.TileXOf(nearX);
-            int centreZ = planner.Tiles.TileXOf(nearZ);
-            (RiverTile, int)? best = null;
-            double bestDistance = double.MaxValue;
-            for (int dz = -1; dz <= 1; dz++)
-            {
-                for (int dx = -1; dx <= 1; dx++)
-                {
-                    int tileX = centreX + dx;
-                    int tileZ = centreZ + dz;
-                    if (tileX < 0 || tileZ < 0 || (long)tileX * planner.World.TileSize >= planner.Settings.MapSizeX || (long)tileZ * planner.World.TileSize >= planner.Settings.MapSizeZ)
-                    {
-                        continue;
-                    }
-
-                    RiverTile tile = planner.Tiles.Get(tileX, tileZ);
-                    int apex = tile.NearestDeltaApex(nearX, nearZ, out double distance);
-                    if (apex >= 0 && distance < bestDistance)
-                    {
-                        bestDistance = distance;
-                        best = (tile, apex);
-                    }
-                }
-            }
-
-            return best;
         }
 
         private static bool IsApex(RiverTile tile, int point)
