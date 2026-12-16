@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.4
+- No more twin rivers along tile edges. Where a tile keeps one of its own rivers near an edge because the neighbouring tile's plan has no match for it, that river now ends where it comes alongside one of the neighbour's rivers and joins it. Before, the two could run side by side in one valley for hundreds of blocks, sometimes flowing opposite ways.
+- Delta branches fan out towards the open water seen from the split, instead of along the river's last heading, which could run along the shore. They cross small coastal ponds instead of stopping in the first one, and the split may lie beyond a pond. The biggest rivers, which often met a pond first, now get deltas again.
+- Both locked into each world (`TrimAlongside`, `SeawardDeltas`); older worlds keep their earlier shapes.
+- Test run: the stitching line reports how many own rivers were cut where they ran alongside a neighbour's.
+
 ## 0.8.3
 - No more hairpin bends: river bends are eased to a radius of at least two channel widths, the tightest real meanders keep (Leopold and Wolman 1960). Big lowland rivers had a few bends of only 1.2 to 1.5 widths where meanders added to a curve in the valley.
 - Deltas build where a river first reaches a large lake or the sea (at least 512 blocks of water along its course), with the split on dry land before it. Before, a river that crossed a lake on its way to the sea put the split of its sea delta inside that lake, so the branches were stubs a few blocks long. Past the lake the river keeps its full size; like real rivers that drop their sediment in a lake, it builds no second delta at the sea. Small ponds on the way don't count.

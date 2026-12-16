@@ -15,7 +15,7 @@ namespace RealisticRivers.Planner
         public const string SaveKey = "realisticrivers:worldsettings";
 
         /// <summary>Layout version of the stored settings.</summary>
-        public const int CurrentVersion = 9;
+        public const int CurrentVersion = 10;
 
         public int Version { get; set; } = CurrentVersion;
 
@@ -100,6 +100,19 @@ namespace RealisticRivers.Planner
         /// before this existed keep the old placement.
         /// </summary>
         public bool DeltasIntoFirstLake { get; set; } = true;
+
+        /// <summary>
+        /// Where a stitched tile keeps one of its own rivers near an edge, the river is cut where it comes alongside a
+        /// neighbouring tile's river, so no two rivers run side by side in one valley. Worlds whose settings were locked
+        /// before this existed keep both.
+        /// </summary>
+        public bool TrimAlongside { get; set; } = true;
+
+        /// <summary>
+        /// Delta branches fan out towards the open water seen from the split and cross coastal ponds, and the split may
+        /// lie beyond a pond. Worlds whose settings were locked before this existed keep the earlier deltas.
+        /// </summary>
+        public bool SeawardDeltas { get; set; } = true;
 
         /// <summary>Distance between planned points along a river, in blocks.</summary>
         public int SampleSpacing { get; set; } = 8;
@@ -186,6 +199,13 @@ namespace RealisticRivers.Planner
             {
                 // Locked before tiles were stitched: rivers there keep each tile's own plan at the edges.
                 settings.StitchTiles = false;
+            }
+
+            if (settings.Version < 10)
+            {
+                // Locked before own rivers alongside a neighbour's were cut.
+                settings.TrimAlongside = false;
+                settings.SeawardDeltas = false;
             }
 
             if (settings.Version < 9)

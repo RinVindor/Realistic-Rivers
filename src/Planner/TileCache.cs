@@ -230,7 +230,7 @@ namespace RealisticRivers.Planner
                 buildGate.Release();
             }
 
-            return neighbours != null ? TileStitcher.Stitch(tile, neighbours, out _) : tile;
+            return neighbours != null ? TileStitcher.Stitch(tile, neighbours, out _, world.TrimAlongside) : tile;
         }
 
         /// <summary>A neighbouring tile's plan, or null beyond the edge of the world.</summary>

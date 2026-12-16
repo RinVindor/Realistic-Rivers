@@ -38,7 +38,12 @@ namespace RealisticRivers.Planner
         /// The tile's plan with its neighbours' rivers along each edge. <paramref name="neighbours"/> holds the tiles to
         /// the west, east, north and south, null where there is none (the edge of the world).
         /// </summary>
-        public static RiverTile Stitch(RiverTile own, RiverTile[] neighbours, out StitchReport report)
+        /// <param name="trimAlongside">
+        /// Cut an own river kept in a band (one with no matching river in the neighbour's plan) where it comes alongside
+        /// one of the neighbour's rivers, and join it there, so the band never holds two rivers side by side in one
+        /// valley (the two plans can even disagree about which way that valley drains).
+        /// </param>
+        public static RiverTile Stitch(RiverTile own, RiverTile[] neighbours, out StitchReport report, bool trimAlongside = false)
         {
             report = new StitchReport();
             var pieces = new List<Piece>();
@@ -174,7 +179,7 @@ namespace RealisticRivers.Planner
                 }
                 else if (ownRun.OpenEnd >= 0)
                 {
-                    KeepOwnTail(ownRun, leadRuns, report);
+                    KeepOwnTail(ownRun, leadRuns, report, trimAlongside);
                 }
 
                 if (ownRun.Previous != null)
@@ -184,7 +189,7 @@ namespace RealisticRivers.Planner
                 }
                 else if (ownRun.OpenStart >= 0)
                 {
-                    KeepOwnHead(ownRun);
+                    KeepOwnHead(ownRun, leadRuns, trimAlongside);
                     report.UnjoinedOwn++;
                 }
             }
@@ -276,6 +281,26 @@ namespace RealisticRivers.Planner
             return Math.Max(areaA, areaB) / low <= 3;
         }
 
+        /// <summary>Extra gap, in blocks, between the banks of two rivers that still counts as running alongside each other. Not in a source.</summary>
+        private const double AlongsideGap = 24;
+
+        /// <summary>True when a point of a line lies within its own and a neighbour's river's half widths plus <see cref="AlongsideGap"/> of that river.</summary>
+        private static bool AlongsideLead(Line line, int i, List<Piece> leadRuns)
+        {
+            foreach (Piece lead in leadRuns)
+            {
+                for (int j = 0; j < lead.Line.Count; j++)
+                {
+                    if (Distance(line, i, lead.Line, j) < line.HalfWidth[i] + lead.Line.HalfWidth[j] + AlongsideGap)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
         private static double Distance(Line a, int i, Line b, int j)
         {
             double dx = a.X[i] - b.X[j];
@@ -348,13 +373,26 @@ namespace RealisticRivers.Planner
         /// An own river that runs into a band with no matching river in the neighbour's plan keeps its own course to
         /// its end. If that end was a junction, it now joins the nearest of the neighbour's rivers instead.
         /// </summary>
-        private static void KeepOwnTail(Piece run, List<Piece> leadRuns, StitchReport report)
+        private static void KeepOwnTail(Piece run, List<Piece> leadRuns, StitchReport report, bool trimAlongside)
         {
             Line source = run.Source;
             int end = run.SourceEnd + 1;
             while (end + 1 < source.Count && !source.Core[end + 1])
             {
                 end++;
+            }
+
+            if (trimAlongside)
+            {
+                for (int i = run.SourceEnd + 1; i <= end; i++)
+                {
+                    if (AlongsideLead(source, i, leadRuns))
+                    {
+                        end = i;
+                        report.Trimmed++;
+                        break;
+                    }
+                }
             }
 
             Line tail = source.Range(run.SourceEnd + 1, end);
@@ -406,13 +444,25 @@ namespace RealisticRivers.Planner
         }
 
         /// <summary>An own river that starts in a band with no matching river there keeps its own upstream course.</summary>
-        private static void KeepOwnHead(Piece run)
+        private static void KeepOwnHead(Piece run, List<Piece> leadRuns, bool trimAlongside)
         {
             Line source = run.Source;
             int start = run.SourceStart - 1;
             while (start - 1 >= 0 && !source.Core[start - 1])
             {
                 start--;
+            }
+
+            if (trimAlongside)
+            {
+                for (int i = run.SourceStart - 1; i >= start; i--)
+                {
+                    if (AlongsideLead(source, i, leadRuns))
+                    {
+                        start = i;
+                        break;
+                    }
+                }
             }
 
             Line head = source.Range(start, run.SourceStart - 1);
@@ -565,12 +615,15 @@ namespace RealisticRivers.Planner
         /// <summary>Ends of neighbours' rivers at the inner side of a band with no own river to join.</summary>
         public int UnjoinedLead;
 
+        /// <summary>Own rivers kept in a band that were cut where they came alongside a neighbour's river.</summary>
+        public int Trimmed;
+
         /// <summary>Own tributaries whose end was moved onto a neighbour's river.</summary>
         public int Snapped;
 
         public override string ToString()
         {
-            return $"{Joined} rivers joined to the neighbours' plans (mean move {(Joined > 0 ? OffsetSum / Joined : 0):0} blocks), {Snapped} tributaries moved onto them, {UnjoinedOwn} own and {UnjoinedLead} neighbours' river ends left unjoined";
+            return $"{Joined} rivers joined to the neighbours' plans (mean move {(Joined > 0 ? OffsetSum / Joined : 0):0} blocks), {Snapped} tributaries moved onto them, {UnjoinedOwn} own and {UnjoinedLead} neighbours' river ends left unjoined, {Trimmed} own rivers cut where they ran alongside a neighbour's";
         }
     }
 }

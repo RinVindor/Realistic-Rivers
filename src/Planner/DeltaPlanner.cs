@@ -38,6 +38,12 @@ namespace RealisticRivers.Planner
         /// <summary>Shortest distance, in blocks, from the apex to the water for a delta to have room to spread.</summary>
         public const double MinApexDistance = 192;
 
+        /// <summary>Longest stretch of water, in blocks along the river, that counts as a pond the apex can lie beyond. Not in the source.</summary>
+        public const double PondBlocks = 128;
+
+        /// <summary>Points in a row in water that end a distributary when ponds are crossed (96 blocks at the default spacing, more than a routing cell across). Not in the source.</summary>
+        private const int BranchWaterPoints = 12;
+
         /// <summary>Smallest drainage area, in km², whose mouth the report measures the apex of even without a delta.</summary>
         private const double ReportAreaKm2 = 5;
 
@@ -84,8 +90,11 @@ namespace RealisticRivers.Planner
         /// <see cref="ReceivingWaterBlocks"/> along its course, where a real river drops its sediment, instead of at its
         /// last stretch of land; the apex must then be on land with no water between it and that mouth, and the river
         /// keeps its full size again once it leaves the lake.
+        /// With seaward the branches fan out around the direction of the open water seen from the apex instead of the
+        /// river's own last heading (which can run along the shore), they cross ponds instead of ending in them, and the
+        /// apex may lie beyond a pond (less than <see cref="PondBlocks"/> of water along the river).
         /// </summary>
-        public static List<Distributary> Plan(List<PathPoint> line, PlanningGrid grid, int seaLevel, double spacing, double widthScale, int seed, double minAreaKm2 = MinAreaKm2, MouthReport report = null, bool intoFirstLake = false)
+        public static List<Distributary> Plan(List<PathPoint> line, PlanningGrid grid, int seaLevel, double spacing, double widthScale, int seed, double minAreaKm2 = MinAreaKm2, MouthReport report = null, bool intoFirstLake = false, bool seaward = false)
         {
             var result = new List<Distributary>();
             report ??= new MouthReport();
@@ -130,7 +139,7 @@ namespace RealisticRivers.Planner
             double travelled = 0;
             while (apex > 0 && travelled < apexDistance)
             {
-                if (intoFirstLake && IsWater(line[apex - 1], grid))
+                if (intoFirstLake && IsWater(line[apex - 1], grid) && (!seaward || WaterRunUpstream(line, apex - 1, grid) >= PondBlocks))
                 {
                     break;
                 }
@@ -174,6 +183,10 @@ namespace RealisticRivers.Planner
 
             mainX /= mainLength;
             mainZ /= mainLength;
+            if (seaward)
+            {
+                (mainX, mainZ) = Seaward(line[apex], mainX, mainZ, 2 * apexDistance, grid);
+            }
 
             bool large = area >= Math.Max(LargeAreaKm2, 10 * minAreaKm2);
             double mainShare = large ? 0.4 : 0.5;
@@ -188,7 +201,7 @@ namespace RealisticRivers.Planner
 
             for (int b = 0; b < branches.Length; b++)
             {
-                List<PathPoint> branch = Grow(line[apex], mainX, mainZ, branches[b].Angle, AreaForShare(area, branches[b].Share), apexDistance, spacing, width, grid, seed + 101 * (b + 1));
+                List<PathPoint> branch = Grow(line[apex], mainX, mainZ, branches[b].Angle, AreaForShare(area, branches[b].Share), apexDistance, spacing, width, grid, seed + 101 * (b + 1), seaward ? BranchWaterPoints : 2);
                 if (branch != null)
                 {
                     result.Add(new Distributary { Line = branch, ApexIndex = apex });
@@ -211,7 +224,7 @@ namespace RealisticRivers.Planner
         /// shore direction, with a slow seeded wander. Ends two points into the water, or gives up (null) if it has not
         /// reached water within three apex distances.
         /// </summary>
-        private static List<PathPoint> Grow(PathPoint start, double mainX, double mainZ, double angle, double areaKm2, double apexDistance, double spacing, double width, PlanningGrid grid, int seed)
+        private static List<PathPoint> Grow(PathPoint start, double mainX, double mainZ, double angle, double areaKm2, double apexDistance, double spacing, double width, PlanningGrid grid, int seed, int waterPoints)
         {
             var points = new List<PathPoint> { start };
             double x = start.X;
@@ -234,8 +247,10 @@ namespace RealisticRivers.Planner
 
                 points.Add(new PathPoint(x, z, areaKm2));
                 inWater = grid.Sea[cell] ? inWater + 1 : 0;
-                if (inWater >= 2)
+                if (inWater >= waterPoints)
                 {
+                    // Keep only the first two points of the water that ends it.
+                    points.RemoveRange(points.Count - inWater + 2, inWater - 2);
                     return points;
                 }
             }
@@ -275,6 +290,76 @@ namespace RealisticRivers.Planner
             }
 
             return (-1, -1);
+        }
+
+        /// <summary>Length, in blocks, of the stretch of water along the line that ends at a point, walking upstream.</summary>
+        private static double WaterRunUpstream(List<PathPoint> line, int index, PlanningGrid grid)
+        {
+            double length = 0;
+            int i = index;
+            while (i > 0 && IsWater(line[i - 1], grid))
+            {
+                length += Distance(line[i - 1], line[i]);
+                i--;
+            }
+
+            return i == 0 ? double.MaxValue : length;
+        }
+
+        /// <summary>
+        /// The direction from a point towards the open water around it: the mean of unit vectors to every water cell
+        /// within a radius, so the largest body of water nearby sets it. Falls back to the given direction when no water is in reach,
+        /// and never turns more than 90 degrees away from it, so branches still leave in the river's general direction.
+        /// </summary>
+        private static (double X, double Z) Seaward(PathPoint from, double fallbackX, double fallbackZ, double radius, PlanningGrid grid)
+        {
+            double sumX = 0;
+            double sumZ = 0;
+            int reach = (int)Math.Ceiling(radius / grid.CellSize);
+            int centreX = (int)Math.Floor((from.X - grid.OriginX) / grid.CellSize);
+            int centreZ = (int)Math.Floor((from.Z - grid.OriginZ) / grid.CellSize);
+            for (int dz = -reach; dz <= reach; dz++)
+            {
+                for (int dx = -reach; dx <= reach; dx++)
+                {
+                    int cx = centreX + dx;
+                    int cz = centreZ + dz;
+                    if (cx < 0 || cz < 0 || cx >= grid.Width || cz >= grid.Height || !grid.Sea[cz * grid.Width + cx])
+                    {
+                        continue;
+                    }
+
+                    double vx = grid.OriginX + (cx + 0.5) * grid.CellSize - from.X;
+                    double vz = grid.OriginZ + (cz + 0.5) * grid.CellSize - from.Z;
+                    double d = Math.Sqrt(vx * vx + vz * vz);
+                    if (d < 1 || d > radius)
+                    {
+                        continue;
+                    }
+
+                    sumX += vx / d;
+                    sumZ += vz / d;
+                }
+            }
+
+            double length = Math.Sqrt(sumX * sumX + sumZ * sumZ);
+            if (length <= 0)
+            {
+                return (fallbackX, fallbackZ);
+            }
+
+            double x = sumX / length;
+            double z = sumZ / length;
+            if (x * fallbackX + z * fallbackZ < 0)
+            {
+                // More than 90 degrees off: turn it back to 90 degrees on the same side.
+                double side = Math.Sign(fallbackX * z - fallbackZ * x);
+                side = side == 0 ? 1 : side;
+                x = -fallbackZ * side;
+                z = fallbackX * side;
+            }
+
+            return (x, z);
         }
 
         private static bool IsWater(PathPoint point, PlanningGrid grid)
