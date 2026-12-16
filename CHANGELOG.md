@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.2
+- Ponds beside a river no longer open straight into it. Where a pond touches a flowing river, the edge of the pond next to the channel is built up into a bank three blocks wide, level with the river's water, so still pond water and moving river water no longer meet. Rivers still flow into and out of the larger lakes on their course, where the lake water stays still as before. Locked into each world (`PondBanks`); worlds started with an earlier version keep their ponds open.
+- The `delta` test run target now goes to the delta of the largest river within its search area instead of the nearest one.
+- Test run: reports how many edges of still water touch flowing river water, and how many of those are ponds rather than lakes on the river's course.
+
 ## 0.8.1
 - Deltas now form on rivers from 25 km² of drainage (about 13 blocks wide at the mouth) instead of 100 km². A scan of 125 tiles on five seeds found only one river mouth over 100 km², because a world with much ocean splits the land into many short coastal basins, so deltas never appeared. Rivers from 250 km² get four distributaries instead of two. Locked into each world: worlds started with an earlier version keep the 100 km² limit.
 - New command `/realisticrivers deltas [radiusTiles]`: plans the 16 km tiles around you (no chunks generated) and saves a report and a map of every river mouth there, with its drainage area, how high the coast is where a delta would split, and whether it got a delta or why not.

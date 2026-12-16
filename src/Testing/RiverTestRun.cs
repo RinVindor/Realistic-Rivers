@@ -76,8 +76,8 @@ namespace RealisticRivers.Testing
 
         /// <summary>
         /// Starts near a block position, at a place chosen from the plan of the tile there:
-        /// "river" the nearest river at least the minimum width; "delta" the nearest delta apex in that tile or the
-        /// eight around it; "steep" the steepest river at least two blocks wide; "fall" the biggest drop in water level
+        /// "river" the nearest river at least the minimum width; "delta" the delta of the largest river within
+        /// <see cref="DeltaSearchTiles"/> rings of tiles; "steep" the steepest river at least two blocks wide; "fall" the biggest drop in water level
         /// between two planned points (a waterfall or step); "large" the widest river on land; "edge" the river
         /// crossing an edge of the tile that its neighbour's plan continues worst. Falls back to the nearest river.
         /// "deltascan" generates nothing: it plans <see cref="DeltaSearchTiles"/> rings of tiles and reports every river
@@ -105,9 +105,9 @@ namespace RealisticRivers.Testing
                     case "delta":
                     {
                         var scan = new DeltaScan(planner);
-                        scan.Scan(nearX, nearZ, Math.Max(1, DeltaSearchTiles), true);
+                        scan.Scan(nearX, nearZ, Math.Max(1, DeltaSearchTiles), false);
                         scan.WriteReport(api.GetOrCreateDataPath(RiversCommands.DataFolder), $"{planner.Settings.Seed}_{nearX}_{nearZ}", nearX, nearZ);
-                        var mouth = scan.NearestDelta(nearX, nearZ);
+                        var mouth = scan.LargestDelta(nearX, nearZ);
                         if (mouth != null)
                         {
                             tile = mouth.Value.Tile;
@@ -628,6 +628,9 @@ namespace RealisticRivers.Testing
                 summary.AppendLine($"Sharpest bend of a river 2 or more blocks wide: radius {bendWidths:0.##} channel widths at x {bendX}, z {bendZ}; {sharpBends} planned points bend tighter than {SharpBendWidths} widths.");
             }
 
+            (int stillMeetsFlowing, int stillMeetsFlowingOutsideLakes) = StillMeetsFlowing(area);
+            summary.AppendLine($"Still water touching flowing river water: {stillMeetsFlowing} edges, {stillMeetsFlowingOutsideLakes} of them away from where the plan crosses a lake (ponds left open to the river).");
+
             int shoreSides = shoreSteps[0] + shoreSteps[1] + shoreSteps[2];
             if (shoreSides > 0)
             {
@@ -935,6 +938,54 @@ namespace RealisticRivers.Testing
             public int Downstream;
             public int Matching;
             public int Rapid;
+        }
+
+        /// <summary>
+        /// Counts edges between a column of flowing water and a column of still water beside it at about the same level,
+        /// all of them and those whose still side is not part of a lake the plan crosses.
+        /// </summary>
+        private (int All, int OutsideLakes) StillMeetsFlowing(GeneratedArea area)
+        {
+            int side = area.Side;
+            int all = 0;
+            int outside = 0;
+            for (int z = 0; z < side; z++)
+            {
+                for (int x = 0; x < side; x++)
+                {
+                    int column = z * side + x;
+                    if (!area.Generated[column] || area.WaterY[column] < 0 || area.Flow[column] < 0)
+                    {
+                        continue;
+                    }
+
+                    for (int direction = 0; direction < 4; direction++)
+                    {
+                        int nx = x + (direction == 0 ? 1 : direction == 1 ? -1 : 0);
+                        int nz = z + (direction == 2 ? 1 : direction == 3 ? -1 : 0);
+                        if (nx < 0 || nz < 0 || nx >= side || nz >= side)
+                        {
+                            continue;
+                        }
+
+                        int neighbour = nz * side + nx;
+                        if (!area.Generated[neighbour] || area.WaterY[neighbour] < 0 || area.Flow[neighbour] >= 0 || area.Ice[neighbour] || Math.Abs(area.WaterY[neighbour] - area.WaterY[column]) > 1)
+                        {
+                            continue;
+                        }
+
+                        all++;
+                        RiverTile tile = planner.Tiles.GetForBlock(area.OriginX + nx, area.OriginZ + nz);
+                        RiverColumn river = tile.Query(area.OriginX + nx, area.OriginZ + nz);
+                        if (!river.InLake)
+                        {
+                            outside++;
+                        }
+                    }
+                }
+            }
+
+            return (all, outside);
         }
 
         private sealed class GeneratedArea

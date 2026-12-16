@@ -12,6 +12,12 @@ namespace RealisticRivers.Core
         public const double LeveeReach = 2;
 
         /// <summary>
+        /// Width, in blocks beyond the channel edge, of the bank built where a pond touches a flowing river. Not in the
+        /// source: wide enough to read as a strip of land between still and moving water.
+        /// </summary>
+        public const double PondBankReach = 3;
+
+        /// <summary>
         /// Width of the level shore beside the water, in blocks beyond the channel edge: ground here is cut down to the
         /// water's own level, like a vanilla lake shore, so animals and players can walk straight out of the river and
         /// drink from it. Not in the source; chosen so every channel has at least one level ring of shore.
