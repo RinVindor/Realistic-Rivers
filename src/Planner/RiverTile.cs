@@ -40,6 +40,9 @@ namespace RealisticRivers.Planner
         /// <summary>Mean flow speed at each point, in m/s.</summary>
         public float[] Velocity { get; }
 
+        /// <summary>How far each point was moved sideways onto lower ground, in blocks (positive = left of the flow).</summary>
+        public float[] Shift { get; }
+
         /// <summary>First point of each river chain; a chain's points run to the next chain's first point.</summary>
         public int[] ChainStart { get; }
 
@@ -76,6 +79,7 @@ namespace RealisticRivers.Planner
             AreaKm2 = points.AreaKm2.ToArray();
             Slope = points.Slope.ToArray();
             Velocity = points.Velocity.ToArray();
+            Shift = points.Shift.ToArray();
             ChainStart = points.ChainStart.ToArray();
             ChainIsDistributary = points.ChainIsDistributary.ToArray();
             chunksPerSide = size / 32;

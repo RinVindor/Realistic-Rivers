@@ -95,11 +95,102 @@ namespace RealisticRivers.Planner
             {
                 if (wanted[i] != null)
                 {
-                    wanted[i] = SmoothMoves(wanted[i]);
+                    wanted[i] = LimitInBends(lines[i], SmoothMoves(wanted[i]));
                 }
             }
 
             return wanted;
+        }
+
+        /// <summary>
+        /// Tightest bend a move may leave, in channel widths. Real bends have a radius of about two to three channel
+        /// widths (Leopold and Wolman 1960, "River meanders", GSA Bulletin 71(6)); 2 is the lower end of that.
+        /// </summary>
+        private const double MinBendWidths = 2.0;
+
+        /// <summary>Tightest bend a move may leave, in blocks, however narrow the river. Not in a source.</summary>
+        private const double MinBendRadius = 16;
+
+        /// <summary>
+        /// Scales moves down where they would push a line towards the inside of a bend further than the bend allows.
+        /// Moving every point of a curve sideways by the same distance shrinks the radius of a bend on that side by
+        /// that distance; past the radius the curve folds over itself into a sharp corner. The scale is eased along
+        /// the river so the moves stay smooth.
+        /// </summary>
+        private static double[] LimitInBends(List<PathPoint> line, double[] moves)
+        {
+            int count = moves.Length;
+            var factor = new double[count];
+            for (int p = 0; p < count; p++)
+            {
+                factor[p] = 1;
+                if (moves[p] == 0 || p < 2 || p >= count - 2)
+                {
+                    continue;
+                }
+
+                PathPoint a = line[p - 2];
+                PathPoint b = line[p];
+                PathPoint c = line[p + 2];
+                double cross = (b.X - a.X) * (c.Z - b.Z) - (b.Z - a.Z) * (c.X - b.X);
+                double radius = Circumradius(a, b, c);
+                if (double.IsInfinity(radius))
+                {
+                    continue;
+                }
+
+                // Left() points to (dz, -dx): a bend with positive cross turns away from it, so its centre lies on the
+                // negative side of the moves.
+                double centreSide = cross > 0 ? -1 : 1;
+                if (Math.Sign(moves[p]) != centreSide)
+                {
+                    continue;
+                }
+
+                double width = RiverHydraulics.Width(RiverHydraulics.Discharge(b.AreaKm2));
+                double allowed = Math.Max(0, radius - Math.Max(MinBendRadius, MinBendWidths * width));
+                factor[p] = Math.Min(1, allowed / Math.Abs(moves[p]));
+            }
+
+            // Hold the smallest scale over the ease window, then ease it in and out like the moves themselves.
+            var held = new double[count];
+            for (int p = 0; p < count; p++)
+            {
+                double low = 1;
+                for (int q = Math.Max(0, p - Ease); q <= Math.Min(count - 1, p + Ease); q++)
+                {
+                    low = Math.Min(low, factor[q]);
+                }
+
+                held[p] = low;
+            }
+
+            var limited = new double[count];
+            for (int p = 0; p < count; p++)
+            {
+                double sum = 0;
+                double weights = 0;
+                for (int q = Math.Max(0, p - Ease); q <= Math.Min(count - 1, p + Ease); q++)
+                {
+                    double weight = Ease + 1 - Math.Abs(q - p);
+                    sum += held[q] * weight;
+                    weights += weight;
+                }
+
+                // The average of the held scales near a point never exceeds the scale that point allows.
+                limited[p] = moves[p] * sum / weights;
+            }
+
+            return limited;
+        }
+
+        private static double Circumradius(PathPoint a, PathPoint b, PathPoint c)
+        {
+            double ab = Math.Sqrt((b.X - a.X) * (b.X - a.X) + (b.Z - a.Z) * (b.Z - a.Z));
+            double bc = Math.Sqrt((c.X - b.X) * (c.X - b.X) + (c.Z - b.Z) * (c.Z - b.Z));
+            double ca = Math.Sqrt((a.X - c.X) * (a.X - c.X) + (a.Z - c.Z) * (a.Z - c.Z));
+            double cross = Math.Abs((b.X - a.X) * (c.Z - a.Z) - (b.Z - a.Z) * (c.X - a.X));
+            return cross < 1e-9 ? double.PositiveInfinity : ab * bc * ca / (2 * cross);
         }
 
         /// <summary>A copy of the line with each point moved sideways by its move.</summary>

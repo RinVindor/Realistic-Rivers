@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.4
+- Fixed the sharp elbow in rivers that were moved onto lower ground. Moving a curve sideways toward the inside of a bend tightens that bend, and a large enough move folded it into a corner. Such moves are now scaled down so a bend keeps a radius of at least two channel widths.
+- Test run: also writes the planned river points around the test area to a .csv file (position, width, water level, ground and how far each point was moved).
+
 ## 0.7.3
 - The bend where a river mouth traced to the sea leaves the river is now a smooth curve about 240 blocks long, so the water no longer turns a tight corner a few hundred blocks inland. 0.7.2 only rounded the last few blocks of it.
 - Where a river runs through a pond, the pond floor is cut to the river's channel and gets the river's sand or gravel bed, instead of keeping a bare rock floor with ridges where the pond was shallower than the river.

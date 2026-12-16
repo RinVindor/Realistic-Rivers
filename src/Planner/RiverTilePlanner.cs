@@ -20,6 +20,7 @@ namespace RealisticRivers.Planner
         public List<float> AreaKm2 { get; } = new List<float>();
         public List<float> Slope { get; } = new List<float>();
         public List<float> Velocity { get; } = new List<float>();
+        public List<float> Shift { get; } = new List<float>();
         public List<int> ChainStart { get; } = new List<int>();
         public List<bool> ChainIsDistributary { get; } = new List<bool>();
 
@@ -167,9 +168,10 @@ namespace RealisticRivers.Planner
             }
 
             int[][] ground = PredictGround(sampler, grid, allLines.ToArray(), threads, cancel);
+            double[][] shifts = null;
             if (world.FollowLand)
             {
-                ground = SettleOnLowGround(sampler, world, grid, chains, lines, allLines, deltaParent, deltaApex, ground, threads, cancel);
+                ground = SettleOnLowGround(sampler, world, grid, chains, lines, allLines, deltaParent, deltaApex, ground, threads, cancel, out shifts);
             }
 
             points.SeaLevel = seaLevel;
@@ -226,6 +228,7 @@ namespace RealisticRivers.Planner
                 {
                     points.Slope.Add(slopes[p]);
                     points.Velocity.Add((float)RiverHydraulics.Velocity(depths[p], slopes[p]));
+                    points.Shift.Add(shifts?[i] != null && p < shifts[i].Length ? (float)shifts[i][p] : 0f);
                     points.X.Add(line[p].X);
                     points.Z.Add(line[p].Z);
                     points.HalfWidth.Add(halfWidths[p]);
@@ -243,7 +246,7 @@ namespace RealisticRivers.Planner
         /// a distributary's head to its river's moved apex, easing the last few points with them. Returns the ground
         /// predicted along the moved lines.
         /// </summary>
-        private static int[][] SettleOnLowGround(TerrainSampler sampler, WorldRiverSettings world, PlanningGrid grid, List<RiverChain> chains, List<PathPoint>[] lines, List<List<PathPoint>> allLines, List<int> deltaParent, List<int> deltaApex, int[][] ground, int threads, CancellationToken cancel)
+        private static int[][] SettleOnLowGround(TerrainSampler sampler, WorldRiverSettings world, PlanningGrid grid, List<RiverChain> chains, List<PathPoint>[] lines, List<List<PathPoint>> allLines, List<int> deltaParent, List<int> deltaApex, int[][] ground, int threads, CancellationToken cancel, out double[][] moves)
         {
             int seaLevel = sampler.Settings.SeaLevel;
             var estimate = new int[allLines.Count][];
@@ -264,7 +267,7 @@ namespace RealisticRivers.Planner
             }
 
             List<PathPoint>[] all = allLines.ToArray();
-            double[][] moves = ChannelSettler.Plan(all, ground, estimate, sampler, grid, threads, cancel);
+            moves = ChannelSettler.Plan(all, ground, estimate, sampler, grid, threads, cancel);
             bool anyMoved = false;
             for (int i = 0; i < all.Length; i++)
             {

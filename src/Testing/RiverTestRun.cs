@@ -516,6 +516,7 @@ namespace RealisticRivers.Testing
                 : "Terrain away from rivers: nothing to compare.");
             summary.Append($"Map: {Path.Combine(folder, name + ".png")} (light blue = river water, red = planned channel without water, tan = banks, magenta = stray water, dark blue = sea or lake).");
             File.WriteAllText(Path.Combine(folder, name + ".txt"), summary.ToString());
+            File.WriteAllText(Path.Combine(folder, name + ".csv"), PlannedLines(area));
             return summary.ToString();
         }
 
@@ -642,6 +643,40 @@ namespace RealisticRivers.Testing
             }
 
             return (best, bestX, bestZ, sharp);
+        }
+
+        /// <summary>
+        /// Every planned point of the rivers that reach the area, one line each, for checking the plan's shape:
+        /// tile, chain, whether the chain is a delta branch, point, position, half width, water level, predicted
+        /// ground and the sideways move onto lower ground.
+        /// </summary>
+        private string PlannedLines(GeneratedArea area)
+        {
+            var csv = new StringBuilder("tileX,tileZ,chain,distributary,point,x,z,halfWidth,waterY,groundY,shift\n");
+            foreach ((int tileX, int tileZ) in TilesTouching(area))
+            {
+                RiverTile tile = planner.Tiles.Get(tileX, tileZ);
+                for (int chain = 0; chain < tile.ChainCount; chain++)
+                {
+                    bool reaches = false;
+                    for (int point = tile.ChainStart[chain]; point < tile.ChainEnd(chain) && !reaches; point++)
+                    {
+                        reaches = tile.X[point] >= area.OriginX && tile.Z[point] >= area.OriginZ && tile.X[point] < area.OriginX + area.Side && tile.Z[point] < area.OriginZ + area.Side;
+                    }
+
+                    if (!reaches)
+                    {
+                        continue;
+                    }
+
+                    for (int point = tile.ChainStart[chain]; point < tile.ChainEnd(chain); point++)
+                    {
+                        csv.Append(FormattableString.Invariant($"{tileX},{tileZ},{chain},{(tile.ChainIsDistributary[chain] ? 1 : 0)},{point - tile.ChainStart[chain]},{tile.X[point]:0.#},{tile.Z[point]:0.#},{tile.HalfWidth[point]:0.#},{tile.WaterY[point]},{tile.GroundY[point]},{tile.Shift[point]:0.#}\n"));
+                    }
+                }
+            }
+
+            return csv.ToString();
         }
 
         private static double Circumradius(double ax, double az, double bx, double bz, double cx, double cz)
