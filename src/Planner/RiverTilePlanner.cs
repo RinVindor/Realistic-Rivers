@@ -161,7 +161,7 @@ namespace RealisticRivers.Planner
                     }
 
                     var mouth = new DeltaPlanner.MouthReport();
-                    List<DeltaPlanner.Distributary> branches = DeltaPlanner.Plan(lines[i], grid, seaLevel, world.SampleSpacing, world.WidthScale, sampler.Settings.Seed + i, mouth);
+                    List<DeltaPlanner.Distributary> branches = DeltaPlanner.Plan(lines[i], grid, seaLevel, world.SampleSpacing, world.WidthScale, sampler.Settings.Seed + i, world.DeltaMinAreaKm2, mouth);
                     points.Mouths.Add(mouth);
                     for (int b = 0; b < branches.Count; b++)
                     {

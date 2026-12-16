@@ -16,11 +16,21 @@ namespace RealisticRivers.Planner
     /// </summary>
     public static class DeltaPlanner
     {
-        /// <summary>Smallest rain-weighted drainage area, in km², that builds a delta. Not in the source; about a 20-block river.</summary>
-        public const double MinAreaKm2 = 100;
+        /// <summary>
+        /// Smallest rain-weighted drainage area, in km², that builds a delta: about a 13-block river. Orton and Reading
+        /// (1993), "Variability of deltaic processes in terms of sediment supply, with particular emphasis on grain
+        /// size", Sedimentology 40, describe deltas on rivers of every size, down to small fan deltas, wherever a river
+        /// brings sediment onto a low coast. The exact cut-off is not in the source: a scan of 125 tiles on five seeds
+        /// (0.8.1) found only one river mouth over 100 km² (the old value), because coasts in a world with much ocean
+        /// split the land into many small basins, while 25 to 100 km² mouths came about ten per seed.
+        /// </summary>
+        public const double MinAreaKm2 = 25;
 
         /// <summary>Drainage area, in km², from which a delta gets a second pair of distributaries. Not in the source.</summary>
-        public const double LargeAreaKm2 = 1000;
+        public const double LargeAreaKm2 = 250;
+
+        /// <summary>Smallest drainage area, in km², whose mouth the report measures the apex of even without a delta.</summary>
+        private const double ReportAreaKm2 = 5;
 
         /// <summary>Highest ground at the apex above the water, in blocks, for the coast to count as low. Not in the source.</summary>
         public const int MaxApexRise = 6;
@@ -61,7 +71,7 @@ namespace RealisticRivers.Planner
         /// distributaries when the river is too small or the coast too steep. Otherwise the main line's drainage below the
         /// apex is reduced to its own share, so its width shrinks. The optional report says which of these happened.
         /// </summary>
-        public static List<Distributary> Plan(List<PathPoint> line, PlanningGrid grid, int seaLevel, double spacing, double widthScale, int seed, MouthReport report = null)
+        public static List<Distributary> Plan(List<PathPoint> line, PlanningGrid grid, int seaLevel, double spacing, double widthScale, int seed, double minAreaKm2 = MinAreaKm2, MouthReport report = null)
         {
             var result = new List<Distributary>();
             report ??= new MouthReport();
@@ -83,7 +93,7 @@ namespace RealisticRivers.Planner
             report.X = line[coast].X;
             report.Z = line[coast].Z;
             report.AreaKm2 = area;
-            if (area < MinAreaKm2)
+            if (area < ReportAreaKm2)
             {
                 report.Outcome = "small";
                 return result;
@@ -105,6 +115,12 @@ namespace RealisticRivers.Planner
                 report.ApexRise = (int)Math.Round(grid.Heights[apexCell] - seaLevel);
             }
 
+            if (area < minAreaKm2)
+            {
+                report.Outcome = "small";
+                return result;
+            }
+
             if (apex == 0 || apexCell < 0 || grid.Heights[apexCell] - seaLevel > MaxApexRise)
             {
                 report.Outcome = "steep";
@@ -123,7 +139,7 @@ namespace RealisticRivers.Planner
             mainX /= mainLength;
             mainZ /= mainLength;
 
-            bool large = area >= LargeAreaKm2;
+            bool large = area >= Math.Max(LargeAreaKm2, 10 * minAreaKm2);
             double mainShare = large ? 0.4 : 0.5;
             (double Angle, double Share)[] branches = large
                 ? new[] { (0.55, 0.2), (-0.55, 0.2), (1.0, 0.1), (-1.0, 0.1) }

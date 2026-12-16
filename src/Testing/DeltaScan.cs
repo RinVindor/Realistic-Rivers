@@ -106,27 +106,31 @@ namespace RealisticRivers.Testing
             var report = new StringBuilder();
             int seaLevel = planner.Settings.SeaLevel;
             report.AppendLine(Invariant($"Delta scan around x {nearX}, z {nearZ}: {Tiles.Count} tiles, seed {planner.Settings.Seed}, sea level {seaLevel}."));
-            report.AppendLine(Invariant($"A delta needs {DeltaPlanner.MinAreaKm2:0} km² of rain-weighted drainage at the coast and ground at most {DeltaPlanner.MaxApexRise} blocks above sea level at the apex."));
+            report.AppendLine(Invariant($"A delta needs {planner.World.DeltaMinAreaKm2:0} km² of rain-weighted drainage at the coast and ground at most {DeltaPlanner.MaxApexRise} blocks above sea level at the apex."));
             report.AppendLine();
 
             var outcomes = Mouths.GroupBy(m => m.Mouth.Outcome ?? "?").OrderByDescending(g => g.Count());
             report.AppendLine("Mouths by outcome: " + string.Join(", ", outcomes.Select(g => $"{g.Key} {g.Count()}")));
 
-            double[] bounds = { 10, 30, 100, 300, 1000, double.MaxValue };
+            double[] bounds = { 10, 25, 50, 100, 250, double.MaxValue };
             report.Append("Mouths by drainage area:");
-            double low = 0;
+            double lower = 0;
             foreach (double high in bounds)
             {
-                int count = Mouths.Count(m => m.Mouth.AreaKm2 >= low && m.Mouth.AreaKm2 < high);
-                report.Append(Invariant($" {low:0}-{(high == double.MaxValue ? "up" : high.ToString("0", CultureInfo.InvariantCulture))} km²: {count};"));
-                low = high;
+                int count = Mouths.Count(m => m.Mouth.AreaKm2 >= lower && m.Mouth.AreaKm2 < high);
+                report.Append(Invariant($" {lower:0}-{(high == double.MaxValue ? "up" : high.ToString("0", CultureInfo.InvariantCulture))} km²: {count};"));
+                lower = high;
             }
 
             report.AppendLine();
-            var big = Mouths.Where(m => m.Mouth.AreaKm2 >= 30 && m.Mouth.ApexRise != int.MinValue).ToList();
-            if (big.Count > 0)
+            foreach (double from in new[] { 10.0, planner.World.DeltaMinAreaKm2 })
             {
-                report.AppendLine(Invariant($"Apex rise of the {big.Count} mouths of 30 km² and up that reached the apex test: ") + string.Join(" ", big.Select(m => m.Mouth.ApexRise.ToString(CultureInfo.InvariantCulture))));
+                var measured = Mouths.Where(m => m.Mouth.AreaKm2 >= from && m.Mouth.ApexRise != int.MinValue).ToList();
+                if (measured.Count > 0)
+                {
+                    int low = measured.Count(m => m.Mouth.ApexRise <= DeltaPlanner.MaxApexRise);
+                    report.AppendLine(Invariant($"Mouths of {from:0} km² and up: {measured.Count}, of which {low} have the apex at most {DeltaPlanner.MaxApexRise} blocks above sea level. Apex rises: ") + string.Join(" ", measured.Select(m => m.Mouth.ApexRise.ToString(CultureInfo.InvariantCulture))));
+                }
             }
 
             report.AppendLine();
@@ -211,7 +215,7 @@ namespace RealisticRivers.Testing
                     "small" => (250, 220, 40),
                     _ => (255, 255, 255),
                 };
-                int radius = mouth.AreaKm2 >= DeltaPlanner.MinAreaKm2 ? 5 : mouth.AreaKm2 >= 30 ? 3 : 1;
+                int radius = mouth.AreaKm2 >= planner.World.DeltaMinAreaKm2 ? 5 : mouth.AreaKm2 >= 30 ? 3 : 1;
                 Dot(rgb, width, height, (int)((mouth.X - originX) / MapScale), (int)((mouth.Z - originZ) / MapScale), radius, colour);
             }
 

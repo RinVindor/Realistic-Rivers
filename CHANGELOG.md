@@ -1,6 +1,7 @@
 # Changelog
 
 ## 0.8.1
+- Deltas now form on rivers from 25 km² of drainage (about 13 blocks wide at the mouth) instead of 100 km². A scan of 125 tiles on five seeds found only one river mouth over 100 km², because a world with much ocean splits the land into many short coastal basins, so deltas never appeared. Rivers from 250 km² get four distributaries instead of two. Locked into each world: worlds started with an earlier version keep the 100 km² limit.
 - New command `/realisticrivers deltas [radiusTiles]`: plans the 16 km tiles around you (no chunks generated) and saves a report and a map of every river mouth there, with its drainage area, how high the coast is where a delta would split, and whether it got a delta or why not.
 - The `delta` test run target now searches outward ring by ring (`DeltaSearchTiles` in the automatic test config) until it finds a delta, instead of only the nine tiles around the start. New target `deltascan` writes the mouth report without generating chunks.
 
