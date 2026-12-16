@@ -96,27 +96,27 @@ namespace RealisticRivers.Testing
                 switch (target)
                 {
                     case "deltascan":
-                    {
-                        var scan = new DeltaScan(planner);
-                        scan.Scan(nearX, nearZ, Math.Max(0, DeltaSearchTiles), false);
-                        return ScanOnly + scan.WriteReport(api.GetOrCreateDataPath(RiversCommands.DataFolder), $"{planner.Settings.Seed}_{nearX}_{nearZ}", nearX, nearZ);
-                    }
-
-                    case "delta":
-                    {
-                        var scan = new DeltaScan(planner);
-                        scan.Scan(nearX, nearZ, Math.Max(1, DeltaSearchTiles), false);
-                        scan.WriteReport(api.GetOrCreateDataPath(RiversCommands.DataFolder), $"{planner.Settings.Seed}_{nearX}_{nearZ}", nearX, nearZ);
-                        var mouth = scan.LargestDelta(nearX, nearZ);
-                        if (mouth != null)
                         {
-                            tile = mouth.Value.Tile;
-                            point = tile.NearestDeltaApex(mouth.Value.Mouth.X, mouth.Value.Mouth.Z, out _);
+                            var scan = new DeltaScan(planner);
+                            scan.Scan(nearX, nearZ, Math.Max(0, DeltaSearchTiles), false);
+                            return ScanOnly + scan.WriteReport(api.GetOrCreateDataPath(RiversCommands.DataFolder), $"{planner.Settings.Seed}_{nearX}_{nearZ}", nearX, nearZ);
                         }
 
-                        found = point >= 0 && IsApex(tile, point) ? $"a delta (river draining {mouth?.Mouth.AreaKm2:0} km²)" : $"no delta within {Math.Max(1, DeltaSearchTiles)} tiles";
-                        break;
-                    }
+                    case "delta":
+                        {
+                            var scan = new DeltaScan(planner);
+                            scan.Scan(nearX, nearZ, Math.Max(1, DeltaSearchTiles), false);
+                            scan.WriteReport(api.GetOrCreateDataPath(RiversCommands.DataFolder), $"{planner.Settings.Seed}_{nearX}_{nearZ}", nearX, nearZ);
+                            var mouth = scan.LargestDelta(nearX, nearZ);
+                            if (mouth != null)
+                            {
+                                tile = mouth.Value.Tile;
+                                point = tile.NearestDeltaApex(mouth.Value.Mouth.X, mouth.Value.Mouth.Z, out _);
+                            }
+
+                            found = point >= 0 && IsApex(tile, point) ? $"a delta (river draining {mouth?.Mouth.AreaKm2:0} km²)" : $"no delta within {Math.Max(1, DeltaSearchTiles)} tiles";
+                            break;
+                        }
 
                     case "steep":
                         point = BestPoint(tile, p => tile.HalfWidth[p] >= 1 ? tile.Slope[p] : double.NaN);

@@ -29,6 +29,15 @@ namespace RealisticRivers.Planner
         /// <summary>Drainage area, in km², from which a delta gets a second pair of distributaries. Not in the source.</summary>
         public const double LargeAreaKm2 = 250;
 
+        /// <summary>
+        /// Shortest stretch of water, in blocks along the river, that counts as the lake or sea a delta builds into.
+        /// Not in the source; shorter stretches are ponds the river crosses, which trap little of its sediment.
+        /// </summary>
+        public const double ReceivingWaterBlocks = 512;
+
+        /// <summary>Shortest distance, in blocks, from the apex to the water for a delta to have room to spread.</summary>
+        public const double MinApexDistance = 192;
+
         /// <summary>Smallest drainage area, in km², whose mouth the report measures the apex of even without a delta.</summary>
         private const double ReportAreaKm2 = 5;
 
@@ -60,7 +69,8 @@ namespace RealisticRivers.Planner
             /// <summary>Ground at the apex above sea level, in blocks; int.MinValue when the apex was never found.</summary>
             public int ApexRise = int.MinValue;
 
-            /// <summary>"delta" (with branches), "small", "steep", "short", "no coast", or "no branches" (none reached water).</summary>
+            /// <summary>"delta" (with branches), "small", "steep", "short", "no coast", "no room" (water between apex and
+            /// mouth), or "no branches" (none reached water).</summary>
             public string Outcome;
 
             public int Branches;
@@ -70,8 +80,12 @@ namespace RealisticRivers.Planner
         /// Plans the delta of a river whose centre line (upstream to downstream) ends in sea or lake water. Returns no
         /// distributaries when the river is too small or the coast too steep. Otherwise the main line's drainage below the
         /// apex is reduced to its own share, so its width shrinks. The optional report says which of these happened.
+        /// With intoFirstLake the delta builds where the river first enters a lake or the sea of at least
+        /// <see cref="ReceivingWaterBlocks"/> along its course, where a real river drops its sediment, instead of at its
+        /// last stretch of land; the apex must then be on land with no water between it and that mouth, and the river
+        /// keeps its full size again once it leaves the lake.
         /// </summary>
-        public static List<Distributary> Plan(List<PathPoint> line, PlanningGrid grid, int seaLevel, double spacing, double widthScale, int seed, double minAreaKm2 = MinAreaKm2, MouthReport report = null)
+        public static List<Distributary> Plan(List<PathPoint> line, PlanningGrid grid, int seaLevel, double spacing, double widthScale, int seed, double minAreaKm2 = MinAreaKm2, MouthReport report = null, bool intoFirstLake = false)
         {
             var result = new List<Distributary>();
             report ??= new MouthReport();
@@ -83,6 +97,17 @@ namespace RealisticRivers.Planner
             }
 
             int coast = LastLandPoint(line, grid);
+            int waterEnd = count - 1;
+            if (intoFirstLake)
+            {
+                (int entry, int end) = FirstReceivingWater(line, grid);
+                if (entry > 0)
+                {
+                    coast = entry - 1;
+                    waterEnd = end;
+                }
+            }
+
             if (coast < 2)
             {
                 report.Outcome = "no coast";
@@ -105,8 +130,19 @@ namespace RealisticRivers.Planner
             double travelled = 0;
             while (apex > 0 && travelled < apexDistance)
             {
+                if (intoFirstLake && IsWater(line[apex - 1], grid))
+                {
+                    break;
+                }
+
                 travelled += Distance(line[apex - 1], line[apex]);
                 apex--;
+            }
+
+            if (intoFirstLake && travelled < Math.Min(apexDistance, MinApexDistance) && area >= minAreaKm2)
+            {
+                report.Outcome = "no room";
+                return result;
             }
 
             int apexCell = grid.CellAt(line[apex].X, line[apex].Z);
@@ -145,7 +181,7 @@ namespace RealisticRivers.Planner
                 ? new[] { (0.55, 0.2), (-0.55, 0.2), (1.0, 0.1), (-1.0, 0.1) }
                 : new[] { (0.6, 0.25), (-0.6, 0.25) };
 
-            for (int i = apex + 1; i < count; i++)
+            for (int i = apex + 1; i <= waterEnd; i++)
             {
                 line[i] = new PathPoint(line[i].X, line[i].Z, AreaForShare(line[i].AreaKm2, mainShare));
             }
@@ -205,6 +241,46 @@ namespace RealisticRivers.Planner
             }
 
             return null;
+        }
+
+        /// <summary>
+        /// The first point where the line enters water that lasts at least <see cref="ReceivingWaterBlocks"/> along it
+        /// (or runs to its end), and the last point of that water; (-1, -1) when there is none.
+        /// </summary>
+        private static (int Entry, int End) FirstReceivingWater(List<PathPoint> line, PlanningGrid grid)
+        {
+            int i = 1;
+            while (i < line.Count)
+            {
+                if (!IsWater(line[i], grid) || IsWater(line[i - 1], grid))
+                {
+                    i++;
+                    continue;
+                }
+
+                int end = i;
+                double length = 0;
+                while (end + 1 < line.Count && IsWater(line[end + 1], grid))
+                {
+                    length += Distance(line[end], line[end + 1]);
+                    end++;
+                }
+
+                if (length >= ReceivingWaterBlocks || end == line.Count - 1)
+                {
+                    return (i, end);
+                }
+
+                i = end + 1;
+            }
+
+            return (-1, -1);
+        }
+
+        private static bool IsWater(PathPoint point, PlanningGrid grid)
+        {
+            int cell = grid.CellAt(point.X, point.Z);
+            return cell >= 0 && grid.Sea[cell];
         }
 
         /// <summary>The last point of the line on land, walking downstream; -1 when the line never leaves the water.</summary>

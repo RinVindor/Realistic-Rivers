@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.3
+- No more hairpin bends: river bends are eased to a radius of at least two channel widths, the tightest real meanders keep (Leopold and Wolman 1960). Big lowland rivers had a few bends of only 1.2 to 1.5 widths where meanders added to a curve in the valley.
+- Deltas build where a river first reaches a large lake or the sea (at least 512 blocks of water along its course), with the split on dry land before it. Before, a river that crossed a lake on its way to the sea put the split of its sea delta inside that lake, so the branches were stubs a few blocks long. Past the lake the river keeps its full size; like real rivers that drop their sediment in a lake, it builds no second delta at the sea. Small ponds on the way don't count.
+- Both locked into each world (`LimitBends`, `DeltasIntoFirstLake`); older worlds keep their earlier shapes.
+- Delta scan: new outcome "no room" for a river whose split would land in water.
+
 ## 0.8.2
 - Ponds beside a river no longer open straight into it. Where a pond touches a flowing river, the edge of the pond next to the channel is built up into a bank three blocks wide, level with the river's water, so still pond water and moving river water no longer meet. Rivers still flow into and out of the larger lakes on their course, where the lake water stays still as before. Locked into each world (`PondBanks`); worlds started with an earlier version keep their ponds open.
 - The `delta` test run target now goes to the delta of the largest river within its search area instead of the nearest one.
