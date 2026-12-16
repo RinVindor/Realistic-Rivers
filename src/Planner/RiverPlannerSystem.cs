@@ -122,17 +122,28 @@ namespace RealisticRivers.Planner
             int x = spawn != null ? (int)spawn.X : Settings.MapSizeX / 2;
             int z = spawn != null ? (int)spawn.Z : Settings.MapSizeZ / 2;
             sapi.Logger.Notification("[realisticrivers] Automatic test run starting near x {0}, z {1}.", x, z);
+            string[] targets = (autoTest.Target ?? "river").Split(new[] { ',', ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            RunAutoTest(autoTest, targets.Length > 0 ? targets : new[] { "river" }, 0, x, z);
+        }
+
+        /// <summary>Runs the automatic test's targets one after another, then shuts the server down if asked.</summary>
+        private void RunAutoTest(AutoTestConfig autoTest, string[] targets, int index, int x, int z)
+        {
             var run = new RiverTestRun(this, sapi, autoTest.RadiusChunks, autoTest.MinRiverWidth,
                 message => sapi.Logger.Notification("[realisticrivers] {0}", message),
                 () =>
                 {
-                    if (autoTest.ShutDownWhenDone)
+                    if (index + 1 < targets.Length)
+                    {
+                        RunAutoTest(autoTest, targets, index + 1, x, z);
+                    }
+                    else if (autoTest.ShutDownWhenDone)
                     {
                         sapi.Logger.Notification("[realisticrivers] Automatic test run finished; shutting down.");
                         sapi.Server.ShutDown();
                     }
                 });
-            run.Start(x, z, string.Equals(autoTest.Target, "delta", StringComparison.OrdinalIgnoreCase));
+            run.Start(x, z, targets[index]);
         }
 
         private void OnInitWorldGen()

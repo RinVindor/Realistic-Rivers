@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.5
+- Test run targets: besides the nearest river and deltas, a test run can now look at the steepest river, the biggest drop in water level, the widest river, or the river crossing a tile edge that the neighbouring tile continues worst (`/realisticrivers testrun [radius] [minWidth] [target]`; the automatic test takes several targets separated by commas).
+- The test run map shows the planned centre lines (white dots) and the ends of each planned river line (yellow squares) over what was built.
+
 ## 0.7.4
 - Fixed the sharp elbow in rivers that were moved onto lower ground. Moving a curve sideways toward the inside of a bend tightens that bend, and a large enough move folded it into a corner. Such moves are now scaled down so a bend keeps a radius of at least two channel widths.
 - Test run: also writes the planned river points around the test area to a .csv file (position, width, water level, ground and how far each point was moved).

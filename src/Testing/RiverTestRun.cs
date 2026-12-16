@@ -60,41 +60,73 @@ namespace RealisticRivers.Testing
             this.onFinished = onFinished;
         }
 
+        /// <summary>The kinds of place a test run can look at; see <see cref="Start"/>.</summary>
+        public static readonly string[] Targets = { "river", "delta", "steep", "fall", "large", "edge" };
+
+        private string target = "river";
+
         /// <summary>
-        /// Starts near a block position: on the nearest planned river at least the minimum width, if there is one, or
-        /// with <paramref name="delta"/> on the nearest delta apex in the tile.
+        /// Starts near a block position, at a place chosen from the plan of the tile there:
+        /// "river" the nearest river at least the minimum width; "delta" the nearest delta apex in that tile or the
+        /// eight around it; "steep" the steepest river at least two blocks wide; "fall" the biggest drop in water level
+        /// between two planned points (a waterfall or step); "large" the widest river on land; "edge" the river
+        /// crossing an edge of the tile that its neighbour's plan continues worst. Falls back to the nearest river.
         /// </summary>
-        public void Start(int nearX, int nearZ, bool delta = false)
+        public void Start(int nearX, int nearZ, string kind = "river")
         {
+            target = string.IsNullOrWhiteSpace(kind) ? "river" : kind.Trim().ToLowerInvariant();
             planner.RunInBackground(() =>
             {
                 RiverTile tile = planner.Tiles.GetForBlock(nearX, nearZ);
                 int point = -1;
-                if (delta)
+                string found = null;
+                int? edgeX = null;
+                int? edgeZ = null;
+                switch (target)
                 {
-                    (tile, point) = NearestDelta(nearX, nearZ) ?? (tile, -1);
+                    case "delta":
+                        (tile, point) = NearestDelta(nearX, nearZ) ?? (tile, -1);
+                        found = point >= 0 && IsApex(tile, point) ? "a delta" : "no delta in this tile or the eight around it";
+                        break;
+                    case "steep":
+                        point = BestPoint(tile, p => tile.HalfWidth[p] >= 1 ? tile.Slope[p] : double.NaN);
+                        found = point >= 0 ? $"the steepest river, slope {tile.Slope[point] * 100:0.##}%, flow {tile.Velocity[point]:0.##} m/s" : null;
+                        break;
+                    case "fall":
+                        point = BestPoint(tile, p => p + 1 < tile.PointCount && SameChain(tile, p, p + 1) ? tile.WaterY[p] - tile.WaterY[p + 1] : double.NaN);
+                        found = point >= 0 ? $"the biggest water drop, {tile.WaterY[point] - tile.WaterY[point + 1]} blocks over one planned step" : null;
+                        break;
+                    case "large":
+                        point = BestPoint(tile, p => tile.InWater(p) ? double.NaN : tile.HalfWidth[p]);
+                        found = point >= 0 ? "the widest river on land" : null;
+                        break;
+                    case "edge":
+                        (edgeX, edgeZ, found) = WorstEdgeCrossing(tile);
+                        break;
                 }
 
-                if (point < 0)
+                if (point < 0 && edgeX == null)
                 {
                     point = tile.NearestPoint(nearX, nearZ, minWidth, out _);
+                    if (point < 0)
+                    {
+                        point = tile.NearestPoint(nearX, nearZ, 0, out _);
+                    }
+
+                    found = target == "river" || found == null ? (target == "river" ? null : $"nothing for target {target}, so the nearest river") : found;
                 }
 
-                if (point < 0)
-                {
-                    point = tile.NearestPoint(nearX, nearZ, 0, out _);
-                }
-
-                int x = point >= 0 ? (int)tile.X[point] : nearX;
-                int z = point >= 0 ? (int)tile.Z[point] : nearZ;
+                int x = edgeX ?? (point >= 0 ? (int)tile.X[point] : nearX);
+                int z = edgeZ ?? (point >= 0 ? (int)tile.Z[point] : nearZ);
                 centreChunkX = x / ChunkSize;
                 centreChunkZ = z / ChunkSize;
-                string river = point >= 0 ? $"a river {tile.HalfWidth[point] * 2:0.#} blocks wide" : "no planned river (none in this tile)";
-                if (delta)
+                string river = point >= 0 ? $"a river {tile.HalfWidth[point] * 2:0.#} blocks wide" : edgeX != null ? "a tile edge" : "no planned river (none in this tile)";
+                if (found != null)
                 {
-                    river += tile.ChainIsDistributary.Length > 0 && IsApex(tile, point) ? ", at a delta" : " (no delta in this tile or the eight around it)";
+                    river += ", " + found;
                 }
-                return $"Test run: generating {(2 * radiusChunks + 1) * (2 * radiusChunks + 1)} chunk columns around x {x}, z {z}, on {river}.";
+
+                return $"Test run ({target}): generating {(2 * radiusChunks + 1) * (2 * radiusChunks + 1)} chunk columns around x {x}, z {z}, on {river}.";
             }, message =>
             {
                 report(message);
@@ -107,6 +139,97 @@ namespace RealisticRivers.Testing
                     Finish();
                 }
             });
+        }
+
+        /// <summary>The point of the tile's own rivers (not delta branches, inside the tile, above sea) with the highest score.</summary>
+        private static int BestPoint(RiverTile tile, System.Func<int, double> score)
+        {
+            int best = -1;
+            double bestScore = double.MinValue;
+            for (int chain = 0; chain < tile.ChainCount; chain++)
+            {
+                if (tile.ChainIsDistributary[chain])
+                {
+                    continue;
+                }
+
+                for (int p = tile.ChainStart[chain]; p < tile.ChainEnd(chain); p++)
+                {
+                    if (!tile.Contains((int)tile.X[p], (int)tile.Z[p]) || tile.WaterY[p] < tile.SeaLevel)
+                    {
+                        continue;
+                    }
+
+                    double value = score(p);
+                    if (!double.IsNaN(value) && value > bestScore)
+                    {
+                        bestScore = value;
+                        best = p;
+                    }
+                }
+            }
+
+            return best;
+        }
+
+        private static bool SameChain(RiverTile tile, int a, int b)
+        {
+            for (int chain = 0; chain < tile.ChainCount; chain++)
+            {
+                if (a >= tile.ChainStart[chain] && a < tile.ChainEnd(chain))
+                {
+                    return b < tile.ChainEnd(chain);
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// The crossing of the tile's edges (rivers at least the seam check's width) that the neighbouring tile's plan
+        /// continues worst: no river across, or the largest offset.
+        /// </summary>
+        private (int? X, int? Z, string Found) WorstEdgeCrossing(RiverTile tile)
+        {
+            (int Dx, int Dz)[] sides = { (1, 0), (-1, 0), (0, 1), (0, -1) };
+            double worst = -1;
+            (int? X, int? Z, string Found) result = (null, null, null);
+            foreach ((int dx, int dz) in sides)
+            {
+                int neighbourX = tile.TileX + dx;
+                int neighbourZ = tile.TileZ + dz;
+                if (neighbourX < 0 || neighbourZ < 0 || (long)neighbourX * tile.Size >= planner.Settings.MapSizeX || (long)neighbourZ * tile.Size >= planner.Settings.MapSizeZ)
+                {
+                    continue;
+                }
+
+                RiverTile neighbour = planner.Tiles.Get(neighbourX, neighbourZ);
+                bool alongX = dz != 0;
+                int edge = alongX ? (dz > 0 ? tile.OriginZ + tile.Size : tile.OriginZ) : (dx > 0 ? tile.OriginX + tile.Size : tile.OriginX);
+                int from = alongX ? tile.OriginX : tile.OriginZ;
+                List<TileSeams.Crossing> theirs = TileSeams.Crossings(neighbour, alongX, edge, from, from + tile.Size, SeamMinWidth / 2);
+                foreach (TileSeams.Crossing crossing in TileSeams.Crossings(tile, alongX, edge, from, from + tile.Size, SeamMinWidth))
+                {
+                    double offset = double.MaxValue;
+                    foreach (TileSeams.Crossing other in theirs)
+                    {
+                        offset = Math.Min(offset, Math.Abs(other.Along - crossing.Along));
+                    }
+
+                    double score = Math.Min(offset, 100000);
+                    if (score > worst)
+                    {
+                        worst = score;
+                        int along = (int)crossing.Along;
+                        int x = alongX ? along : edge;
+                        int z = alongX ? edge : along;
+                        string how = offset == double.MaxValue || offset > TileSeams.MatchReach ? "no river across the edge in the neighbour's plan" : $"the neighbour's river {offset:0} blocks along the edge";
+                        result = (x, z, $"the worst tile edge crossing ({crossing.HalfWidth * 2:0.#} blocks wide, {how})");
+                    }
+                }
+            }
+
+            return result;
         }
 
         /// <summary>The nearest delta apex in the tile around a position and the eight tiles next to it (plans them all).</summary>
@@ -471,7 +594,8 @@ namespace RealisticRivers.Testing
             (int checkedPoints, int dryPoints, int breaks) = CountBreaks(area);
             int centreX = area.OriginX + side / 2;
             int centreZ = area.OriginZ + side / 2;
-            string name = $"testrun_{centreX}_{centreZ}";
+            string name = $"testrun_{target}_{centreX}_{centreZ}";
+            DrawPlan(area, rgb);
             PngWriter.Write(Path.Combine(folder, name + ".png"), side, side, rgb);
 
             var summary = new StringBuilder();
@@ -514,7 +638,7 @@ namespace RealisticRivers.Testing
             summary.AppendLine(compared > 0
                 ? $"Terrain away from rivers vs prediction (after erosion) ({compared} columns): {100.0 * exact / compared:0.#}% exact, {100.0 * close / compared:0.#}% within 2 blocks, mean error {(double)totalError / compared:0.##}."
                 : "Terrain away from rivers: nothing to compare.");
-            summary.Append($"Map: {Path.Combine(folder, name + ".png")} (light blue = river water, red = planned channel without water, tan = banks, magenta = stray water, dark blue = sea or lake).");
+            summary.Append($"Map: {Path.Combine(folder, name + ".png")} (light blue = river water, red = planned channel without water, tan = banks, magenta = stray water, dark blue = sea or lake; white dots = planned centre line, yellow squares = ends of planned river lines).");
             File.WriteAllText(Path.Combine(folder, name + ".txt"), summary.ToString());
             File.WriteAllText(Path.Combine(folder, name + ".csv"), PlannedLines(area));
             return summary.ToString();
@@ -643,6 +767,52 @@ namespace RealisticRivers.Testing
             }
 
             return (best, bestX, bestZ, sharp);
+        }
+
+        /// <summary>
+        /// Draws the plan over the map: a white dot at every planned point and a yellow square at both ends of each
+        /// river line, so the shape of the plan can be compared with the water that was built.
+        /// </summary>
+        private void DrawPlan(GeneratedArea area, byte[] rgb)
+        {
+            foreach ((int tileX, int tileZ) in TilesTouching(area))
+            {
+                RiverTile tile = planner.Tiles.Get(tileX, tileZ);
+                for (int chain = 0; chain < tile.ChainCount; chain++)
+                {
+                    int first = tile.ChainStart[chain];
+                    int last = tile.ChainEnd(chain) - 1;
+                    for (int point = first; point <= last; point++)
+                    {
+                        int x = (int)Math.Floor(tile.X[point]);
+                        int z = (int)Math.Floor(tile.Z[point]);
+                        if (!tile.Contains(x, z))
+                        {
+                            continue;
+                        }
+
+                        bool end = point == first || point == last;
+                        int reach = end ? 1 : 0;
+                        for (int dz = -reach; dz <= reach; dz++)
+                        {
+                            for (int dx = -reach; dx <= reach; dx++)
+                            {
+                                int localX = x + dx - area.OriginX;
+                                int localZ = z + dz - area.OriginZ;
+                                if (localX < 0 || localZ < 0 || localX >= area.Side || localZ >= area.Side)
+                                {
+                                    continue;
+                                }
+
+                                int pixel = (localZ * area.Side + localX) * 3;
+                                rgb[pixel] = 255;
+                                rgb[pixel + 1] = 255;
+                                rgb[pixel + 2] = end ? (byte)0 : (byte)255;
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         /// <summary>

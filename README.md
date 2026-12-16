@@ -20,7 +20,7 @@ All need the `controlserver` privilege.
 | `/realisticrivers map detail` | Draws a close drainage map around you (32-block cells) to `VintagestoryData/RealisticRivers/detailmap_<x>_<z>.png`. |
 | `/realisticrivers here` | The nearest planned river (distance, width, depth, water level, drainage), plus the predicted ground height before and after erosion, the actual height, and rock. |
 | `/realisticrivers find [minWidth]` | Teleports you to the nearest planned river in your tile that is at least `minWidth` blocks wide (default 4). |
-| `/realisticrivers testrun [radiusChunks] [minWidth]` | Generates the land around the nearest river at least `minWidth` blocks wide (default 16 chunks each way, 6 blocks), then saves `testrun_<x>_<z>.png` (what was really built, with the plan laid over it) and a text report to `VintagestoryData/RealisticRivers/`. Works from the server console. |
+| `/realisticrivers testrun [radiusChunks] [minWidth] [target]` | Generates the land around a river in your 16 km tile (default 16 chunks each way), then saves `testrun_<target>_<x>_<z>.png` (what was really built, with the planned centre lines drawn over it), a text report and a `.csv` of the planned points to `VintagestoryData/RealisticRivers/`. Targets: `river` (nearest river at least `minWidth` blocks wide, default 6), `delta`, `steep` (steepest river), `fall` (biggest drop in water level), `large` (widest river on land), `edge` (the river crossing a tile edge that the neighbouring tile continues worst). Works from the server console. |
 | `/realisticrivers seams [minWidth]` | Checks the four edges of the 16 km tile you are in: whether the neighbouring tiles' plans continue each river at least `minWidth` blocks wide (default 4) at the same place, size and water level. |
 | `/realisticrivers tint [on\|off]` | Turns the light magenta debug tint of this world's river water on or off (no argument switches it). Recolours river water in every loaded chunk and in chunks generated afterwards; saved with the world. Makes rivers easy to spot in game and on the colour-accurate world map while the water still shows its flow. |
 | `/realisticrivers verify [radius]` | Compares predicted ground height (after erosion) and top rock with the loaded chunks within `radius` chunks (default 3). |
@@ -45,7 +45,7 @@ All need the `controlserver` privilege.
 | `DetailMapSizeKm` | 8 | Width of the detail map in km. |
 
 ## Automatic test run
-For a test server only: a file `ModConfig/realisticrivers-autotest.json` containing `{ "Enabled": true }` makes the server run one test run near the world spawn as soon as the world is ready, then shut down. Optional settings: `RadiusChunks` (16), `MinRiverWidth` (6), `Target` (`river`, or `delta` for the nearest river delta in the tile around spawn), `ShutDownWhenDone` (true). The mod never creates this file.
+For a test server only: a file `ModConfig/realisticrivers-autotest.json` containing `{ "Enabled": true }` makes the server run one test run near the world spawn as soon as the world is ready, then shut down. Optional settings: `RadiusChunks` (16), `MinRiverWidth` (6), `Target` (one or more of the `testrun` targets separated by commas, run one after another; default `river`), `ShutDownWhenDone` (true). The mod never creates this file.
 
 ## Building
 1. Install the .NET 10 SDK.

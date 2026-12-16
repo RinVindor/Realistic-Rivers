@@ -61,8 +61,8 @@ namespace RealisticRivers.Commands
                     .HandleWith(OnFind)
                 .EndSubCommand()
                 .BeginSubCommand("testrun")
-                    .WithDescription("Generates the land around the nearest river, then saves a map of what was built and a report to the game's data folder")
-                    .WithArgs(parsers.OptionalInt("radiusChunks", 16), parsers.OptionalDouble("minWidth", 6))
+                    .WithDescription("Generates the land around a river in your tile, then saves a map of what was built and a report to the game's data folder. Target: river (nearest), delta, steep, fall, large or edge")
+                    .WithArgs(parsers.OptionalInt("radiusChunks", 16), parsers.OptionalDouble("minWidth", 6), parsers.OptionalWordRange("target", RiverTestRun.Targets))
                     .HandleWith(OnTestRun)
                 .EndSubCommand()
                 .BeginSubCommand("seams")
@@ -324,7 +324,7 @@ namespace RealisticRivers.Commands
                 api.Logger.Notification("[realisticrivers] {0}", message);
                 Reply(player, groupId, message);
             }, null);
-            run.Start(x, z);
+            run.Start(x, z, args[2] as string);
             return TextCommandResult.Success("Test run started; progress goes to the server log" + (player != null ? " and to you." : "."));
         }
 
