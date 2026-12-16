@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.6
+- Raised ponds beside rivers are filled in too. Vanilla drops small ponds into hollows after the land is shaped, many of them above sea level, and 0.8.5 only filled the sea-level ones. A new step at the start of the vegetation pass, when every pond reaching into a chunk is in place, fills still pond water (and pond ice) beside a flowing river with the pond floor's own soil, sand or gravel, grassed on top where it is soil. Plants then grow on it as usual.
+- The filled band has a soft edge. Its width wanders between about 38 and 90 blocks from the channel, and the line between filled ponds and kept lakes wanders by up to 64 blocks, so the fill no longer leaves a straight 64-block arc or squares along the planning grid.
+- Locked into each world (`FillRaisedPonds`); worlds started with 0.8.5 keep its fill.
+
 ## 0.8.5
 - Small ponds beside rivers are filled in. Vanilla scatters many small sea-level hollows full of still water over lowlands, and a river cut through them ran through a field of pools. Now any pond within 64 blocks of a flowing river is filled with ground level with the river's water (vanilla then puts its usual soil on top), so the river runs through dry land. Lakes of 1 km² or more and the sea are kept, and rivers still flow into and out of them. Locked into each world (`FillPonds`); older worlds keep their ponds.
 

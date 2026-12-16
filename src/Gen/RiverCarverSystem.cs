@@ -131,6 +131,7 @@ namespace RealisticRivers.Gen
             int seed = planner.Settings.Seed;
             bool pondBanks = planner.World.PondBanks;
             bool fillPonds = planner.World.FillPonds;
+            bool feathered = planner.World.FillRaisedPonds;
 
             for (int localZ = 0; localZ < ChunkSize; localZ++)
             {
@@ -138,8 +139,14 @@ namespace RealisticRivers.Gen
                 {
                     int column = localZ * ChunkSize + localX;
                     int groundY = terrainHeight[column];
-                    bool fillHere = fillPonds && groundY < seaLevel - 1 && !tile.InLargeWater(baseX + localX, baseZ + localZ);
-                    RiverColumn river = tile.Query(baseX + localX, baseZ + localZ, fillHere ? ChannelShape.PondFillReach : ChannelShape.BankReach);
+                    bool fillHere = fillPonds && groundY < seaLevel - 1 && !PondFill.InKeptLake(tile, seed, baseX + localX, baseZ + localZ, feathered);
+                    double fillReach = fillHere ? PondFill.ReachAt(seed, baseX + localX, baseZ + localZ, feathered) : 0;
+                    RiverColumn river = tile.Query(baseX + localX, baseZ + localZ, fillHere ? fillReach : ChannelShape.BankReach);
+                    if (fillHere && river.Found && river.DistanceFromEdge > fillReach)
+                    {
+                        fillHere = false;
+                    }
+
                     ColumnCarve carve = ColumnCarve.Decide(river, groundY, seaLevel, pondBanks, fillHere);
                     if (carve.KeepUnderwater)
                     {

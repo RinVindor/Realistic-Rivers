@@ -643,6 +643,10 @@ namespace RealisticRivers.Testing
                 ? $"Stitching of tile {centreTile.TileX},{centreTile.TileZ} to its neighbours: {centreTile.StitchSummary}."
                 : $"Tile {centreTile.TileX},{centreTile.TileZ} keeps its own plan{(planner.World.StitchTiles ? "; its neighbours take its rivers along the shared edges" : " (tiles are not stitched in this world)")}.");
             summary.AppendLine($"Water above sea level outside any planned river or bank: {strayWater} columns, {strayNearRivers} of them within {LeakReach} blocks of a bank (possible leaks; the rest are vanilla ponds and springs).");
+            long pondsFilled = api.ModLoader.GetModSystem<RiverPondFillSystem>()?.ColumnsFilled ?? 0;
+            summary.AppendLine(planner.World.FillRaisedPonds
+                ? $"Raised pond columns filled beside rivers since the server started: {pondsFilled}."
+                : "Raised ponds beside rivers are not filled in this world.");
             if (compared > 0)
             {
                 summary.AppendLine($"Erosion away from rivers: {100.0 * erodedColumns / compared:0.#}% of sampled columns lowered, mean {(double)totalErosionCut / compared:0.#} blocks, deepest {maxErosionCut}.");

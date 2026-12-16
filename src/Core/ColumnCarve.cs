@@ -74,8 +74,8 @@ namespace RealisticRivers.Core
         /// edge is raised into a bank. With pondBanks, the same goes for a pond beside a flowing river: its edge next
         /// to the channel is built up into a bank, so the still pond and the moving river stay apart.
         /// </summary>
-        /// With fillPonds (and a column outside any large lake or the sea), a pond within
-        /// <see cref="ChannelShape.PondFillReach"/> of a flowing river is filled in with ground level with the river's water.
+        /// With fillPonds (the caller has checked the column is a small pond within reach of a flowing river), the pond
+        /// is filled in with ground level with the river's water.
         public static ColumnCarve Decide(RiverColumn river, int groundY, int seaLevel, bool pondBanks = false, bool fillPonds = false)
         {
             var result = new ColumnCarve { SolidTop = groundY, WaterTop = -1 };
@@ -99,7 +99,7 @@ namespace RealisticRivers.Core
                         result.SolidTop = Math.Min(groundY, ChannelShape.BedTop(river.Distance, river.HalfWidth, lakeLevel, river.Depth));
                     }
                 }
-                else if (fillPonds && !river.InLake && river.DistanceFromEdge <= ChannelShape.PondFillReach)
+                else if (fillPonds && !river.InLake)
                 {
                     // A small pond beside a flowing river: filled in, level with the river's water.
                     result.SolidTop = Math.Max(lakeLevel, river.WaterY);

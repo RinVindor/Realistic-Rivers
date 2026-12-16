@@ -24,6 +24,12 @@ namespace RealisticRivers.Core
         /// </summary>
         public const double PondFillReach = 64;
 
+        /// <summary>How far the edge of the filled band wanders either way, as a share of <see cref="PondFillReach"/>.</summary>
+        public const double PondFillWander = 0.4;
+
+        /// <summary>The farthest the filled band can reach beyond the channel edge, in blocks.</summary>
+        public const double PondFillMaxReach = PondFillReach * (1 + PondFillWander);
+
         /// <summary>
         /// Width of the level shore beside the water, in blocks beyond the channel edge: ground here is cut down to the
         /// water's own level, like a vanilla lake shore, so animals and players can walk straight out of the river and

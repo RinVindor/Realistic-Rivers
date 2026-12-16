@@ -15,7 +15,7 @@ namespace RealisticRivers.Planner
         public const string SaveKey = "realisticrivers:worldsettings";
 
         /// <summary>Layout version of the stored settings.</summary>
-        public const int CurrentVersion = 11;
+        public const int CurrentVersion = 12;
 
         public int Version { get; set; } = CurrentVersion;
 
@@ -121,6 +121,13 @@ namespace RealisticRivers.Planner
         /// </summary>
         public bool FillPonds { get; set; } = true;
 
+        /// <summary>
+        /// Ponds above sea level that vanilla places after the terrain (in hollows beside a river) are filled in too,
+        /// and the edge of the filled band wanders with noise instead of a fixed 64-block line. Worlds whose settings
+        /// were locked before this existed keep the earlier fill.
+        /// </summary>
+        public bool FillRaisedPonds { get; set; } = true;
+
         /// <summary>Distance between planned points along a river, in blocks.</summary>
         public int SampleSpacing { get; set; } = 8;
 
@@ -208,6 +215,12 @@ namespace RealisticRivers.Planner
                 settings.StitchTiles = false;
             }
 
+            if (settings.Version < 12)
+            {
+                // Locked before raised ponds were filled and the fill edge wandered.
+                settings.FillRaisedPonds = false;
+            }
+
             if (settings.Version < 11)
             {
                 // Locked before ponds beside rivers were filled in.
@@ -246,7 +259,7 @@ namespace RealisticRivers.Planner
 
         public override string ToString()
         {
-            return $"rivers {(CarveRivers ? "on" : "off")}, from {MinDrainageKm2:0.##} km² of drainage, width x{WidthScale:0.##}, tiles {TileSize} blocks with {Halo}-block margin, {CellSize}-block routing cells, erosion x{ErosionStrength:0.##} (cuts up to {MaxCutDepth} blocks), deltas {(Deltas ? $"from {DeltaMinAreaKm2:0.##} km²" : "off")}, lakes {(LakesDrain ? "drain to the sea" : "end rivers")}, channels {(FollowLand ? "follow low ground" : "keep the planned course")}, tiles {(StitchTiles ? "stitched at their edges" : "planned on their own")}, ponds beside rivers {(FillPonds ? "filled in" : PondBanks ? "banked off" : "open")}, bends {(LimitBends ? "at least 2 widths" : "not limited")}, deltas {(DeltasIntoFirstLake ? "into the first large lake or sea" : "at the last land")}";
+            return $"rivers {(CarveRivers ? "on" : "off")}, from {MinDrainageKm2:0.##} km² of drainage, width x{WidthScale:0.##}, tiles {TileSize} blocks with {Halo}-block margin, {CellSize}-block routing cells, erosion x{ErosionStrength:0.##} (cuts up to {MaxCutDepth} blocks), deltas {(Deltas ? $"from {DeltaMinAreaKm2:0.##} km²" : "off")}, lakes {(LakesDrain ? "drain to the sea" : "end rivers")}, channels {(FollowLand ? "follow low ground" : "keep the planned course")}, tiles {(StitchTiles ? "stitched at their edges" : "planned on their own")}, ponds beside rivers {(FillPonds ? (FillRaisedPonds ? "filled in, raised ones too" : "filled in at sea level") : PondBanks ? "banked off" : "open")}, bends {(LimitBends ? "at least 2 widths" : "not limited")}, deltas {(DeltasIntoFirstLake ? "into the first large lake or sea" : "at the last land")}";
         }
     }
 }

@@ -278,7 +278,7 @@ namespace RealisticRivers.Planner
         private Dictionary<int, int[]> IndexSegments()
         {
             var lists = new Dictionary<int, List<int>>();
-            double reach = Math.Max(ChannelShape.BankReach, ChannelShape.PondFillReach) + 1;
+            double reach = Math.Max(ChannelShape.BankReach, ChannelShape.PondFillMaxReach) + 1;
             for (int chain = 0; chain < ChainStart.Length; chain++)
             {
                 int end = ChainEnd(chain);
