@@ -47,14 +47,20 @@ namespace RealisticRivers.Gen
         {
             planner ??= sapi.ModLoader.GetModSystem<RiverPlannerSystem>();
             TileCache tiles = planner?.Tiles;
-            if (tiles == null || tiles.World.ErosionStrength <= 0)
+            if (tiles == null)
             {
                 return;
             }
 
             try
             {
-                Reshape(request, tiles);
+                // Vanilla's terrain step has just run: compare the chunk's middle column with the prediction.
+                const int middle = ChunkSize / 2;
+                planner.Compatibility?.Sample(request.ChunkX * ChunkSize + middle, request.ChunkZ * ChunkSize + middle, request.Chunks[0].MapChunk.WorldGenTerrainHeightMap[middle * ChunkSize + middle]);
+                if (tiles.World.ErosionStrength > 0)
+                {
+                    Reshape(request, tiles);
+                }
             }
             catch (Exception e)
             {

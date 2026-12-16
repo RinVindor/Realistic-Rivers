@@ -1,5 +1,58 @@
 # Changelog
 
+## 0.8.0
+- Rivers meet across the edges of the 16 km planning tiles. Every other tile, like the dark squares of a chessboard, now takes its neighbours' rivers for 1.5 km along each edge, and eases its own rivers onto them where they meet, so both sides of an edge carve the same river at the same place and water level. Before, about one river in five jumped sideways or ended at a tile edge. Planning such a tile first plans its four neighbours, so the first tile of a new world can take a little longer.
+- Locked into each world (`StitchTiles`); worlds started with an earlier version keep their earlier edges.
+- Test run: reports how many rivers were joined at the tile's edges and how far they moved. The `large` target also finds lowland rivers whose water stands at sea level.
+
+## 0.7.5
+- Test run targets: besides the nearest river and deltas, a test run can now look at the steepest river, the biggest drop in water level, the widest river, or the river crossing a tile edge that the neighbouring tile continues worst (`/realisticrivers testrun [radius] [minWidth] [target]`; the automatic test takes several targets separated by commas).
+- The test run map shows the planned centre lines (white dots) and the ends of each planned river line (yellow squares) over what was built.
+
+## 0.7.4
+- Fixed the sharp elbow in rivers that were moved onto lower ground. Moving a curve sideways toward the inside of a bend tightens that bend, and a large enough move folded it into a corner. Such moves are now scaled down so a bend keeps a radius of at least two channel widths.
+- Test run: also writes the planned river points around the test area to a .csv file (position, width, water level, ground and how far each point was moved).
+
+## 0.7.3
+- The bend where a river mouth traced to the sea leaves the river is now a smooth curve about 240 blocks long, so the water no longer turns a tight corner a few hundred blocks inland. 0.7.2 only rounded the last few blocks of it.
+- Where a river runs through a pond, the pond floor is cut to the river's channel and gets the river's sand or gravel bed, instead of keeping a bare rock floor with ridges where the pond was shallower than the river.
+- Test run: reports the sharpest bend of the planned rivers, as its radius in channel widths.
+
+## 0.7.2
+- Rounded the bend where a river mouth traced to the sea leaves the river; it made a sharp kink a few hundred blocks inland.
+
+## 0.7.1
+- A river moved onto lower ground now bends into and out of the move over about 100 blocks, instead of jogging sideways over 30.
+
+## 0.7.0
+- River water is the mod's own water block. It is water in every way (buckets, drinking, plants, water wheels, mixing with vanilla water), but it flows in 24 directions, 15 degrees apart, instead of vanilla's eight, so the current and the moving surface follow a bend smoothly. Every direction pushes and moves as fast as vanilla's water along a compass point.
+- Debug tint: `/realisticrivers tint on|off` gives river water a light magenta tint (30 %) in loaded chunks and newly generated ones, saved with the world, so rivers are easy to spot while the water still shows its flow. Replaces the opaque marker blocks (`markers`, `DebugMarkRivers`); new config `DebugTintRivers` starts new worlds with the tint on.
+- Channels follow the low ground: where a planned river would cut a deep trench into a hillside, it moves up to 32 blocks sideways onto the lower ground beside it, easing in and out of the move. Junctions and deltas move with their rivers.
+- River mouths reach water that stays: shallow coastal water that vanilla fills in dry climates now counts as land when a mouth is traced to the sea, so rivers no longer stop a few blocks short of it.
+- Both are locked into each world (`FollowLand`); worlds started with an earlier version keep their earlier courses.
+- Test run: reports how many flowing columns match the planned direction to the nearest 15 degrees.
+
+## 0.6.4
+- River mouths reach the open sea. The planner sees the land on a 64-block grid, where small lakes along a coast blur into the sea, so a river could end in a coastal lake short of the sea. Each river mouth is now traced block by block on the predicted ground, across the last strip of land to open water. Part of the lakes-drain setting, so worlds started before 0.6.2 are unchanged.
+
+## 0.6.3
+- Test marker block (`markers on`) is now bright magenta, so marked rivers stand out on the colour-accurate world map too. Its texture is written by `tools/gen_marker_texture.py`.
+
+## 0.6.2
+- Lakes fill and spill: a river flowing into a lake now leaves it again at its lowest shore and carries on to the sea, instead of ending in the lake. Only the sea (or an inland sea of 100 km² or more) ends a river. Locked into each world; worlds started with an earlier version keep rivers ending in lakes.
+- The current no longer turns in 45 degree bands at bends. Vanilla water only flows in eight directions, so where a river points between two of them its water is an even, fine mix of both, weighted by its true direction, and the direction now turns smoothly along the river instead of jumping at each planned point.
+- Stretches of river through small ponds flow like the rest of the river instead of being still water; only lakes the river crosses stay still.
+
+## 0.6.1
+- Test run: counts the current in rivers at sea level too (most lowland rivers), and reports still water columns; the delta target now searches the eight tiles around spawn as well.
+
+## 0.6.0
+- Fixed strips of land cutting across rivers. Where a river runs through a small pond or a lake below sea level, vanilla's soil pass raises that ground in dry climates and closed the river off. The river's channel is now put back under water after that pass, and channels that cross land the plan took for lake are carved like any other river.
+- Rivers have a current. Their water is vanilla's flowing water pointing downstream, so it pushes swimmers and boats and sounds like a creek. Steep reaches (over 3% slope) use rapid water. Lakes and ponds the river passes through stay still. New setting `RiverCurrent` (on).
+- Deltas: large, slow rivers (100 km² of drainage or more, on a low coast) split into distributaries a little way inland, which fan out to the sea or lake at about 35 degrees either side of the main channel (Coffey and Shaw 2017). The biggest rivers get four. New setting `RiverDeltas`, locked into each world; worlds started with an earlier version keep it off.
+- Compatibility warnings: the server log and `/realisticrivers status` warn when a mod that replaces terrain generation or carves its own rivers is loaded (Rivers, RiverGen, Watersheds), and when the first chunks generated don't match the predicted terrain.
+- New `/realisticrivers seams` checks how well rivers meet where planning tiles join. The test run reports this too, plus breaks along the rivers, how much of the water flows downstream, and rapids. The automatic test can aim at a delta (`Target: "delta"`).
+
 ## 0.5.0
 - Erosion: before rivers are planned, each 16 km tile is worn down by rivers with the stream power model (Braun and Willett 2013). Hills get gullies and valleys, cut deeper in soft rock (shale, chalk, claystone, sandstone) than in hard rock (granite, chert, basalt). Land is never cut below sea level or deeper than 60 blocks.
 - A new worldgen step lowers each new chunk column to the eroded height right after vanilla builds the land, so rock layers, caves, soil and plants all follow the new valleys. Tile edges are blended so the land has no seams.

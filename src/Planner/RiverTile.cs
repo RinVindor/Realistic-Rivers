@@ -40,12 +40,28 @@ namespace RealisticRivers.Planner
         /// <summary>Mean flow speed at each point, in m/s.</summary>
         public float[] Velocity { get; }
 
+        /// <summary>How far each point was moved sideways onto lower ground, in blocks (positive = left of the flow).</summary>
+        public float[] Shift { get; }
+
         /// <summary>First point of each river chain; a chain's points run to the next chain's first point.</summary>
         public int[] ChainStart { get; }
 
+        /// <summary>Whether each chain is a delta distributary leaving a larger river near its mouth.</summary>
+        public bool[] ChainIsDistributary { get; }
+
         public double BuildSeconds { get; set; }
 
+        /// <summary>What stitching to the neighbouring tiles' plans did, or null for a tile that keeps its own plan.</summary>
+        public string StitchSummary { get; set; }
+
         private readonly Dictionary<int, int[]> segmentsByChunk;
+
+        /// <summary>Downstream direction at each point, averaged over the points either side so it turns smoothly.</summary>
+        private readonly double[] flowX;
+        private readonly double[] flowZ;
+
+        /// <summary>Points either side used to average a river's direction (16 blocks each way at the default spacing).</summary>
+        private const int DirectionReach = 2;
         private readonly int chunksPerSide;
 
         public RiverTile(int tileX, int tileZ, int size, PlanningGrid grid, RiverTileBuilder points)
@@ -66,9 +82,12 @@ namespace RealisticRivers.Planner
             AreaKm2 = points.AreaKm2.ToArray();
             Slope = points.Slope.ToArray();
             Velocity = points.Velocity.ToArray();
+            Shift = points.Shift.ToArray();
             ChainStart = points.ChainStart.ToArray();
+            ChainIsDistributary = points.ChainIsDistributary.ToArray();
             chunksPerSide = size / 32;
             segmentsByChunk = IndexSegments();
+            (flowX, flowZ) = Directions();
         }
 
         public int PointCount => X.Length;
@@ -126,6 +145,11 @@ namespace RealisticRivers.Planner
                     result.Depth = (int)Math.Round(Depth[start] + (Depth[end] - Depth[start]) * t);
                     result.Point = nearer;
                     result.InLake = InWater(start) && InWater(end);
+                    double dx = flowX[start] + (flowX[end] - flowX[start]) * t;
+                    double dz = flowZ[start] + (flowZ[end] - flowZ[start]) * t;
+                    double length = Math.Sqrt(dx * dx + dz * dz);
+                    result.FlowX = length > 0 ? dx / length : 0;
+                    result.FlowZ = length > 0 ? dz / length : 0;
                 }
             }
 
@@ -168,6 +192,32 @@ namespace RealisticRivers.Planner
             return best;
         }
 
+        /// <summary>The delta apex in this tile nearest to a block position, or -1 when the tile has no delta.</summary>
+        public int NearestDeltaApex(double blockX, double blockZ, out double distance)
+        {
+            int best = -1;
+            distance = double.MaxValue;
+            for (int chain = 0; chain < ChainStart.Length; chain++)
+            {
+                int apex = ChainStart[chain];
+                if (!ChainIsDistributary[chain] || !Contains((int)X[apex], (int)Z[apex]))
+                {
+                    continue;
+                }
+
+                double dx = X[apex] - blockX;
+                double dz = Z[apex] - blockZ;
+                double d = Math.Sqrt(dx * dx + dz * dz);
+                if (d < distance)
+                {
+                    distance = d;
+                    best = apex;
+                }
+            }
+
+            return best;
+        }
+
         private int ChunkKey(int chunkX, int chunkZ)
         {
             int localX = chunkX - OriginX / 32;
@@ -183,6 +233,29 @@ namespace RealisticRivers.Planner
         private static int TerrainFloorDiv(int block)
         {
             return block >= 0 ? block / 32 : (block - 31) / 32;
+        }
+
+        private (double[] X, double[] Z) Directions()
+        {
+            var dirX = new double[X.Length];
+            var dirZ = new double[X.Length];
+            for (int chain = 0; chain < ChainStart.Length; chain++)
+            {
+                int first = ChainStart[chain];
+                int last = ChainEnd(chain) - 1;
+                for (int point = first; point <= last; point++)
+                {
+                    int before = Math.Max(first, point - DirectionReach);
+                    int after = Math.Min(last, point + DirectionReach);
+                    double dx = X[after] - X[before];
+                    double dz = Z[after] - Z[before];
+                    double length = Math.Sqrt(dx * dx + dz * dz);
+                    dirX[point] = length > 0 ? dx / length : 0;
+                    dirZ[point] = length > 0 ? dz / length : 0;
+                }
+            }
+
+            return (dirX, dirZ);
         }
 
         private Dictionary<int, int[]> IndexSegments()

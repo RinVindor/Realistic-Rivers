@@ -17,6 +17,12 @@ namespace RealisticRivers.Testing
         /// <summary>Prefer a river at least this many blocks wide near the spawn.</summary>
         public double MinRiverWidth { get; set; } = 6;
 
+        /// <summary>
+        /// What to test near the spawn, one or more of river, delta, steep, fall, large and edge separated by commas
+        /// (run one after another; see RiverTestRun.Start).
+        /// </summary>
+        public string Target { get; set; } = "river";
+
         /// <summary>Stop the server when the test run has written its report.</summary>
         public bool ShutDownWhenDone { get; set; } = true;
     }

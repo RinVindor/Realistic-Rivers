@@ -15,7 +15,7 @@ namespace RealisticRivers.Planner
         public const string SaveKey = "realisticrivers:worldsettings";
 
         /// <summary>Layout version of the stored settings.</summary>
-        public const int CurrentVersion = 2;
+        public const int CurrentVersion = 6;
 
         public int Version { get; set; } = CurrentVersion;
 
@@ -47,6 +47,34 @@ namespace RealisticRivers.Planner
         /// <summary>Deepest cut erosion may make into the land, in blocks.</summary>
         public int MaxCutDepth { get; set; } = 60;
 
+        /// <summary>
+        /// Large, slow rivers split into a delta of distributaries where they reach the sea or a big lake. Worlds whose
+        /// settings were locked before deltas existed keep this off, so their new chunks match the old ones.
+        /// </summary>
+        public bool Deltas { get; set; } = true;
+
+        /// <summary>
+        /// Lakes fill and spill: a river flowing into a lake leaves it again at its lowest shore and carries on to the
+        /// sea, instead of ending there. Worlds whose settings were locked before this existed keep rivers ending in
+        /// lakes, so their new chunks match the old ones.
+        /// </summary>
+        public bool LakesDrain { get; set; } = true;
+
+        /// <summary>
+        /// Rivers follow the land more closely: where a channel would cut deep into a hillside, it moves sideways onto
+        /// lower ground nearby, and river mouths count shallow coastal water that vanilla fills in dry climates as land,
+        /// so they carry on to water that stays. Worlds whose settings were locked before this existed keep it off, so
+        /// their new chunks match the old ones.
+        /// </summary>
+        public bool FollowLand { get; set; } = true;
+
+        /// <summary>
+        /// Rivers meet across tile edges: every other tile, like the dark squares of a chessboard, takes its
+        /// neighbours' rivers along its edges (see <see cref="TileStitcher"/>). Worlds whose settings were locked before
+        /// this existed keep it off, so their new chunks match the old ones.
+        /// </summary>
+        public bool StitchTiles { get; set; } = true;
+
         /// <summary>Distance between planned points along a river, in blocks.</summary>
         public int SampleSpacing { get; set; } = 8;
 
@@ -59,6 +87,7 @@ namespace RealisticRivers.Planner
                 WidthScale = config.RiverWidthScale,
                 ErosionStrength = config.ErosionStrength,
                 MaxCutDepth = config.ErosionMaxCutDepth,
+                Deltas = config.RiverDeltas,
             };
         }
 
@@ -108,13 +137,37 @@ namespace RealisticRivers.Planner
                 settings.ErosionStrength = 0;
             }
 
+            if (settings.Version < 3)
+            {
+                // Locked before deltas existed: river mouths already generated there have none.
+                settings.Deltas = false;
+            }
+
+            if (settings.Version < 4)
+            {
+                // Locked before lakes drained: rivers there end in lakes.
+                settings.LakesDrain = false;
+            }
+
+            if (settings.Version < 5)
+            {
+                // Locked before channels followed the land: rivers there keep their earlier course.
+                settings.FollowLand = false;
+            }
+
+            if (settings.Version < 6)
+            {
+                // Locked before tiles were stitched: rivers there keep each tile's own plan at the edges.
+                settings.StitchTiles = false;
+            }
+
             settings.Validate();
             return settings;
         }
 
         public override string ToString()
         {
-            return $"rivers {(CarveRivers ? "on" : "off")}, from {MinDrainageKm2:0.##} km² of drainage, width x{WidthScale:0.##}, tiles {TileSize} blocks with {Halo}-block margin, {CellSize}-block routing cells, erosion x{ErosionStrength:0.##} (cuts up to {MaxCutDepth} blocks)";
+            return $"rivers {(CarveRivers ? "on" : "off")}, from {MinDrainageKm2:0.##} km² of drainage, width x{WidthScale:0.##}, tiles {TileSize} blocks with {Halo}-block margin, {CellSize}-block routing cells, erosion x{ErosionStrength:0.##} (cuts up to {MaxCutDepth} blocks), deltas {(Deltas ? "on" : "off")}, lakes {(LakesDrain ? "drain to the sea" : "end rivers")}, channels {(FollowLand ? "follow low ground" : "keep the planned course")}, tiles {(StitchTiles ? "stitched at their edges" : "planned on their own")}";
         }
     }
 }

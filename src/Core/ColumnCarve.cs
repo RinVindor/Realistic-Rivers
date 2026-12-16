@@ -28,6 +28,12 @@ namespace RealisticRivers.Core
         /// </summary>
         public bool InLake;
 
+        /// <summary>Downstream direction of the nearest stretch of river (a unit vector; zero when unknown).</summary>
+        public double FlowX;
+
+        /// <summary>Downstream direction of the nearest stretch of river (a unit vector; zero when unknown).</summary>
+        public double FlowZ;
+
         public bool InChannel => Found && Distance <= HalfWidth;
 
         /// <summary>Distance beyond the channel edge; 0 or less inside the channel.</summary>
@@ -43,29 +49,67 @@ namespace RealisticRivers.Core
         /// <summary>Top water block, or -1 for no water.</summary>
         public int WaterTop;
 
+        /// <summary>
+        /// The column is a channel column that is already under water (a pond or lake below sea level). A pond's floor
+        /// is only deepened to the channel's shape (a lake's is left alone), and the water must be put back after
+        /// vanilla's soil pass, which raises such ground in dry climates and would otherwise leave a strip of land
+        /// across the river.
+        /// </summary>
+        public bool KeepUnderwater;
+
+        /// <summary>The water is still (a lake the river passes through) instead of flowing.</summary>
+        public bool StillWater;
+
         public bool Changes(int groundY)
         {
             return SolidTop != groundY || WaterTop >= 0;
         }
 
         /// <summary>
-        /// Decides how a column changes. Columns whose ground is already under the sea or a lake, and stretches of river
-        /// that cross a lake, are left alone.
-        /// Inside the channel the ground is cut (or built up) to the bed and filled with water; beside it the valley
-        /// sides are cut back to a slope, and ground lower than the water right at the edge is raised into a bank.
+        /// Decides how a column changes.
+        /// Inside the channel the ground is cut (or built up) to the bed and filled with water. Channel columns whose
+        /// ground is already under a pond or lake are left as they are but kept under water. Where the plan has the
+        /// river crossing a lake, the lake's surface level is used and the lake shores are not cut.
+        /// Beside the channel the valley sides are cut back to a slope, and ground lower than the water right at the
+        /// edge is raised into a bank.
         /// </summary>
         public static ColumnCarve Decide(RiverColumn river, int groundY, int seaLevel)
         {
             var result = new ColumnCarve { SolidTop = groundY, WaterTop = -1 };
-            if (!river.Found || river.InLake || groundY < seaLevel - 1)
+            if (!river.Found)
             {
+                return result;
+            }
+
+            int lakeLevel = seaLevel - 1;
+            if (groundY < lakeLevel)
+            {
+                if (river.InChannel)
+                {
+                    result.WaterTop = lakeLevel;
+                    result.KeepUnderwater = true;
+                    result.StillWater = river.InLake;
+                    if (!river.InLake)
+                    {
+                        // A pond the river runs through: deepen its floor to the channel's own shape, so the bed has
+                        // no ridges where the pond is shallower than the river.
+                        result.SolidTop = Math.Min(groundY, ChannelShape.BedTop(river.Distance, river.HalfWidth, lakeLevel, river.Depth));
+                    }
+                }
+
                 return result;
             }
 
             if (river.InChannel)
             {
-                result.SolidTop = ChannelShape.BedTop(river.Distance, river.HalfWidth, river.WaterY, river.Depth);
-                result.WaterTop = river.WaterY;
+                int waterY = river.InLake ? lakeLevel : river.WaterY;
+                result.SolidTop = ChannelShape.BedTop(river.Distance, river.HalfWidth, waterY, river.Depth);
+                result.WaterTop = waterY;
+                return result;
+            }
+
+            if (river.InLake)
+            {
                 return result;
             }
 
