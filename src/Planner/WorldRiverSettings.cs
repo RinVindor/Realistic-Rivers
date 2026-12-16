@@ -15,7 +15,7 @@ namespace RealisticRivers.Planner
         public const string SaveKey = "realisticrivers:worldsettings";
 
         /// <summary>Layout version of the stored settings.</summary>
-        public const int CurrentVersion = 13;
+        public const int CurrentVersion = 14;
 
         public int Version { get; set; } = CurrentVersion;
 
@@ -136,6 +136,14 @@ namespace RealisticRivers.Planner
         /// </summary>
         public bool SmallLakesFlow { get; set; } = true;
 
+        /// <summary>
+        /// Streams also start on steep ground from a small drainage area (drainage times slope squared, see
+        /// <see cref="RealisticRivers.Core.ChannelHeads"/>), so hills and mountains get streams running down them instead
+        /// of rivers that only begin on the lowland. Worlds whose settings were locked before this existed keep rivers
+        /// from <see cref="MinDrainageKm2"/> only.
+        /// </summary>
+        public bool HillStreams { get; set; } = true;
+
         /// <summary>Distance between planned points along a river, in blocks.</summary>
         public int SampleSpacing { get; set; } = 8;
 
@@ -223,6 +231,12 @@ namespace RealisticRivers.Planner
                 settings.StitchTiles = false;
             }
 
+            if (settings.Version < 14)
+            {
+                // Locked before streams started on steep ground.
+                settings.HillStreams = false;
+            }
+
             if (settings.Version < 13)
             {
                 // Locked before rivers flowed through small lakes.
@@ -273,7 +287,7 @@ namespace RealisticRivers.Planner
 
         public override string ToString()
         {
-            return $"rivers {(CarveRivers ? "on" : "off")}, from {MinDrainageKm2:0.##} km² of drainage, width x{WidthScale:0.##}, tiles {TileSize} blocks with {Halo}-block margin, {CellSize}-block routing cells, erosion x{ErosionStrength:0.##} (cuts up to {MaxCutDepth} blocks), deltas {(Deltas ? $"from {DeltaMinAreaKm2:0.##} km²" : "off")}, lakes {(LakesDrain ? "drain to the sea" : "end rivers")}, channels {(FollowLand ? "follow low ground" : "keep the planned course")}, tiles {(StitchTiles ? "stitched at their edges" : "planned on their own")}, ponds beside rivers {(FillPonds ? (FillRaisedPonds ? (SmallLakesFlow ? "filled in, raised ones too, rivers flow through small lakes" : "filled in, raised ones too") : "filled in at sea level") : PondBanks ? "banked off" : "open")}, bends {(LimitBends ? "at least 2 widths" : "not limited")}, deltas {(DeltasIntoFirstLake ? "into the first large lake or sea" : "at the last land")}";
+            return $"rivers {(CarveRivers ? "on" : "off")}, from {MinDrainageKm2:0.##} km² of drainage{(HillStreams ? " (less on steep ground)" : string.Empty)}, width x{WidthScale:0.##}, tiles {TileSize} blocks with {Halo}-block margin, {CellSize}-block routing cells, erosion x{ErosionStrength:0.##} (cuts up to {MaxCutDepth} blocks), deltas {(Deltas ? $"from {DeltaMinAreaKm2:0.##} km²" : "off")}, lakes {(LakesDrain ? "drain to the sea" : "end rivers")}, channels {(FollowLand ? "follow low ground" : "keep the planned course")}, tiles {(StitchTiles ? "stitched at their edges" : "planned on their own")}, ponds beside rivers {(FillPonds ? (FillRaisedPonds ? (SmallLakesFlow ? "filled in, raised ones too, rivers flow through small lakes" : "filled in, raised ones too") : "filled in at sea level") : PondBanks ? "banked off" : "open")}, bends {(LimitBends ? "at least 2 widths" : "not limited")}, deltas {(DeltasIntoFirstLake ? "into the first large lake or sea" : "at the last land")}";
         }
     }
 }

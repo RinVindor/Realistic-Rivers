@@ -93,7 +93,8 @@ namespace RealisticRivers.Planner
 
         private static void PlanRivers(TerrainSampler sampler, WorldRiverSettings world, PlanningGrid grid, int tileOriginX, int tileOriginZ, int tileSize, RiverTileBuilder points, int threads, CancellationToken cancel)
         {
-            List<RiverChain> chains = RiverNetwork.ExtractChains(grid.Receivers, grid.Outlets, grid.WetDrainageKm2, world.MinDrainageKm2);
+            bool[] heads = world.HillStreams ? ChannelHeads.Find(grid.Width, grid.Heights, grid.Receivers, grid.WetDrainageKm2, grid.Outlets, grid.CellSize) : null;
+            List<RiverChain> chains = RiverNetwork.ExtractChains(grid.Receivers, grid.Outlets, grid.WetDrainageKm2, world.MinDrainageKm2, heads);
             bool[] needed = ChainsReachingTile(chains, grid, tileOriginX, tileOriginZ, tileSize);
 
             // Centre lines, parents first so a tributary can end exactly on its parent's line.

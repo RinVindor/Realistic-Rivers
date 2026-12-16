@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.10
+- Streams now start in the hills. Rivers used to begin only where 0.5 km² of land drains to one spot, and vanilla's hills are scattered knobs that never gather that much before reaching the lowland, so every river began within 9 blocks of sea level and only ran past the hills. Now a stream also begins where the ground is steep enough for its drainage, following the channel-head rule real streams follow (drainage area times slope squared, Montgomery and Dietrich 1988): on a steep hillside from as little as 0.02 km². These hill streams are 1 to 2 blocks wide and run down into the rivers below. Locked into each world (`HillStreams`); older worlds keep their rivers.
+- Test run: the `descent` target also finds streams under 2 blocks wide.
+
 ## 0.8.9
 - Test run: reports the tile's planning grid by height above sea level (land, cells draining enough for a river, largest drainage, rain) and writes a map of the grid (`*_grid.png`), to find out why no river starts in the hills. No change to generation.
 

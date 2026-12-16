@@ -137,7 +137,7 @@ namespace RealisticRivers.Testing
                         break;
                     case "descent":
                         point = BestPoint(tile, p => DropAround(tile, p));
-                        found = point >= 0 ? $"the biggest descent, water {DropAround(tile, point):0} blocks lower over {2 * DescentReach * planner.World.SampleSpacing} blocks of river" : null;
+                        found = point >= 0 ? $"the biggest descent ({tile.HalfWidth[point] * 2:0.#} blocks wide), water {DropAround(tile, point):0} blocks lower over {2 * DescentReach * planner.World.SampleSpacing} blocks of river" : null;
                         break;
                 }
 
@@ -228,7 +228,7 @@ namespace RealisticRivers.Testing
         private static double DropAround(RiverTile tile, int p)
         {
             int chain = ChainOf(tile, p);
-            if (chain < 0 || tile.HalfWidth[p] < 1)
+            if (chain < 0 || tile.HalfWidth[p] < 0.5)
             {
                 return double.NaN;
             }
