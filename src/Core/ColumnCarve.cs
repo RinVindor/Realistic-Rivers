@@ -71,9 +71,10 @@ namespace RealisticRivers.Core
         /// ground is already under a pond or lake are left as they are but kept under water. Where the plan has the
         /// river crossing a lake, the lake's surface level is used and the lake shores are not cut.
         /// Beside the channel the valley sides are cut back to a slope, and ground lower than the water right at the
-        /// edge is raised into a bank.
+        /// edge is raised into a bank. With pondBanks, the same goes for a pond beside a flowing river: its edge next
+        /// to the channel is built up into a bank, so the still pond and the moving river stay apart.
         /// </summary>
-        public static ColumnCarve Decide(RiverColumn river, int groundY, int seaLevel)
+        public static ColumnCarve Decide(RiverColumn river, int groundY, int seaLevel, bool pondBanks = false)
         {
             var result = new ColumnCarve { SolidTop = groundY, WaterTop = -1 };
             if (!river.Found)
@@ -95,6 +96,11 @@ namespace RealisticRivers.Core
                         // no ridges where the pond is shallower than the river.
                         result.SolidTop = Math.Min(groundY, ChannelShape.BedTop(river.Distance, river.HalfWidth, lakeLevel, river.Depth));
                     }
+                }
+                else if (pondBanks && !river.InLake && river.DistanceFromEdge <= ChannelShape.PondBankReach)
+                {
+                    // A pond beside a flowing river: a bank of the pond's own floor, level with the river's water.
+                    result.SolidTop = Math.Max(lakeLevel, river.WaterY);
                 }
 
                 return result;

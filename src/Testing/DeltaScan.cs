@@ -77,10 +77,11 @@ namespace RealisticRivers.Testing
             }
         }
 
-        /// <summary>The delta mouth nearest a position, if any was found.</summary>
-        public (RiverTile Tile, DeltaPlanner.MouthReport Mouth)? NearestDelta(int nearX, int nearZ)
+        /// <summary>The delta of the largest river found (the nearest of equal ones), if any.</summary>
+        public (RiverTile Tile, DeltaPlanner.MouthReport Mouth)? LargestDelta(int nearX, int nearZ)
         {
             (RiverTile, DeltaPlanner.MouthReport)? best = null;
+            double bestArea = 0;
             double bestDistance = double.MaxValue;
             foreach ((RiverTile tile, DeltaPlanner.MouthReport mouth) in Mouths)
             {
@@ -90,8 +91,9 @@ namespace RealisticRivers.Testing
                 }
 
                 double distance = Math.Sqrt((mouth.X - nearX) * (mouth.X - nearX) + (mouth.Z - nearZ) * (mouth.Z - nearZ));
-                if (distance < bestDistance)
+                if (mouth.AreaKm2 > bestArea || (mouth.AreaKm2 == bestArea && distance < bestDistance))
                 {
+                    bestArea = mouth.AreaKm2;
                     bestDistance = distance;
                     best = (tile, mouth);
                 }
