@@ -28,6 +28,19 @@ namespace RealisticRivers.Core
         /// </summary>
         public bool InLake;
 
+        /// <summary>
+        /// True where a river that has reached a lake or the sea is not cut: across the water nothing is cut into the
+        /// floor, and a short strip of land between two stretches of the same water (a spit the course weaves over)
+        /// is left standing, so the river ends at the shore and leaves only where the water's outlet is.
+        /// </summary>
+        public bool JoinsWater;
+
+        /// <summary>
+        /// True on a stretch through a lake close to where the course enters or leaves the water: where the real ground
+        /// there is land, the channel is still cut, at the lake's level, so the river reaches the water.
+        /// </summary>
+        public bool NearShore;
+
         /// <summary>Downstream direction of the nearest stretch of river (a unit vector; zero when unknown).</summary>
         public double FlowX;
 
@@ -76,7 +89,7 @@ namespace RealisticRivers.Core
         /// </summary>
         /// With fillPonds (the caller has checked the column is a small pond within reach of a flowing river), the pond
         /// is filled in with ground level with the river's water.
-        public static ColumnCarve Decide(RiverColumn river, int groundY, int seaLevel, bool pondBanks = false, bool fillPonds = false)
+        public static ColumnCarve Decide(RiverColumn river, int groundY, int seaLevel, bool pondBanks = false, bool fillPonds = false, bool keepNearShoreWater = false)
         {
             var result = new ColumnCarve { SolidTop = groundY, WaterTop = -1 };
             if (!river.Found)
@@ -85,6 +98,23 @@ namespace RealisticRivers.Core
             }
 
             int lakeLevel = seaLevel - 1;
+            if (river.JoinsWater && river.InLake && river.NearShore && (groundY >= lakeLevel || keepNearShoreWater))
+            {
+                // The plan put the shore here but the real ground may still be land: keep cutting the river, at the
+                // lake's level, until it meets the real water. Ground under water now can still be raised later by
+                // the soil pass in dry climates, so with keepNearShoreWater it is kept under flowing water too.
+                river.InLake = false;
+                river.JoinsWater = false;
+                river.WaterY = Math.Max(river.WaterY, lakeLevel);
+            }
+
+            if (river.JoinsWater && river.InLake)
+            {
+                // The river has reached a lake or the sea: the water there is vanilla's own and stays so (no river
+                // water laid through the sea), and land between two stretches of it stays as it is.
+                return result;
+            }
+
             if (groundY < lakeLevel)
             {
                 if (river.InChannel)

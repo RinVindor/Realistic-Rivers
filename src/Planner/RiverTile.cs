@@ -64,6 +64,211 @@ namespace RealisticRivers.Planner
         /// </summary>
         public bool SmallLakesFlow { get; set; }
 
+        /// <summary>
+        /// When above 0, a river's course counts as lake from where it first reaches water: every point under water,
+        /// and every stretch of land shorter than this many points between two stretches under water, so a course
+        /// that weaves along a shore or across a spit is not cut there (see <see cref="RiverColumn.JoinsWater"/>).
+        /// Delta branches are left out.
+        /// </summary>
+        public int ShoreRunPoints
+        {
+            get => shoreRunPoints;
+            set
+            {
+                shoreRunPoints = value;
+                lakeCourse = value > 0 ? LakeCourse(value) : null;
+                pointsFromShore = lakeCourse != null ? PointsFromShore(lakeCourse) : null;
+            }
+        }
+
+        private int shoreRunPoints;
+        private bool[] lakeCourse;
+
+        /// <summary>
+        /// For points on the lake course, how many points along the chain lie between it and the land where the course
+        /// enters or leaves the water (0 for the first or last point in the water); points off the lake course hold 0.
+        /// </summary>
+        private int[] pointsFromShore;
+
+        /// <summary>
+        /// Planned points at each end of a course's stretch through a lake that are still cut where the real ground there
+        /// is land. The plan's ground comes from a prediction that can be a block or two off on flat land, which moves a
+        /// shore by tens of blocks; without this the river can stop short of the lake it is planned to reach.
+        /// </summary>
+        public const int ShoreReachPoints = 12;
+
+        /// <summary>
+        /// True when a point on the lake course lies within <see cref="ShoreReachPoints"/> of where the course enters or
+        /// leaves the water, so real land there is still cut to join the river to the water.
+        /// </summary>
+        public bool NearShore(int point)
+        {
+            return ReachShore && pointsFromShore != null && lakeCourse[point] && pointsFromShore[point] < ShoreReachPoints;
+        }
+
+        /// <summary>When set, real land on the first and last <see cref="ShoreReachPoints"/> points of a course's stretch through water is cut (see <see cref="NearShore"/>).</summary>
+        public bool ReachShore { get; set; }
+
+        /// <summary>Distance in points, along each chain, from every lake-course point to the nearest end of its run that meets land.</summary>
+        private int[] PointsFromShore(bool[] course)
+        {
+            var result = new int[X.Length];
+            for (int chain = 0; chain < ChainStart.Length; chain++)
+            {
+                int start = ChainStart[chain];
+                int end = ChainEnd(chain);
+                int p = start;
+                while (p < end)
+                {
+                    if (!course[p])
+                    {
+                        p++;
+                        continue;
+                    }
+
+                    int runStart = p;
+                    while (p < end && course[p])
+                    {
+                        p++;
+                    }
+
+                    // A run that starts at the chain's first point has no land upstream; one that ends at the chain's
+                    // last point has no land downstream (a mouth in the sea or a junction in the lake).
+                    bool entersFromLand = runStart > start;
+                    bool leavesToLand = p < end;
+                    for (int q = runStart; q < p; q++)
+                    {
+                        int fromEntry = entersFromLand ? q - runStart : int.MaxValue;
+                        int fromExit = leavesToLand ? p - 1 - q : int.MaxValue;
+                        result[q] = Math.Min(fromEntry, fromExit);
+                    }
+                }
+            }
+
+            return result;
+        }
+
+        /// <summary>True when a point lies on a course that has reached water and is left uncut (see <see cref="ShoreRunPoints"/>).</summary>
+        public bool OnLakeCourse(int point)
+        {
+            return lakeCourse != null && lakeCourse[point];
+        }
+
+        /// <summary>
+        /// True when two points under water lie in the same body of water on the planning grid, so land between them is
+        /// a spit or a stretch of shore; land between two different bodies is the outlet river joining them and is cut.
+        /// </summary>
+        private bool SameWater(int a, int b)
+        {
+            int first = Grid.WaterBodyAt(X[a], Z[a]);
+            return first >= 0 && first == Grid.WaterBodyAt(X[b], Z[b]);
+        }
+
+        /// <summary>
+        /// When above 0, a stretch of a course under water counts as reaching a lake or the sea only if at least this many
+        /// planned points in a row are under water; shorter stretches are ponds and marsh pools the river runs through
+        /// as a flowing river. Set before <see cref="ShoreRunPoints"/>.
+        /// </summary>
+        public int MinLakeRunPoints { get; set; }
+
+        /// <summary>
+        /// Points under water, plus short stretches between two such points of the same water on one chain; when
+        /// <see cref="MinLakeRunPoints"/> is set, only those stretches that hold a run of that many points under water.
+        /// </summary>
+        private bool[] LakeCourse(int maxLandRun)
+        {
+            var course = new bool[X.Length];
+            for (int chain = 0; chain < ChainStart.Length; chain++)
+            {
+                int start = ChainStart[chain];
+                int end = ChainEnd(chain);
+                int lastWater = -1;
+                for (int p = start; p < end; p++)
+                {
+                    if (!InWater(p))
+                    {
+                        continue;
+                    }
+
+                    course[p] = true;
+                    if (!ChainIsDistributary[chain] && lastWater >= 0 && p - lastWater - 1 <= maxLandRun && SameWater(lastWater, p))
+                    {
+                        for (int q = lastWater + 1; q < p; q++)
+                        {
+                            course[q] = true;
+                        }
+                    }
+
+                    lastWater = p;
+                }
+
+                if (MinLakeRunPoints > 0)
+                {
+                    // Keep only stretches that hold a long run under water: the rest are marsh pools the river runs
+                    // through. Bridging is decided on every wet point first, so land between two different bodies of
+                    // water (a lake's outlet) stays cut whatever the length of the pools on it.
+                    bool[] lake = LakeRuns(start, end);
+                    int at = start;
+                    while (at < end)
+                    {
+                        if (!course[at])
+                        {
+                            at++;
+                            continue;
+                        }
+
+                        int runStart = at;
+                        bool hasLake = false;
+                        while (at < end && course[at])
+                        {
+                            hasLake |= lake[at - start];
+                            at++;
+                        }
+
+                        if (!hasLake)
+                        {
+                            for (int q = runStart; q < at; q++)
+                            {
+                                course[q] = false;
+                            }
+                        }
+                    }
+                }
+            }
+
+            return course;
+        }
+
+        /// <summary>For the points of one chain, whether each lies in a run under water long enough to count as a lake.</summary>
+        private bool[] LakeRuns(int start, int end)
+        {
+            var lake = new bool[end - start];
+            int p = start;
+            while (p < end)
+            {
+                if (!InWater(p))
+                {
+                    p++;
+                    continue;
+                }
+
+                int runStart = p;
+                while (p < end && InWater(p))
+                {
+                    p++;
+                }
+
+                // A run touching the chain's end continues into water beyond it (a mouth or a lake junction), so it counts.
+                bool isLake = p - runStart >= MinLakeRunPoints || p == end;
+                for (int q = runStart; q < p; q++)
+                {
+                    lake[q - start] = isLake;
+                }
+            }
+
+            return lake;
+        }
+
         private readonly Dictionary<int, int[]> segmentsByChunk;
 
         /// <summary>Downstream direction at each point, averaged over the points either side so it turns smoothly.</summary>
@@ -155,7 +360,11 @@ namespace RealisticRivers.Planner
                     result.WaterY = WaterY[nearer];
                     result.Depth = (int)Math.Round(Depth[start] + (Depth[end] - Depth[start]) * t);
                     result.Point = nearer;
-                    result.InLake = InWater(start) && InWater(end) && (!SmallLakesFlow || InLargeWater((int)X[start], (int)Z[start]) || InLargeWater((int)X[end], (int)Z[end]));
+                    result.InLake = lakeCourse != null
+                        ? lakeCourse[start] && lakeCourse[end]
+                        : InWater(start) && InWater(end) && (!SmallLakesFlow || InLargeWater((int)X[start], (int)Z[start]) || InLargeWater((int)X[end], (int)Z[end]));
+                    result.JoinsWater = lakeCourse != null;
+                    result.NearShore = result.InLake && lakeCourse != null && (NearShore(start) || NearShore(end));
                     double dx = flowX[start] + (flowX[end] - flowX[start]) * t;
                     double dz = flowZ[start] + (flowZ[end] - flowZ[start]) * t;
                     double length = Math.Sqrt(dx * dx + dz * dz);

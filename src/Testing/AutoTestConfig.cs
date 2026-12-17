@@ -18,7 +18,7 @@ namespace RealisticRivers.Testing
         public double MinRiverWidth { get; set; } = 6;
 
         /// <summary>
-        /// What to test near the spawn, one or more of river, delta, steep, fall, large, edge, descent and deltascan separated by commas
+        /// What to test near the spawn, one or more of river, delta, steep, fall, large, edge, descent, deltascan and network separated by commas
         /// (run one after another; see RiverTestRun.Start).
         /// </summary>
         public string Target { get; set; } = "river";
@@ -28,5 +28,14 @@ namespace RealisticRivers.Testing
 
         /// <summary>Stop the server when the test run has written its report.</summary>
         public bool ShutDownWhenDone { get; set; } = true;
+
+        /// <summary>
+        /// Block position (world coordinates, as /tp =x =y =z takes them) to start the test near instead of the world's
+        /// spawn. Leave both unset to use the spawn. With the target "spot" the test map is centred exactly here.
+        /// </summary>
+        public int? CentreX { get; set; }
+
+        /// <summary>See <see cref="CentreX"/>.</summary>
+        public int? CentreZ { get; set; }
     }
 }

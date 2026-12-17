@@ -15,7 +15,7 @@ namespace RealisticRivers.Planner
         public const string SaveKey = "realisticrivers:worldsettings";
 
         /// <summary>Layout version of the stored settings.</summary>
-        public const int CurrentVersion = 15;
+        public const int CurrentVersion = 23;
 
         public int Version { get; set; } = CurrentVersion;
 
@@ -152,6 +152,80 @@ namespace RealisticRivers.Planner
         /// </summary>
         public bool WholePonds { get; set; } = true;
 
+        /// <summary>
+        /// A river that reaches a pond or lake runs into it and out of it at its outlet, and the water body stays as it
+        /// is: no land is filled in around the river's course through it, and a pond the river crosses is never filled.
+        /// Worlds whose settings were locked before this existed keep rivers flowing through small lakes on a strip of
+        /// filled land.
+        /// </summary>
+        public bool RiversJoinLakes { get; set; } = true;
+
+        /// <summary>
+        /// A river's course stops being cut where it reaches a lake or the sea: nothing is cut into the floor under
+        /// water, and stretches of land shorter than <see cref="ShoreRunPoints"/> planned points between two stretches
+        /// of water are left standing, so a course that weaves along a shore no longer goes in and out of the water.
+        /// Worlds whose settings were locked before this existed keep their channels.
+        /// </summary>
+        public bool EndAtShore { get; set; } = true;
+
+        /// <summary>
+        /// Lowland rivers meander as widely as real ones (Leopold and Wolman's amplitude where the valley falls less
+        /// than 1 in 1000, fading back to the narrow swing at 1 in 100), and streams under 5 blocks wide wander on a
+        /// short wavelength of their own. Worlds whose settings were locked before this existed keep their courses.
+        /// </summary>
+        public bool SlopeMeanders { get; set; } = true;
+
+        /// <summary>
+        /// A meander's swing toward the inside of a bend in the river's course stops short of the bend's centre, so wide
+        /// lowland swings no longer fold into elbows where the course turns, and small streams wander a little more.
+        /// Worlds whose settings were locked before this existed keep their courses.
+        /// </summary>
+        public bool MeanderWithinBends { get; set; } = true;
+
+        /// <summary>
+        /// Small streams wander on a carrier wave about 45 blocks long with a swing of 3.5 to 7 blocks, as far as small
+        /// real streams, instead of on plain noise, which barely moved them. Worlds whose settings were locked before
+        /// this existed keep their courses.
+        /// </summary>
+        public bool StreamWander { get; set; } = true;
+
+        /// <summary>
+        /// Where a course reaches a lake or the sea, real land on its first and last few planned points in the water is
+        /// still cut, at the lake's level, because the plan's predicted ground can put a flat shore tens of blocks off and
+        /// leave the river stopping short of the water. Worlds whose settings were locked before this existed keep their
+        /// channels.
+        /// </summary>
+        public bool ReachShore { get; set; } = true;
+
+        /// <summary>
+        /// Where the bands of two neighbouring tiles' plans meet on the diagonal of a corner square, a river leaving one
+        /// band is joined to the other neighbour's matching river instead of ending at the diagonal. Worlds whose
+        /// settings were locked before this existed keep their rivers.
+        /// </summary>
+        public bool JoinCorners { get; set; } = true;
+
+        /// <summary>
+        /// A river's course counts as reaching a lake or the sea only where at least <see cref="MinLakeRunPoints"/>
+        /// planned points in a row lie under water. Shorter wet stretches (marsh pools and ponds on flat land near the
+        /// water level, where the predicted ground is least sure) are run through as a flowing river instead of ending
+        /// it. Worlds whose settings were locked before this existed keep their channels.
+        /// </summary>
+        public bool MarshFlow { get; set; } = true;
+
+        /// <summary>
+        /// Fewest planned points in a row under water (8 blocks each at the default spacing, so 48 blocks) that count as
+        /// a lake or the sea on a river's course. Not in a source: wider than the marsh pools seen beside lowland streams
+        /// (10 to 40 blocks), narrower than the lakes rivers were seen weaving along.
+        /// </summary>
+        public const int MinLakeRunPoints = 6;
+
+        /// <summary>
+        /// Longest stretch of land, in planned points (8 blocks each at the default spacing, so 320 blocks), that counts as
+        /// a spit between two stretches of the same water. Not in a source: longer than the weaving seen along lake
+        /// shores (50 to 150 blocks), shorter than a real stretch of river between two lakes.
+        /// </summary>
+        public const int ShoreRunPoints = 40;
+
         /// <summary>Distance between planned points along a river, in blocks.</summary>
         public int SampleSpacing { get; set; } = 8;
 
@@ -239,6 +313,54 @@ namespace RealisticRivers.Planner
                 settings.StitchTiles = false;
             }
 
+            if (settings.Version < 23)
+            {
+                // Locked before short wet stretches were run through as flowing river.
+                settings.MarshFlow = false;
+            }
+
+            if (settings.Version < 22)
+            {
+                // Locked before rivers were joined across tile corners.
+                settings.JoinCorners = false;
+            }
+
+            if (settings.Version < 21)
+            {
+                // Locked before rivers were cut on to the real shore.
+                settings.ReachShore = false;
+            }
+
+            if (settings.Version < 20)
+            {
+                // Locked before small streams wandered on a carrier wave.
+                settings.StreamWander = false;
+            }
+
+            if (settings.Version < 19)
+            {
+                // Locked before meanders kept within the course's bends.
+                settings.MeanderWithinBends = false;
+            }
+
+            if (settings.Version < 18)
+            {
+                // Locked before meanders followed the valley slope.
+                settings.SlopeMeanders = false;
+            }
+
+            if (settings.Version < 17)
+            {
+                // Locked before rivers stopped at the shore.
+                settings.EndAtShore = false;
+            }
+
+            if (settings.Version < 16)
+            {
+                // Locked before rivers joined lakes instead of crossing them on filled land.
+                settings.RiversJoinLakes = false;
+            }
+
             if (settings.Version < 15)
             {
                 // Locked before whole-pond filling and waterfalls.
@@ -301,7 +423,7 @@ namespace RealisticRivers.Planner
 
         public override string ToString()
         {
-            return $"rivers {(CarveRivers ? "on" : "off")}, from {MinDrainageKm2:0.##} km² of drainage{(HillStreams ? " (less on steep ground)" : string.Empty)}, width x{WidthScale:0.##}, tiles {TileSize} blocks with {Halo}-block margin, {CellSize}-block routing cells, erosion x{ErosionStrength:0.##} (cuts up to {MaxCutDepth} blocks), deltas {(Deltas ? $"from {DeltaMinAreaKm2:0.##} km²" : "off")}, lakes {(LakesDrain ? "drain to the sea" : "end rivers")}, channels {(FollowLand ? "follow low ground" : "keep the planned course")}, tiles {(StitchTiles ? "stitched at their edges" : "planned on their own")}, ponds beside rivers {(FillPonds ? (FillRaisedPonds ? (SmallLakesFlow ? "filled in, raised ones too, rivers flow through small lakes" : "filled in, raised ones too") : "filled in at sea level") : PondBanks ? "banked off" : "open")}, bends {(LimitBends ? "at least 2 widths" : "not limited")}, deltas {(DeltasIntoFirstLake ? "into the first large lake or sea" : "at the last land")}, hill streams {(HillStreams ? "on" : "off")}, ponds {(WholePonds ? "filled whole near rivers, with waterfalls" : "filled by band")}";
+            return $"rivers {(CarveRivers ? "on" : "off")}, from {MinDrainageKm2:0.##} km² of drainage{(HillStreams ? " (less on steep ground)" : string.Empty)}, width x{WidthScale:0.##}, tiles {TileSize} blocks with {Halo}-block margin, {CellSize}-block routing cells, erosion x{ErosionStrength:0.##} (cuts up to {MaxCutDepth} blocks), deltas {(Deltas ? $"from {DeltaMinAreaKm2:0.##} km²" : "off")}, lakes {(LakesDrain ? "drain to the sea" : "end rivers")}, channels {(FollowLand ? "follow low ground" : "keep the planned course")}, tiles {(StitchTiles ? "stitched at their edges" : "planned on their own")}, ponds beside rivers {(FillPonds ? (FillRaisedPonds ? (SmallLakesFlow ? "filled in, raised ones too, rivers flow through small lakes" : "filled in, raised ones too") : "filled in at sea level") : PondBanks ? "banked off" : "open")}, bends {(LimitBends ? "at least 2 widths" : "not limited")}, deltas {(DeltasIntoFirstLake ? "into the first large lake or sea" : "at the last land")}, hill streams {(HillStreams ? "on" : "off")}, ponds {(WholePonds ? "filled whole near rivers, with waterfalls" : "filled by band")}, rivers {(RiversJoinLakes ? "join lakes and leave at their outlets" : "cross small lakes on filled land")}{(EndAtShore ? ", end at the shore" : string.Empty)}, meanders {(SlopeMeanders ? "wide on lowland, small streams wander" : "narrow")}{(MeanderWithinBends ? " within the course's bends" : string.Empty)}{(StreamWander ? ", small streams wander as far as real ones" : string.Empty)}{(EndAtShore && ReachShore ? ", rivers cut on to the real shore" : string.Empty)}{(StitchTiles && JoinCorners ? ", rivers joined across tile corners" : string.Empty)}{(EndAtShore && MarshFlow ? ", rivers run on through marsh pools" : string.Empty)}";
         }
     }
 }

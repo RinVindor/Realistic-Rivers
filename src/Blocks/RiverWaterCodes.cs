@@ -77,6 +77,23 @@ namespace RealisticRivers.Blocks
             return new AssetLocation(RealisticRiversSystem.ModId, string.Join("-", Family, debugTint ? DebugTint : PlainTint, rapid ? RapidSpeed : CalmSpeed, flow, "7"));
         }
 
+        /// <summary>
+        /// The game's own water block that stands in for a river water block (still water of the same height, or
+        /// falling water for falling river water), or null if the block is not river water.
+        /// </summary>
+        public static AssetLocation VanillaCode(Block block)
+        {
+            if (block?.Code == null || block.Code.Domain != RealisticRiversSystem.ModId || block.FirstCodePart() != Family)
+            {
+                return null;
+            }
+
+            string[] parts = block.Code.Path.Split('-');
+            string height = parts[parts.Length - 1];
+            string flow = parts.Length >= 2 ? parts[parts.Length - 2] : StillFlow;
+            return new AssetLocation("game", $"water-{(flow == "d" ? "d" : StillFlow)}-{height}");
+        }
+
         /// <summary>The same block with the other tint, or null if the block is not river water.</summary>
         public static AssetLocation WithTint(Block block, bool debugTint)
         {
