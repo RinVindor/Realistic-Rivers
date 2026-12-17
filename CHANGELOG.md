@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.1
+- Fixes 0.9.0, where the mod's own terrain never switched on and the river planner was off in every world: the own-terrain system started before the game had set up its region maps and landform data, found them missing, and gave up. It now starts after the game's world generation systems and the river planner.
+
+## 0.9.0
+- First step of the mod's own terrain. With the new config setting `OwnTerrain` (off by default, locked into each new world), the game's terrain step is swapped for the mod's: each chunk is filled with rock up to the mod's own ground height, sea water where the game's ocean map has ocean (so landcover and ocean scale still work), fresh water or lake ice in hollows below sea level, and the game's later steps (rock layers, soil, snow, caves, ores, plants, structures) run on it unchanged. The game's terrain code is not patched; its handler is replaced in the same place in the terrain pass.
+- The land is a plain first draft: uplands and hills from seeded noise, sized by the world's landform scale, raised a little by geologic activity. It is there to prove the rest of world generation works on land the mod shapes; the landscape simulation replaces it in a later version. Rivers are not cut into it yet.
+- Story locations stand on level ground: where the game forces a landform for one, the mod levels the ground there and eases it back into the land around it.
+- New command `/realisticrivers terrain` and automatic test target `terrain`: generates the land around a position and reports which terrain made it, heights, land share, ground cover, rocks, caves and ores, with a map.
+
 ## 0.8.26
 - The outlet river between a lake and the sea is cut again (0.8.25 left some uncut): a course's wet stretches are joined as before, and only those holding no long run under water are run through as marsh pools.
 - Corner joins only link rivers whose ends lie within 192 blocks and whose second river starts no higher than the first; wider joins pulled river water below the ground in hills. Both under the 0.8.24/0.8.25 world settings, which no released world has.

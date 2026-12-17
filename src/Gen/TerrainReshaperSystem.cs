@@ -47,8 +47,9 @@ namespace RealisticRivers.Gen
         {
             planner ??= sapi.ModLoader.GetModSystem<RiverPlannerSystem>();
             TileCache tiles = planner?.Tiles;
-            if (tiles == null)
+            if (tiles == null || tiles.World.OwnTerrain)
             {
+                // On the mod's own land there is no vanilla terrain to compare with or reshape.
                 return;
             }
 

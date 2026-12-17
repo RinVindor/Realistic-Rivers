@@ -1,0 +1,97 @@
+using System;
+using System.Collections.Generic;
+using HarmonyLib;
+using Vintagestory.API.Common;
+using Vintagestory.API.MathTools;
+using Vintagestory.API.Server;
+using Vintagestory.ServerMods;
+
+namespace RealisticRivers.Terrain
+{
+    /// <summary>
+    /// The places where the game's story locations asked for land of a set shape (GenMaps.ForceLandformAt): the game
+    /// keeps them as land on its ocean map, which the mod's land follows, and makes the ground there the forced
+    /// landform. On the mod's own land the ground inside each area is levelled to one height and eased back into the
+    /// surrounding land, so the story location sits on even ground as it does in the game's own terrain.
+    /// </summary>
+    public sealed class StoryAreas
+    {
+        /// <summary>Blocks beyond an area's radius over which levelled ground eases back into the land around it.</summary>
+        public const int EaseBlocks = 96;
+
+        private readonly ICoreServerAPI api;
+        private readonly object gate = new object();
+        private List<ForceLandform> source;
+        private bool lookedUp;
+        private (int X, int Z, int Radius)[] areas = Array.Empty<(int, int, int)>();
+        private int seenCount = -1;
+
+        public StoryAreas(ICoreServerAPI api)
+        {
+            this.api = api;
+        }
+
+        /// <summary>Number of story areas known so far.</summary>
+        public int Count => areas.Length;
+
+        /// <summary>The areas as the game has them now (story locations are placed when the world first generates).</summary>
+        public (int X, int Z, int Radius)[] Current()
+        {
+            lock (gate)
+            {
+                if (!lookedUp)
+                {
+                    lookedUp = true;
+
+                    // GenMaps.forceLandforms (private List<ForceLandform>), checked on 1.22.7 and 1.23.0-pre4. GenMaps has
+                    // a public method to add to it but none to read it.
+                    GenMaps maps = api.ModLoader.GetModSystem<GenMaps>();
+                    source = maps == null ? null : AccessTools.Field(typeof(GenMaps), "forceLandforms")?.GetValue(maps) as List<ForceLandform>;
+                    if (source == null)
+                    {
+                        api.Logger.Warning("[realisticrivers] The game's story location areas could not be read; story locations get no levelled ground on the mod's own land.");
+                    }
+                }
+
+                if (source != null && source.Count != seenCount)
+                {
+                    var list = new List<(int, int, int)>();
+                    foreach (ForceLandform area in source.ToArray())
+                    {
+                        if (area?.CenterPos != null)
+                        {
+                            list.Add((area.CenterPos.X, area.CenterPos.Z, area.Radius));
+                        }
+                    }
+
+                    areas = list.ToArray();
+                    seenCount = source.Count;
+                }
+
+                return areas;
+            }
+        }
+
+        /// <summary>
+        /// Ground height after levelling for story areas: inside an area the height at its centre, easing back to
+        /// <paramref name="height"/> over <see cref="EaseBlocks"/> beyond its radius.
+        /// </summary>
+        public static int Level(int x, int z, int height, (int X, int Z, int Radius)[] areas, System.Func<int, int, int> heightAt, int floor)
+        {
+            foreach ((int cx, int cz, int radius) in areas)
+            {
+                double distance = Math.Sqrt((double)(x - cx) * (x - cx) + (double)(z - cz) * (z - cz));
+                if (distance >= radius + EaseBlocks)
+                {
+                    continue;
+                }
+
+                int level = Math.Max(floor, heightAt(cx, cz));
+                double weight = distance <= radius ? 1 : 1 - GameMath.SmoothStep((distance - radius) / EaseBlocks);
+                height = (int)Math.Round(height + (level - height) * weight);
+            }
+
+            return height;
+        }
+    }
+}

@@ -65,6 +65,11 @@ namespace RealisticRivers.Commands
                     .WithArgs(parsers.OptionalInt("radiusChunks", 16), parsers.OptionalDouble("minWidth", 6), parsers.OptionalWordRange("target", RiverTestRun.Targets))
                     .HandleWith(OnTestRun)
                 .EndSubCommand()
+                .BeginSubCommand(RiverPlannerSystem.TerrainTarget)
+                    .WithDescription("Generates the land around you, then saves a map and a report to the game's data folder: which terrain made it (the mod's own or the game's), ground heights, water, what covers the ground, rocks, caves and ores")
+                    .WithArgs(parsers.OptionalInt("radiusChunks", 8))
+                    .HandleWith(OnTerrain)
+                .EndSubCommand()
                 .BeginSubCommand("deltas")
                     .WithDescription("Plans the tiles around you out to this many rings (no chunks generated) and saves a report and map of every river mouth: its size, and whether it got a delta or why not")
                     .WithArgs(parsers.OptionalInt("radiusTiles", 1))
@@ -336,6 +341,28 @@ namespace RealisticRivers.Commands
             }, null);
             run.Start(x, z, args[2] as string);
             return TextCommandResult.Success("Test run started; progress goes to the server log" + (player != null ? " and to you." : "."));
+        }
+
+        private TextCommandResult OnTerrain(TextCommandCallingArgs args)
+        {
+            planner.TryStart();
+            if (planner.UnavailableReason != null)
+            {
+                return TextCommandResult.Error("River planner is off: " + planner.UnavailableReason + ".");
+            }
+
+            IServerPlayer player = args.Caller.Player as IServerPlayer;
+            int groupId = args.Caller.FromChatGroupId;
+            Vec3d position = args.Caller.Pos;
+            int x = position != null ? (int)position.X : planner.Settings.MapSizeX / 2;
+            int z = position != null ? (int)position.Z : planner.Settings.MapSizeZ / 2;
+            var run = new TerrainTestRun(planner, api, (int)args[0], message =>
+            {
+                api.Logger.Notification("[realisticrivers] {0}", message);
+                Reply(player, groupId, message);
+            }, null);
+            run.Start(x, z);
+            return TextCommandResult.Success("Terrain test started; the report goes to the server log" + (player != null ? " and to you." : "."));
         }
 
         private TextCommandResult OnDeltas(TextCommandCallingArgs args)

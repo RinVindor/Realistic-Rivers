@@ -147,12 +147,24 @@ namespace RealisticRivers.Planner
                 return;
             }
 
+            if (string.Equals(targets[index], TerrainTarget, StringComparison.OrdinalIgnoreCase))
+            {
+                var terrainRun = new TerrainTestRun(this, sapi, autoTest.RadiusChunks,
+                    message => sapi.Logger.Notification("[realisticrivers] {0}", message),
+                    () => NextAutoTest(autoTest, targets, index, x, z));
+                terrainRun.Start(x, z);
+                return;
+            }
+
             var run = new RiverTestRun(this, sapi, autoTest.RadiusChunks, autoTest.MinRiverWidth,
                 message => sapi.Logger.Notification("[realisticrivers] {0}", message),
                 () => NextAutoTest(autoTest, targets, index, x, z));
             run.DeltaSearchTiles = autoTest.DeltaSearchTiles;
             run.Start(x, z, targets[index]);
         }
+
+        /// <summary>Automatic test target that checks the land itself (see <see cref="TerrainTestRun"/>).</summary>
+        public const string TerrainTarget = "terrain";
 
         /// <summary>Automatic test target that turns loaded river water into the game's water (see <see cref="VanillaWater"/>).</summary>
         public const string VanillaWaterTarget = "vanillawater";
