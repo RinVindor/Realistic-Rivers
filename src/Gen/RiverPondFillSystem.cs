@@ -27,6 +27,7 @@ namespace RealisticRivers.Gen
         private IWorldGenBlockAccessor blockAccessor;
         private RiverPlannerSystem planner;
         private bool[] pondFluid;
+        private bool[] saltFluid;
         private int defaultSoilId;
         private readonly ConcurrentDictionary<int, int> grassTopFor = new ConcurrentDictionary<int, int>();
         private int failuresLogged;
@@ -59,6 +60,7 @@ namespace RealisticRivers.Gen
             planner ??= sapi.ModLoader.GetModSystem<RiverPlannerSystem>();
             var blocks = sapi.World.Blocks;
             pondFluid = new bool[blocks.Count];
+            saltFluid = new bool[blocks.Count];
             for (int id = 0; id < blocks.Count; id++)
             {
                 AssetLocation code = blocks[id]?.Code;
@@ -67,8 +69,11 @@ namespace RealisticRivers.Gen
                     continue;
                 }
 
-                // Vanilla's pond water and its ice; never salt water or this mod's own river water.
+                // Vanilla's still water and its ice; never this mod's own river water. Salt water too only with
+                // whole-pond filling: vanilla floods coastal lowland hollows with salt water, and those crowd rivers too
+                // (the sea itself is kept by the size and lake tests).
                 pondFluid[id] = code.Path.StartsWith("water-still-", StringComparison.Ordinal) || code.Path.StartsWith("lakeice", StringComparison.Ordinal);
+                saltFluid[id] = code.Path.StartsWith("saltwater-still-", StringComparison.Ordinal);
             }
 
             defaultSoilId = sapi.World.GetBlock(new AssetLocation("game:soil-medium-none"))?.BlockId ?? 0;
@@ -317,7 +322,7 @@ namespace RealisticRivers.Gen
 
                 double reach = ChannelShape.LakeShoreReach * (1 - ChannelShape.PondFillWander + 2 * ChannelShape.PondFillWander * ValueNoise.Sample(seed + 7717, x, z, 48));
                 RiverColumn river = tile.Query(x, z, reach);
-                if (river.Found && !river.InLake && !river.InChannel && river.DistanceFromEdge <= reach)
+                if (river.Found && !river.InLake && !river.InChannel && river.DistanceFromEdge <= reach && !PondFill.InKeptLake(tile, seed, x, z, true))
                 {
                     shore.Add((x, z));
                 }
@@ -516,7 +521,7 @@ namespace RealisticRivers.Gen
         private bool IsPondAt(BlockPos pos)
         {
             Block fluid = blockAccessor.GetBlock(pos, BlockLayersAccess.Fluid);
-            return fluid != null && fluid.BlockId > 0 && fluid.BlockId < pondFluid.Length && pondFluid[fluid.BlockId];
+            return fluid != null && fluid.BlockId > 0 && fluid.BlockId < pondFluid.Length && (pondFluid[fluid.BlockId] || saltFluid[fluid.BlockId]);
         }
 
         /// <summary>True when the block at this spot is open pond water or pond ice, with nothing solid in it.</summary>

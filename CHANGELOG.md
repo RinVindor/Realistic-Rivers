@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.14
+- Fixes a game crash near waterfalls. The falling river water used the game's waterfall block class, whose splash particles expect four particle settings where the river water has one, so the client crashed a second after a waterfall came into view. Falling river water now uses the plain water class (no splash particles). Worlds made with 0.8.12 or 0.8.13 load safely with this version.
+- Coastal ponds beside rivers are filled too. Vanilla floods low hollows near the coast with salt water, and the whole-pond fill only looked at fresh water, so those ponds stayed against the river banks. Salt-water ponds are now filled the same way, and the shore strip along big ones is filled too; the sea itself and lakes of 1 km² or more are kept.
+
 ## 0.8.13
 - Rivers beside big ponds and lakes get a shore again. In 0.8.12 a pond too big to fill whole was left untouched, so lowland rivers ran straight against still water. Now a pond too big to fill (over about 1,600 columns) has only the strip along a flowing river filled, 10 to 22 blocks wide with a wandering edge, using the soil of the dry shore nearby, and the rest stays as a lake. Small ponds are still filled whole or not at all. Worlds with `WholePonds` only.
 
