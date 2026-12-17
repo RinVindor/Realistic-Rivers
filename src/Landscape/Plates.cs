@@ -1,0 +1,152 @@
+using System;
+using RealisticRivers.Core;
+
+namespace RealisticRivers.Landscape
+{
+    /// <summary>
+    /// Where the land rises, from seeded crustal plates: the world is split into plates (Voronoi cells around jittered
+    /// points on a coarse grid), each drifting its own way. Where two plates push into each other a belt of fast
+    /// uplift builds a mountain range along their boundary; where they pull apart the boundary sags into a basin. Each
+    /// plate also has its own slow background rise, so some interiors stand as uplands and others stay low. A pure
+    /// function of position and seed, so every tile and thread agrees.
+    /// </summary>
+    /// <remarks>
+    /// The plate picture follows the standard account of mountain belts at convergent plate boundaries and basins at
+    /// divergent ones (e.g. Burbank and Anderson, "Tectonic Geomorphology", 2nd ed., 2012, ch. 1). Plate size and belt
+    /// width are scaled down from Earth's (plates thousands of km across) to game distances; those numbers are not from
+    /// the source.
+    /// </remarks>
+    public sealed class Plates
+    {
+        /// <summary>Spacing of plate centres, in blocks, at landform scale 1. Not in a source; gives a range every few days' walk.</summary>
+        public const double PlateSpacing = 24000;
+
+        /// <summary>Half-width of a mountain belt, in blocks, at landform scale 1. Not in a source.</summary>
+        public const double BeltHalfWidth = 3500;
+
+        /// <summary>How far plate boundaries wander from straight lines, in blocks, at landform scale 1.</summary>
+        public const double BoundaryWander = 4000;
+
+        /// <summary>Highest relative uplift rate, reached where belts meet. Not in a source.</summary>
+        public const double MaxRate = 1.4;
+
+        private readonly int seed;
+        private readonly double spacing;
+        private readonly double beltWidth;
+        private readonly double wander;
+
+        public Plates(int seed, double landformScale)
+        {
+            this.seed = seed;
+            double scale = Math.Clamp(landformScale, 0.2, 5);
+            spacing = PlateSpacing * scale;
+            beltWidth = BeltHalfWidth * scale;
+            wander = BoundaryWander * scale;
+        }
+
+        /// <summary>
+        /// Relative uplift rate at a position: about 0.1 on quiet lowland plates, up to about 1.3 in the middle of a belt
+        /// where plates meet head on, near 0 in rift basins.
+        /// </summary>
+        public double UpliftAt(double x, double z)
+        {
+            // Bend the boundaries so ranges curve and branch instead of running dead straight.
+            double wx = x + (ValueNoise.Sample(seed + 11, x, z, wander * 2.5) - 0.5) * 2 * wander;
+            double wz = z + (ValueNoise.Sample(seed + 13, x, z, wander * 2.5) - 0.5) * 2 * wander;
+            int cellX = (int)Math.Floor(wx / spacing);
+            int cellZ = (int)Math.Floor(wz / spacing);
+            Span<double> distances = stackalloc double[25];
+            double best = double.MaxValue;
+            for (int k = 0; k < 25; k++)
+            {
+                (double px, double pz) = Centre(cellX + (k % 5) - 2, cellZ + (k / 5) - 2);
+                distances[k] = Math.Sqrt((px - wx) * (px - wx) + (pz - wz) * (pz - wz));
+                if (distances[k] < best)
+                {
+                    best = distances[k];
+                }
+            }
+
+            // Every pair of nearby plates adds the belt of their shared boundary, weighted by how close the point is to
+            // being between exactly those two, and the background rates blend by closeness. All terms change smoothly
+            // with the distances, so the rate has no steps where the nearest plate changes (a step leaves a straight
+            // cliff across the land); where three plates meet, their belts add into a knot of high ground.
+            double reach = beltWidth / 2;
+            double rate = 0;
+            double weights = 0;
+            for (int i = 0; i < 25; i++)
+            {
+                double near = distances[i] - best;
+                if (near > 6 * reach)
+                {
+                    continue;
+                }
+
+                int ix = cellX + (i % 5) - 2;
+                int iz = cellZ + (i / 5) - 2;
+                double weight = Math.Exp(-near / reach);
+                weights += weight;
+                rate += weight * Background(ix, iz);
+            }
+
+            rate /= weights;
+            for (int i = 0; i < 25; i++)
+            {
+                if (distances[i] - best > 6 * reach)
+                {
+                    continue;
+                }
+
+                int ix = cellX + (i % 5) - 2;
+                int iz = cellZ + (i / 5) - 2;
+                (double ax, double az) = Centre(ix, iz);
+                (double vax, double vaz) = Drift(ix, iz);
+                for (int j = i + 1; j < 25; j++)
+                {
+                    double pairNear = distances[i] + distances[j] - 2 * best;
+                    if (pairNear > 6 * reach)
+                    {
+                        continue;
+                    }
+
+                    int jx = cellX + (j % 5) - 2;
+                    int jz = cellZ + (j / 5) - 2;
+                    (double bx, double bz) = Centre(jx, jz);
+                    double nx = bx - ax;
+                    double nz = bz - az;
+                    double length = Math.Sqrt(nx * nx + nz * nz);
+                    (double vbx, double vbz) = Drift(jx, jz);
+
+                    // Closing speed across the boundary: positive where the plates push together.
+                    double closing = ((vax - vbx) * nx + (vaz - vbz) * nz) / length;
+                    double toBoundary = Math.Abs(distances[j] - distances[i]) / 2;
+                    double belt = Math.Exp(-(toBoundary / beltWidth) * (toBoundary / beltWidth)) * Math.Exp(-pairNear / reach);
+                    rate += (closing > 0 ? 0.65 * closing : 0.4 * closing) * belt;
+                }
+            }
+
+            // Belts that add up where plates meet level off instead of growing without limit.
+            return MaxRate * Math.Tanh(Math.Max(0, rate) / MaxRate);
+        }
+
+        private double Background(int cellX, int cellZ)
+        {
+            return 0.05 + 0.25 * Math.Pow(ValueNoise.Hash(seed + 17, cellX, cellZ), 2);
+        }
+
+        private (double X, double Z) Centre(int cellX, int cellZ)
+        {
+            double jx = 0.15 + 0.7 * ValueNoise.Hash(seed + 3, cellX, cellZ);
+            double jz = 0.15 + 0.7 * ValueNoise.Hash(seed + 5, cellX, cellZ);
+            return ((cellX + jx) * spacing, (cellZ + jz) * spacing);
+        }
+
+        /// <summary>A plate's drift, a vector of length up to 1.</summary>
+        private (double X, double Z) Drift(int cellX, int cellZ)
+        {
+            double angle = ValueNoise.Hash(seed + 7, cellX, cellZ) * 2 * Math.PI;
+            double speed = 0.4 + 0.6 * ValueNoise.Hash(seed + 9, cellX, cellZ);
+            return (Math.Cos(angle) * speed, Math.Sin(angle) * speed);
+        }
+    }
+}
