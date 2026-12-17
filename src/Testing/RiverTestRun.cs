@@ -61,7 +61,7 @@ namespace RealisticRivers.Testing
         }
 
         /// <summary>The kinds of place a test run can look at; see <see cref="Start"/>.</summary>
-        public static readonly string[] Targets = { "river", "delta", "steep", "fall", "large", "edge", "deltascan" };
+        public static readonly string[] Targets = { "river", "delta", "steep", "fall", "large", "edge", "descent", "deltascan" };
 
         /// <summary>
         /// Rings of tiles around the start that "delta" searches (stopping at the first ring with a delta) and
@@ -70,6 +70,8 @@ namespace RealisticRivers.Testing
         public int DeltaSearchTiles { get; set; } = 1;
 
         private string target = "river";
+        private int targetPoint = -1;
+        private RiverTile targetTile;
 
         /// <summary>Marks a report from a run that only planned and generates no chunks.</summary>
         private const string ScanOnly = "\u0001";
@@ -77,7 +79,7 @@ namespace RealisticRivers.Testing
         /// <summary>
         /// Starts near a block position, at a place chosen from the plan of the tile there:
         /// "river" the nearest river at least the minimum width; "delta" the delta of the largest river within
-        /// <see cref="DeltaSearchTiles"/> rings of tiles; "steep" the steepest river at least two blocks wide; "fall" the biggest drop in water level
+        /// <see cref="DeltaSearchTiles"/> rings of tiles; "steep" the steepest river at least two blocks wide; "descent" the river whose water drops most over about half a kilometre each way; "fall" the biggest drop in water level
         /// between two planned points (a waterfall or step); "large" the widest river on land; "edge" the river
         /// crossing an edge of the tile that its neighbour's plan continues worst. Falls back to the nearest river.
         /// "deltascan" generates nothing: it plans <see cref="DeltaSearchTiles"/> rings of tiles and reports every river
@@ -96,27 +98,27 @@ namespace RealisticRivers.Testing
                 switch (target)
                 {
                     case "deltascan":
-                    {
-                        var scan = new DeltaScan(planner);
-                        scan.Scan(nearX, nearZ, Math.Max(0, DeltaSearchTiles), false);
-                        return ScanOnly + scan.WriteReport(api.GetOrCreateDataPath(RiversCommands.DataFolder), $"{planner.Settings.Seed}_{nearX}_{nearZ}", nearX, nearZ);
-                    }
-
-                    case "delta":
-                    {
-                        var scan = new DeltaScan(planner);
-                        scan.Scan(nearX, nearZ, Math.Max(1, DeltaSearchTiles), false);
-                        scan.WriteReport(api.GetOrCreateDataPath(RiversCommands.DataFolder), $"{planner.Settings.Seed}_{nearX}_{nearZ}", nearX, nearZ);
-                        var mouth = scan.LargestDelta(nearX, nearZ);
-                        if (mouth != null)
                         {
-                            tile = mouth.Value.Tile;
-                            point = tile.NearestDeltaApex(mouth.Value.Mouth.X, mouth.Value.Mouth.Z, out _);
+                            var scan = new DeltaScan(planner);
+                            scan.Scan(nearX, nearZ, Math.Max(0, DeltaSearchTiles), false);
+                            return ScanOnly + scan.WriteReport(api.GetOrCreateDataPath(RiversCommands.DataFolder), $"{planner.Settings.Seed}_{nearX}_{nearZ}", nearX, nearZ);
                         }
 
-                        found = point >= 0 && IsApex(tile, point) ? $"a delta (river draining {mouth?.Mouth.AreaKm2:0} km²)" : $"no delta within {Math.Max(1, DeltaSearchTiles)} tiles";
-                        break;
-                    }
+                    case "delta":
+                        {
+                            var scan = new DeltaScan(planner);
+                            scan.Scan(nearX, nearZ, Math.Max(1, DeltaSearchTiles), false);
+                            scan.WriteReport(api.GetOrCreateDataPath(RiversCommands.DataFolder), $"{planner.Settings.Seed}_{nearX}_{nearZ}", nearX, nearZ);
+                            var mouth = scan.LargestDelta(nearX, nearZ);
+                            if (mouth != null)
+                            {
+                                tile = mouth.Value.Tile;
+                                point = tile.NearestDeltaApex(mouth.Value.Mouth.X, mouth.Value.Mouth.Z, out _);
+                            }
+
+                            found = point >= 0 && IsApex(tile, point) ? $"a delta (river draining {mouth?.Mouth.AreaKm2:0} km²)" : $"no delta within {Math.Max(1, DeltaSearchTiles)} tiles";
+                            break;
+                        }
 
                     case "steep":
                         point = BestPoint(tile, p => tile.HalfWidth[p] >= 1 ? tile.Slope[p] : double.NaN);
@@ -133,6 +135,16 @@ namespace RealisticRivers.Testing
                     case "edge":
                         (edgeX, edgeZ, found) = WorstEdgeCrossing(tile);
                         break;
+                    case "descent":
+                        point = BestPoint(tile, p => DropAround(tile, p));
+                        found = point >= 0 ? $"the biggest descent ({tile.HalfWidth[point] * 2:0.#} blocks wide), water {DropAround(tile, point):0} blocks lower over {2 * DescentReach * planner.World.SampleSpacing} blocks of river" : null;
+                        break;
+                }
+
+                if (point >= 0)
+                {
+                    targetPoint = point;
+                    targetTile = tile;
                 }
 
                 if (point < 0 && edgeX == null)
@@ -207,6 +219,235 @@ namespace RealisticRivers.Testing
             }
 
             return best;
+        }
+
+        /// <summary>Planned points either side of a point over which "descent" measures the water's drop.</summary>
+        private const int DescentReach = 32;
+
+        /// <summary>Drop in water level from <see cref="DescentReach"/> points upstream to as many downstream, on one chain.</summary>
+        private static double DropAround(RiverTile tile, int p)
+        {
+            int chain = ChainOf(tile, p);
+            if (chain < 0 || tile.HalfWidth[p] < 0.5)
+            {
+                return double.NaN;
+            }
+
+            int up = Math.Max(tile.ChainStart[chain], p - DescentReach);
+            int down = Math.Min(tile.ChainEnd(chain) - 1, p + DescentReach);
+            return tile.WaterY[up] - tile.WaterY[down];
+        }
+
+        private static int ChainOf(RiverTile tile, int point)
+        {
+            for (int chain = 0; chain < tile.ChainCount; chain++)
+            {
+                if (point >= tile.ChainStart[chain] && point < tile.ChainEnd(chain))
+                {
+                    return chain;
+                }
+            }
+
+            return -1;
+        }
+
+        /// <summary>
+        /// How high the tile's land and rivers reach: the highest ground on the planning grid, the highest river water,
+        /// and the share of river points (inside the tile, own rivers) by height above sea level.
+        /// </summary>
+        private static string HeightSummary(RiverTile tile)
+        {
+            int seaLevel = tile.SeaLevel;
+            float highestLand = float.MinValue;
+            for (int cell = 0; cell < tile.Grid.Heights.Length; cell++)
+            {
+                (int x, int z) = tile.Grid.SamplePoint(cell % tile.Grid.Width, cell / tile.Grid.Width);
+                if (tile.Contains(x, z))
+                {
+                    highestLand = Math.Max(highestLand, tile.Grid.Heights[cell]);
+                }
+            }
+
+            int[] bands = { 10, 20, 40, 80 };
+            var counts = new int[bands.Length];
+            int points = 0;
+            int highestWater = int.MinValue;
+            int highestSource = int.MinValue;
+            for (int chain = 0; chain < tile.ChainCount; chain++)
+            {
+                if (tile.ChainIsDistributary[chain])
+                {
+                    continue;
+                }
+
+                int start = tile.ChainStart[chain];
+                if (tile.Contains((int)tile.X[start], (int)tile.Z[start]))
+                {
+                    highestSource = Math.Max(highestSource, tile.WaterY[start]);
+                }
+
+                for (int p = start; p < tile.ChainEnd(chain); p++)
+                {
+                    if (!tile.Contains((int)tile.X[p], (int)tile.Z[p]))
+                    {
+                        continue;
+                    }
+
+                    points++;
+                    int above = tile.WaterY[p] - seaLevel;
+                    highestWater = Math.Max(highestWater, tile.WaterY[p]);
+                    for (int band = 0; band < bands.Length; band++)
+                    {
+                        counts[band] += above >= bands[band] ? 1 : 0;
+                    }
+                }
+            }
+
+            if (points == 0)
+            {
+                return $"Heights in tile {tile.TileX},{tile.TileZ}: highest land {highestLand - seaLevel:0} blocks above sea level; no rivers.";
+            }
+
+            var line = new StringBuilder($"Heights in tile {tile.TileX},{tile.TileZ}: highest land {highestLand - seaLevel:0} blocks above sea level (64-block cells), highest river water {highestWater - seaLevel} blocks, highest river start {highestSource - seaLevel} blocks; river points at least ");
+            for (int band = 0; band < bands.Length; band++)
+            {
+                line.Append($"{(band > 0 ? ", " : string.Empty)}{bands[band]} blocks up: {100.0 * counts[band] / points:0.#}%");
+            }
+
+            return line.Append($" (of {points}).").ToString();
+        }
+
+        /// <summary>
+        /// The tile's land and its drainage on the planning grid, by height above sea level: how much land there is at
+        /// each height, how many cells drain enough to carry a river, and the largest drainage reached. Tells apart
+        /// "no high land", "high land that never gathers enough water" and "rivers lost after the grid".
+        /// </summary>
+        private static string GridHeightSummary(RiverTile tile, double minDrainageKm2, bool hillStreams)
+        {
+            PlanningGrid grid = tile.Grid;
+            bool[] heads = hillStreams && grid.Receivers != null ? ChannelHeads.Find(grid.Width, grid.Heights, grid.Receivers, grid.WetDrainageKm2, grid.Outlets, grid.CellSize) : null;
+            int[] bands = { 0, 10, 20, 40, 80 };
+            var land = new int[bands.Length];
+            var rivers = new int[bands.Length];
+            var largest = new double[bands.Length];
+            var wetMean = new double[bands.Length];
+            for (int cell = 0; cell < grid.Heights.Length; cell++)
+            {
+                (int x, int z) = grid.SamplePoint(cell % grid.Width, cell / grid.Width);
+                if (!tile.Contains(x, z) || grid.Sea[cell])
+                {
+                    continue;
+                }
+
+                double above = grid.Heights[cell] - tile.SeaLevel;
+                for (int band = 0; band < bands.Length; band++)
+                {
+                    if (above < bands[band])
+                    {
+                        continue;
+                    }
+
+                    land[band]++;
+                    double drainage = grid.WetDrainageKm2 != null ? grid.WetDrainageKm2[cell] : 0;
+                    rivers[band] += drainage >= minDrainageKm2 || (heads != null && heads[cell]) ? 1 : 0;
+                    largest[band] = Math.Max(largest[band], drainage);
+                    wetMean[band] += PlanningGrid.RainWeight(grid.Rain[cell]);
+                }
+            }
+
+            var line = new StringBuilder("Planning grid by height above sea level (land cells / cells draining enough for a river or starting a hill stream / largest drainage km² / mean rain weight): ");
+            for (int band = 0; band < bands.Length; band++)
+            {
+                line.Append($"{(band > 0 ? "; " : string.Empty)}{bands[band]}+: {land[band]} / {rivers[band]} / {largest[band]:0.##} / {(land[band] > 0 ? wetMean[band] / land[band] : 0):0.##}");
+            }
+
+            return line.Append('.').ToString();
+        }
+
+        /// <summary>Map of the tile's planning grid: land height, sea, cells that drain enough for a river, planned points.</summary>
+        private static void DrawGrid(RiverTile tile, double minDrainageKm2, string path)
+        {
+            PlanningGrid grid = tile.Grid;
+            int width = grid.Width;
+            int height = grid.Height;
+            var rgb = new byte[width * height * 3];
+            for (int cell = 0; cell < width * height; cell++)
+            {
+                double above = grid.Heights[cell] - tile.SeaLevel;
+                byte grey = (byte)Math.Clamp(60 + above * 195 / 160, 0, 255);
+                (byte r, byte g, byte b) colour = grid.Sea[cell] ? ((byte)20, (byte)40, (byte)110)
+                    : grid.WetDrainageKm2 != null && grid.WetDrainageKm2[cell] >= minDrainageKm2 ? ((byte)0, (byte)200, (byte)220)
+                    : (grey, grey, grey);
+                rgb[cell * 3] = colour.r;
+                rgb[cell * 3 + 1] = colour.g;
+                rgb[cell * 3 + 2] = colour.b;
+            }
+
+            for (int p = 0; p < tile.PointCount; p++)
+            {
+                int cell = grid.CellAt(tile.X[p], tile.Z[p]);
+                if (cell >= 0)
+                {
+                    rgb[cell * 3] = 230;
+                    rgb[cell * 3 + 1] = 30;
+                    rgb[cell * 3 + 2] = 30;
+                }
+            }
+
+            PngWriter.Write(path, width, height, rgb);
+        }
+
+        /// <summary>
+        /// Side view of the target river's chain from its start to its end: bed (brown), water (blue) and the ground
+        /// cut away above it (tan) along the river, 2 pixels per block of height, with the tested area marked in grey.
+        /// </summary>
+        private void DrawProfile(RiverTile tile, int point, GeneratedArea area, string path)
+        {
+            int chain = ChainOf(tile, point);
+            if (chain < 0)
+            {
+                return;
+            }
+
+            int start = tile.ChainStart[chain];
+            int count = tile.ChainEnd(chain) - start;
+            int low = int.MaxValue;
+            int high = int.MinValue;
+            for (int p = start; p < start + count; p++)
+            {
+                low = Math.Min(low, Math.Min(tile.GroundY[p], tile.WaterY[p]));
+                high = Math.Max(high, Math.Max(tile.GroundY[p], tile.WaterY[p]));
+            }
+
+            const int Scale = 2;
+            int width = Math.Clamp(count, 2, 4000);
+            int height = Math.Clamp((high - low + 8) * Scale, 32, 1200);
+            var rgb = new byte[width * height * 3];
+            for (int column = 0; column < width; column++)
+            {
+                int p = start + (int)((long)column * count / width);
+                bool inArea = tile.X[p] >= area.OriginX && tile.X[p] < area.OriginX + area.Side && tile.Z[p] >= area.OriginZ && tile.Z[p] < area.OriginZ + area.Side;
+                for (int row = 0; row < height; row++)
+                {
+                    int y = high + 4 - row / Scale;
+                    int bedTop = tile.WaterY[p] - tile.Depth[p];
+                    (byte r, byte g, byte b) colour = y <= bedTop ? ((byte)120, (byte)90, (byte)60)
+                        : y <= tile.WaterY[p] ? ((byte)40, (byte)110, (byte)255)
+                        : y <= tile.GroundY[p] ? ((byte)200, (byte)170, (byte)130)
+                        : inArea ? ((byte)215, (byte)215, (byte)215) : ((byte)245, (byte)245, (byte)245);
+                    if (y == tile.SeaLevel - 1 && y > tile.WaterY[p] && y > tile.GroundY[p])
+                    {
+                        colour = ((byte)20, (byte)40, (byte)110);
+                    }
+
+                    int pixel = (row * width + column) * 3;
+                    rgb[pixel] = colour.r;
+                    rgb[pixel + 1] = colour.g;
+                    rgb[pixel + 2] = colour.b;
+                }
+            }
+
+            PngWriter.Write(path, width, height, rgb);
         }
 
         private static bool SameChain(RiverTile tile, int a, int b)
@@ -569,7 +810,7 @@ namespace RealisticRivers.Testing
                     }
                     else
                     {
-                        double shade = Math.Clamp((surface - seaLevel) / 80.0, 0, 1);
+                        double shade = Math.Clamp((surface - seaLevel) / 160.0, 0, 1);
                         colour = river.Found
                             ? ((byte)(190 + 40 * shade), (byte)(170 + 40 * shade), (byte)(120 + 40 * shade))
                             : ((byte)(70 + 120 * shade), (byte)(120 + 80 * shade), (byte)(60 + 100 * shade));
@@ -603,6 +844,10 @@ namespace RealisticRivers.Testing
             string name = $"testrun_{target}_{centreX}_{centreZ}";
             DrawPlan(area, rgb);
             PngWriter.Write(Path.Combine(folder, name + ".png"), side, side, rgb);
+            if (targetTile != null && targetPoint >= 0)
+            {
+                DrawProfile(targetTile, targetPoint, area, Path.Combine(folder, name + "_profile.png"));
+            }
 
             var summary = new StringBuilder();
             summary.AppendLine($"Realistic Rivers test run around x {centreX}, z {centreZ}: {generated} of {side * side} columns generated.");
@@ -637,12 +882,29 @@ namespace RealisticRivers.Testing
                 summary.AppendLine($"Shore beside the water: {100.0 * shoreSteps[0] / shoreSides:0.#}% level with the water, {100.0 * shoreSteps[1] / shoreSides:0.#}% one block up, {100.0 * shoreSteps[2] / shoreSides:0.#}% two or more blocks up ({shoreSides} edges).");
             }
 
+            RiverTile heightTile = planner.Tiles.GetForBlock(centreX, centreZ);
+            summary.AppendLine(HeightSummary(heightTile));
+            summary.AppendLine(GridHeightSummary(heightTile, planner.World.MinDrainageKm2, planner.World.HillStreams));
+            DrawGrid(heightTile, planner.World.MinDrainageKm2, Path.Combine(folder, name + "_grid.png"));
+            summary.AppendLine($"Planning grid of the tile: {Path.Combine(folder, name + "_grid.png")} (grey = land by height, white at 160 blocks up; dark blue = sea and lakes; cyan = grid cells draining at least {planner.World.MinDrainageKm2:0.##} km², where rivers start; red = planned river points).");
+            if (targetTile != null && targetPoint >= 0)
+            {
+                int chain = ChainOf(targetTile, targetPoint);
+                int first = targetTile.ChainStart[chain];
+                int last = targetTile.ChainEnd(chain) - 1;
+                summary.AppendLine($"Target river from its start to its end: {(last - first) * planner.World.SampleSpacing} blocks, water from {targetTile.WaterY[first] - seaLevel} to {targetTile.WaterY[last] - seaLevel} blocks above sea level. Profile: {Path.Combine(folder, name + "_profile.png")} (brown = bed, blue = water, tan = ground cut away for the channel, grey = tested area, 2 pixels per block).");
+            }
+
             summary.AppendLine(TileSeams.Describe(planner.Tiles, planner.Tiles.TileXOf(centreX), planner.Tiles.TileXOf(centreZ), SeamMinWidth));
             RiverTile centreTile = planner.Tiles.GetForBlock(centreX, centreZ);
             summary.AppendLine(centreTile.StitchSummary != null
                 ? $"Stitching of tile {centreTile.TileX},{centreTile.TileZ} to its neighbours: {centreTile.StitchSummary}."
                 : $"Tile {centreTile.TileX},{centreTile.TileZ} keeps its own plan{(planner.World.StitchTiles ? "; its neighbours take its rivers along the shared edges" : " (tiles are not stitched in this world)")}.");
             summary.AppendLine($"Water above sea level outside any planned river or bank: {strayWater} columns, {strayNearRivers} of them within {LeakReach} blocks of a bank (possible leaks; the rest are vanilla ponds and springs).");
+            long pondsFilled = api.ModLoader.GetModSystem<RiverPondFillSystem>()?.ColumnsFilled ?? 0;
+            summary.AppendLine(planner.World.FillRaisedPonds
+                ? $"Raised pond columns filled beside rivers since the server started: {pondsFilled}."
+                : "Raised ponds beside rivers are not filled in this world.");
             if (compared > 0)
             {
                 summary.AppendLine($"Erosion away from rivers: {100.0 * erodedColumns / compared:0.#}% of sampled columns lowered, mean {(double)totalErosionCut / compared:0.#} blocks, deepest {maxErosionCut}.");

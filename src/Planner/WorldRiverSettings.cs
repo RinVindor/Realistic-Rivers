@@ -15,7 +15,7 @@ namespace RealisticRivers.Planner
         public const string SaveKey = "realisticrivers:worldsettings";
 
         /// <summary>Layout version of the stored settings.</summary>
-        public const int CurrentVersion = 8;
+        public const int CurrentVersion = 15;
 
         public int Version { get; set; } = CurrentVersion;
 
@@ -87,6 +87,70 @@ namespace RealisticRivers.Planner
         /// Worlds whose settings were locked before this existed keep their ponds open to the river.
         /// </summary>
         public bool PondBanks { get; set; } = true;
+
+        /// <summary>
+        /// River bends are eased to a radius of at least two channel widths. Worlds whose settings were locked before
+        /// this existed keep their tighter bends, so their new chunks match the old ones.
+        /// </summary>
+        public bool LimitBends { get; set; } = true;
+
+        /// <summary>
+        /// A delta builds where the river first enters a large lake or the sea, with its apex on land, instead of at the
+        /// river's last stretch of land (which could put the apex in a lake upstream). Worlds whose settings were locked
+        /// before this existed keep the old placement.
+        /// </summary>
+        public bool DeltasIntoFirstLake { get; set; } = true;
+
+        /// <summary>
+        /// Where a stitched tile keeps one of its own rivers near an edge, the river is cut where it comes alongside a
+        /// neighbouring tile's river, so no two rivers run side by side in one valley. Worlds whose settings were locked
+        /// before this existed keep both.
+        /// </summary>
+        public bool TrimAlongside { get; set; } = true;
+
+        /// <summary>
+        /// Delta branches fan out towards the open water seen from the split and cross coastal ponds, and the split may
+        /// lie beyond a pond. Worlds whose settings were locked before this existed keep the earlier deltas.
+        /// </summary>
+        public bool SeawardDeltas { get; set; } = true;
+
+        /// <summary>
+        /// Small ponds (less than 1 km² on the planning grid) within 64 blocks of a flowing river are filled in with
+        /// ground, so the river runs through dry land instead of a field of still pools. Large lakes and the sea are
+        /// kept. Worlds whose settings were locked before this existed keep their ponds.
+        /// </summary>
+        public bool FillPonds { get; set; } = true;
+
+        /// <summary>
+        /// Ponds above sea level that vanilla places after the terrain (in hollows beside a river) are filled in too,
+        /// and the edge of the filled band wanders with noise instead of a fixed 64-block line. Worlds whose settings
+        /// were locked before this existed keep the earlier fill.
+        /// </summary>
+        public bool FillRaisedPonds { get; set; } = true;
+
+        /// <summary>
+        /// A river crossing a lake under 1 km² flows through it as a channel cut in the lake bed, with the pond filled
+        /// in beside it, instead of losing its banks and current for the crossing (which left straight-edged strips of
+        /// fill where the lake crossing met the banked river). Worlds whose settings were locked before this existed
+        /// keep still water across small lakes.
+        /// </summary>
+        public bool SmallLakesFlow { get; set; } = true;
+
+        /// <summary>
+        /// Streams also start on steep ground from a small drainage area (drainage times slope squared, see
+        /// <see cref="RealisticRivers.Core.ChannelHeads"/>), so hills and mountains get streams running down them instead
+        /// of rivers that only begin on the lowland. Worlds whose settings were locked before this existed keep rivers
+        /// from <see cref="MinDrainageKm2"/> only.
+        /// </summary>
+        public bool HillStreams { get; set; } = true;
+
+        /// <summary>
+        /// Ponds beside rivers are filled whole or not at all: a pond is filled when any part of it comes within a few
+        /// blocks of a flowing river, with the soil, sand or gravel of its own shore, and stones and plants standing in
+        /// it go with the water. Where a river steps down two or more blocks, falling water hangs over the step as a
+        /// waterfall. Worlds whose settings were locked before this existed keep the earlier fill and bare steps.
+        /// </summary>
+        public bool WholePonds { get; set; } = true;
 
         /// <summary>Distance between planned points along a river, in blocks.</summary>
         public int SampleSpacing { get; set; } = 8;
@@ -175,6 +239,50 @@ namespace RealisticRivers.Planner
                 settings.StitchTiles = false;
             }
 
+            if (settings.Version < 15)
+            {
+                // Locked before whole-pond filling and waterfalls.
+                settings.WholePonds = false;
+            }
+
+            if (settings.Version < 14)
+            {
+                // Locked before streams started on steep ground.
+                settings.HillStreams = false;
+            }
+
+            if (settings.Version < 13)
+            {
+                // Locked before rivers flowed through small lakes.
+                settings.SmallLakesFlow = false;
+            }
+
+            if (settings.Version < 12)
+            {
+                // Locked before raised ponds were filled and the fill edge wandered.
+                settings.FillRaisedPonds = false;
+            }
+
+            if (settings.Version < 11)
+            {
+                // Locked before ponds beside rivers were filled in.
+                settings.FillPonds = false;
+            }
+
+            if (settings.Version < 10)
+            {
+                // Locked before own rivers alongside a neighbour's were cut.
+                settings.TrimAlongside = false;
+                settings.SeawardDeltas = false;
+            }
+
+            if (settings.Version < 9)
+            {
+                // Locked before bends were eased and deltas moved to the first large lake.
+                settings.LimitBends = false;
+                settings.DeltasIntoFirstLake = false;
+            }
+
             if (settings.Version < 8)
             {
                 // Locked before ponds got banks: ponds there stay open to the river.
@@ -193,7 +301,7 @@ namespace RealisticRivers.Planner
 
         public override string ToString()
         {
-            return $"rivers {(CarveRivers ? "on" : "off")}, from {MinDrainageKm2:0.##} km² of drainage, width x{WidthScale:0.##}, tiles {TileSize} blocks with {Halo}-block margin, {CellSize}-block routing cells, erosion x{ErosionStrength:0.##} (cuts up to {MaxCutDepth} blocks), deltas {(Deltas ? $"from {DeltaMinAreaKm2:0.##} km²" : "off")}, lakes {(LakesDrain ? "drain to the sea" : "end rivers")}, channels {(FollowLand ? "follow low ground" : "keep the planned course")}, tiles {(StitchTiles ? "stitched at their edges" : "planned on their own")}, ponds beside rivers {(PondBanks ? "banked off" : "open")}";
+            return $"rivers {(CarveRivers ? "on" : "off")}, from {MinDrainageKm2:0.##} km² of drainage{(HillStreams ? " (less on steep ground)" : string.Empty)}, width x{WidthScale:0.##}, tiles {TileSize} blocks with {Halo}-block margin, {CellSize}-block routing cells, erosion x{ErosionStrength:0.##} (cuts up to {MaxCutDepth} blocks), deltas {(Deltas ? $"from {DeltaMinAreaKm2:0.##} km²" : "off")}, lakes {(LakesDrain ? "drain to the sea" : "end rivers")}, channels {(FollowLand ? "follow low ground" : "keep the planned course")}, tiles {(StitchTiles ? "stitched at their edges" : "planned on their own")}, ponds beside rivers {(FillPonds ? (FillRaisedPonds ? (SmallLakesFlow ? "filled in, raised ones too, rivers flow through small lakes" : "filled in, raised ones too") : "filled in at sea level") : PondBanks ? "banked off" : "open")}, bends {(LimitBends ? "at least 2 widths" : "not limited")}, deltas {(DeltasIntoFirstLake ? "into the first large lake or sea" : "at the last land")}";
         }
     }
 }

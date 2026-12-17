@@ -28,6 +28,55 @@ namespace RealisticRivers.Core
             return current;
         }
 
+        /// <summary>
+        /// Eases bends tighter than a radius of minWidths channel widths: each such point moves halfway toward the middle
+        /// of its two neighbours, repeated until no bend is too tight or the passes run out. The radius is measured
+        /// through the points reach steps either side, as the test run measures it. The two end points stay where they
+        /// are. Real meanders rarely bend tighter than about two channel widths (Leopold and Wolman 1960, "River
+        /// meanders", GSA Bulletin 71: radius of curvature over width clusters between 2 and 3).
+        /// </summary>
+        public static int LimitBends(List<PathPoint> points, Func<PathPoint, double> width, double minWidths, int reach, int passes)
+        {
+            int moved = 0;
+            for (int pass = 0; pass < passes; pass++)
+            {
+                bool any = false;
+                for (int i = reach; i < points.Count - reach; i++)
+                {
+                    PathPoint a = points[i - reach];
+                    PathPoint b = points[i];
+                    PathPoint c = points[i + reach];
+                    if (Circumradius(a, b, c) >= minWidths * width(b))
+                    {
+                        continue;
+                    }
+
+                    PathPoint before = points[i - 1];
+                    PathPoint after = points[i + 1];
+                    points[i] = new PathPoint(b.X + ((before.X + after.X) / 2 - b.X) * 0.5, b.Z + ((before.Z + after.Z) / 2 - b.Z) * 0.5, b.AreaKm2);
+                    moved++;
+                    any = true;
+                }
+
+                if (!any)
+                {
+                    break;
+                }
+            }
+
+            return moved;
+        }
+
+        /// <summary>Radius of the circle through three points; infinity when they lie on a line.</summary>
+        public static double Circumradius(PathPoint a, PathPoint b, PathPoint c)
+        {
+            double ab = Math.Sqrt((b.X - a.X) * (b.X - a.X) + (b.Z - a.Z) * (b.Z - a.Z));
+            double bc = Math.Sqrt((c.X - b.X) * (c.X - b.X) + (c.Z - b.Z) * (c.Z - b.Z));
+            double ca = Math.Sqrt((a.X - c.X) * (a.X - c.X) + (a.Z - c.Z) * (a.Z - c.Z));
+            double twiceArea = Math.Abs((b.X - a.X) * (c.Z - a.Z) - (c.X - a.X) * (b.Z - a.Z));
+            return twiceArea <= 1e-9 ? double.PositiveInfinity : ab * bc * ca / (2 * twiceArea);
+        }
+
         /// <summary>Points every <paramref name="spacing"/> blocks along the line, always including both ends.</summary>
         public static List<PathPoint> Resample(List<PathPoint> points, double spacing)
         {

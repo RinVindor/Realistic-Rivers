@@ -57,6 +57,13 @@ namespace RealisticRivers.Planner
         /// <summary>What stitching to the neighbouring tiles' plans did, or null for a tile that keeps its own plan.</summary>
         public string StitchSummary { get; set; }
 
+        /// <summary>
+        /// When set, a river crossing a lake smaller than <see cref="KeptLakeKm2"/> counts as flowing there (its channel is
+        /// cut through the lake bed and the pond around it is filled like any pond beside a river); only large lakes and the
+        /// sea are still water on the river's course.
+        /// </summary>
+        public bool SmallLakesFlow { get; set; }
+
         private readonly Dictionary<int, int[]> segmentsByChunk;
 
         /// <summary>Downstream direction at each point, averaged over the points either side so it turns smoothly.</summary>
@@ -121,7 +128,7 @@ namespace RealisticRivers.Planner
         /// The river reaching a block column: of all segments listed for its chunk, the one whose channel edge is
         /// nearest. Columns outside this tile find nothing.
         /// </summary>
-        public RiverColumn Query(int blockX, int blockZ)
+        public RiverColumn Query(int blockX, int blockZ, double reach = ChannelShape.BankReach)
         {
             var result = new RiverColumn();
             if (!Contains(blockX, blockZ) || !segmentsByChunk.TryGetValue(ChunkKey(TerrainFloorDiv(blockX), TerrainFloorDiv(blockZ)), out int[] segments))
@@ -148,7 +155,7 @@ namespace RealisticRivers.Planner
                     result.WaterY = WaterY[nearer];
                     result.Depth = (int)Math.Round(Depth[start] + (Depth[end] - Depth[start]) * t);
                     result.Point = nearer;
-                    result.InLake = InWater(start) && InWater(end);
+                    result.InLake = InWater(start) && InWater(end) && (!SmallLakesFlow || InLargeWater((int)X[start], (int)Z[start]) || InLargeWater((int)X[end], (int)Z[end]));
                     double dx = flowX[start] + (flowX[end] - flowX[start]) * t;
                     double dz = flowZ[start] + (flowZ[end] - flowZ[start]) * t;
                     double length = Math.Sqrt(dx * dx + dz * dz);
@@ -157,13 +164,26 @@ namespace RealisticRivers.Planner
                 }
             }
 
-            if (result.Found && result.DistanceFromEdge > ChannelShape.BankReach)
+            if (result.Found && result.DistanceFromEdge > reach)
             {
                 result.Found = false;
             }
 
             return result;
         }
+
+        /// <summary>
+        /// True when a block column lies in a lake of at least <see cref="KeptLakeKm2"/> or the sea on the planning grid
+        /// (water that pond filling leaves alone).
+        /// </summary>
+        public bool InLargeWater(int blockX, int blockZ)
+        {
+            int cell = Grid.CellAt(blockX + 0.5, blockZ + 0.5);
+            return cell >= 0 && Grid.LargeWaterCells(KeptLakeKm2)[cell];
+        }
+
+        /// <summary>Smallest lake, in km², that pond filling keeps (the same size that counts as a lake for river routing).</summary>
+        public const double KeptLakeKm2 = RiverTilePlanner.MinOutletLakeKm2;
 
         /// <summary>True when the plan's ground at a point lies under the level of lakes and the sea.</summary>
         public bool InWater(int point)
@@ -265,7 +285,7 @@ namespace RealisticRivers.Planner
         private Dictionary<int, int[]> IndexSegments()
         {
             var lists = new Dictionary<int, List<int>>();
-            double reach = ChannelShape.BankReach + 1;
+            double reach = Math.Max(ChannelShape.BankReach, ChannelShape.PondFillMaxReach) + 1;
             for (int chain = 0; chain < ChainStart.Length; chain++)
             {
                 int end = ChainEnd(chain);

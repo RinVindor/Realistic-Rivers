@@ -1,5 +1,51 @@
 # Changelog
 
+## 0.8.13
+- Rivers beside big ponds and lakes get a shore again. In 0.8.12 a pond too big to fill whole was left untouched, so lowland rivers ran straight against still water. Now a pond too big to fill (over about 1,600 columns) has only the strip along a flowing river filled, 10 to 22 blocks wide with a wandering edge, using the soil of the dry shore nearby, and the rest stays as a lake. Small ponds are still filled whole or not at all. Worlds with `WholePonds` only.
+
+## 0.8.12
+- Ponds beside rivers are filled whole or not at all, and only when they crowd the river: a pond is filled when any part of it lies within 6 blocks of a flowing river (before, every pond column within 38 to 90 blocks was filled, which could cut a pond in half far from the river). Ponds bigger than about 40 by 40 blocks stay as lakes.
+- The fill matches the shore. Each filled column takes the top block and the block under it from the nearest dry shore columns around that pond, mixing where the shore changes: peat beside peat, sandy soil beside sandy soil, sand beside sand. Before, the pond's own wet gravel floor was used. Loose stones and plants standing in the pond go with the water, so no single water holes are left around them.
+- Waterfalls: where a stream steps down two blocks or more, falling water hangs over the step from the upper water to the lower, so the water pours over the edge instead of stopping at a bare wall.
+- Locked into each world (`WholePonds`); older worlds keep their earlier ponds and steps.
+
+## 0.8.11
+- Hill streams keep their water. A boulder dropped into a steep stream one block deep took the whole of its water, so steep hill streams were left with dry gaps. Boulders now need water at least two blocks deep (worlds with hill streams only).
+- Test run: the river profile shows the bed, the water and the ground cut away above it (the water was hidden behind the old ground line); the planning grid line counts hill stream starts; the map's land shading runs to 160 blocks above sea level so plateaus show their relief.
+
+## 0.8.10
+- Streams now start in the hills. Rivers used to begin only where 0.5 km² of land drains to one spot, and vanilla's hills are scattered knobs that never gather that much before reaching the lowland, so every river began within 9 blocks of sea level and only ran past the hills. Now a stream also begins where the ground is steep enough for its drainage, following the channel-head rule real streams follow (drainage area times slope squared, Montgomery and Dietrich 1988): on a steep hillside from as little as 0.02 km². These hill streams are 1 to 2 blocks wide and run down into the rivers below. Locked into each world (`HillStreams`); older worlds keep their rivers.
+- Test run: the `descent` target also finds streams under 2 blocks wide.
+
+## 0.8.9
+- Test run: reports the tile's planning grid by height above sea level (land, cells draining enough for a river, largest drainage, rain) and writes a map of the grid (`*_grid.png`), to find out why no river starts in the hills. No change to generation.
+
+## 0.8.8
+- Test run: new target `descent` goes to the river whose water drops most over about a kilometre of its course. Every test run now reports how high the tile's land and rivers reach (highest land, highest river water, highest river start, and the share of river points 10, 20, 40 and 80 blocks above sea level), and writes a side view of the target river from its start to its end (`*_profile.png`). No change to generation.
+
+## 0.8.7
+- Rivers flow straight through small lakes. Where a river crossed a lake under 1 km², it lost its banks and current for the crossing, and the pond fill beside the river stopped in a straight line wherever the crossing began, leaving straight-edged strips and wedges of land in the lake. Now the river keeps its channel and current through a small lake, and the lake is filled in beside it like any other pond, with the same soft edge. Large lakes and the sea are crossed as still water as before. Locked into each world (`SmallLakesFlow`); older worlds keep their crossings.
+
+## 0.8.6
+- Raised ponds beside rivers are filled in too. Vanilla drops small ponds into hollows after the land is shaped, many of them above sea level, and 0.8.5 only filled the sea-level ones. A new step at the start of the vegetation pass, when every pond reaching into a chunk is in place, fills still pond water (and pond ice) beside a flowing river with the pond floor's own soil, sand or gravel, grassed on top where it is soil. Plants then grow on it as usual.
+- The filled band has a soft edge. Its width wanders between about 38 and 90 blocks from the channel, and the line between filled ponds and kept lakes wanders by up to 64 blocks, so the fill no longer leaves a straight 64-block arc or squares along the planning grid.
+- Locked into each world (`FillRaisedPonds`); worlds started with 0.8.5 keep its fill.
+
+## 0.8.5
+- Small ponds beside rivers are filled in. Vanilla scatters many small sea-level hollows full of still water over lowlands, and a river cut through them ran through a field of pools. Now any pond within 64 blocks of a flowing river is filled with ground level with the river's water (vanilla then puts its usual soil on top), so the river runs through dry land. Lakes of 1 km² or more and the sea are kept, and rivers still flow into and out of them. Locked into each world (`FillPonds`); older worlds keep their ponds.
+
+## 0.8.4
+- No more twin rivers along tile edges. Where a tile keeps one of its own rivers near an edge because the neighbouring tile's plan has no match for it, that river now ends where it comes alongside one of the neighbour's rivers and joins it. Before, the two could run side by side in one valley for hundreds of blocks, sometimes flowing opposite ways.
+- Delta branches fan out towards the open water seen from the split, instead of along the river's last heading, which could run along the shore. They cross small coastal ponds instead of stopping in the first one, and the split may lie beyond a pond. The biggest rivers, which often met a pond first, now get deltas again.
+- Both locked into each world (`TrimAlongside`, `SeawardDeltas`); older worlds keep their earlier shapes.
+- Test run: the stitching line reports how many own rivers were cut where they ran alongside a neighbour's.
+
+## 0.8.3
+- No more hairpin bends: river bends are eased to a radius of at least two channel widths, the tightest real meanders keep (Leopold and Wolman 1960). Big lowland rivers had a few bends of only 1.2 to 1.5 widths where meanders added to a curve in the valley.
+- Deltas build where a river first reaches a large lake or the sea (at least 512 blocks of water along its course), with the split on dry land before it. Before, a river that crossed a lake on its way to the sea put the split of its sea delta inside that lake, so the branches were stubs a few blocks long. Past the lake the river keeps its full size; like real rivers that drop their sediment in a lake, it builds no second delta at the sea. Small ponds on the way don't count.
+- Both locked into each world (`LimitBends`, `DeltasIntoFirstLake`); older worlds keep their earlier shapes.
+- Delta scan: new outcome "no room" for a river whose split would land in water.
+
 ## 0.8.2
 - Ponds beside a river no longer open straight into it. Where a pond touches a flowing river, the edge of the pond next to the channel is built up into a bank three blocks wide, level with the river's water, so still pond water and moving river water no longer meet. Rivers still flow into and out of the larger lakes on their course, where the lake water stays still as before. Locked into each world (`PondBanks`); worlds started with an earlier version keep their ponds open.
 - The `delta` test run target now goes to the delta of the largest river within its search area instead of the nearest one.

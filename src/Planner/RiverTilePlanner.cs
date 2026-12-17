@@ -93,7 +93,8 @@ namespace RealisticRivers.Planner
 
         private static void PlanRivers(TerrainSampler sampler, WorldRiverSettings world, PlanningGrid grid, int tileOriginX, int tileOriginZ, int tileSize, RiverTileBuilder points, int threads, CancellationToken cancel)
         {
-            List<RiverChain> chains = RiverNetwork.ExtractChains(grid.Receivers, grid.Outlets, grid.WetDrainageKm2, world.MinDrainageKm2);
+            bool[] heads = world.HillStreams ? ChannelHeads.Find(grid.Width, grid.Heights, grid.Receivers, grid.WetDrainageKm2, grid.Outlets, grid.CellSize) : null;
+            List<RiverChain> chains = RiverNetwork.ExtractChains(grid.Receivers, grid.Outlets, grid.WetDrainageKm2, world.MinDrainageKm2, heads);
             bool[] needed = ChainsReachingTile(chains, grid, tileOriginX, tileOriginZ, tileSize);
 
             // Centre lines, parents first so a tributary can end exactly on its parent's line.
@@ -131,7 +132,7 @@ namespace RealisticRivers.Planner
                 }
 
                 List<PathPoint> resampled = smooth.Count >= 2 ? Polyline.Resample(smooth, world.SampleSpacing) : smooth;
-                lines[i] = Meander(resampled, world, sampler.Settings.Seed, chain.Parent >= 0);
+                lines[i] = EaseBends(Meander(resampled, world, sampler.Settings.Seed, chain.Parent >= 0), world);
             }
 
             int seaLevel = sampler.Settings.SeaLevel;
@@ -161,11 +162,11 @@ namespace RealisticRivers.Planner
                     }
 
                     var mouth = new DeltaPlanner.MouthReport();
-                    List<DeltaPlanner.Distributary> branches = DeltaPlanner.Plan(lines[i], grid, seaLevel, world.SampleSpacing, world.WidthScale, sampler.Settings.Seed + i, world.DeltaMinAreaKm2, mouth);
+                    List<DeltaPlanner.Distributary> branches = DeltaPlanner.Plan(lines[i], grid, seaLevel, world.SampleSpacing, world.WidthScale, sampler.Settings.Seed + i, world.DeltaMinAreaKm2, mouth, world.DeltasIntoFirstLake, world.SeawardDeltas);
                     points.Mouths.Add(mouth);
                     for (int b = 0; b < branches.Count; b++)
                     {
-                        allLines.Add(Meander(branches[b].Line, world, sampler.Settings.Seed + 977 * (b + 1), false));
+                        allLines.Add(EaseBends(Meander(branches[b].Line, world, sampler.Settings.Seed + 977 * (b + 1), false), world));
                         deltaParent.Add(i);
                         deltaApex.Add(branches[b].ApexIndex);
                     }
@@ -365,6 +366,20 @@ namespace RealisticRivers.Planner
         /// small streams, whose wavelength is held at two routing cells, do not turn into tight zigzags.
         /// </summary>
         private const double MaxSwingPerWavelength = 0.15;
+
+        /// <summary>Smallest bend radius, in channel widths, that <see cref="EaseBends"/> leaves (see <see cref="Polyline.LimitBends"/>).</summary>
+        private const double MinBendWidths = 2;
+
+        /// <summary>Eases bends tighter than <see cref="MinBendWidths"/> when the world asks for it.</summary>
+        private static List<PathPoint> EaseBends(List<PathPoint> line, WorldRiverSettings world)
+        {
+            if (world.LimitBends && line.Count > 6)
+            {
+                Polyline.LimitBends(line, p => Math.Max(1, RiverHydraulics.Width(RiverHydraulics.Discharge(p.AreaKm2)) * world.WidthScale), MinBendWidths, 3, 200);
+            }
+
+            return line;
+        }
 
         private static List<PathPoint> Meander(List<PathPoint> line, WorldRiverSettings world, int seed, bool endOnParent)
         {

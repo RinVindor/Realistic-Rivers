@@ -10,13 +10,28 @@ namespace RealisticRivers.Core
         /// junction the branch with the larger drainage continues; the others end there. Chains are returned so that
         /// every chain comes after the chain it flows into.
         /// </summary>
-        public static List<RiverChain> ExtractChains(int[] receivers, bool[] isWater, double[] area, double minArea)
+        /// <param name="heads">Optional extra cells where streams start (see <see cref="ChannelHeads"/>); every cell
+        /// downstream of one is a river cell too.</param>
+        public static List<RiverChain> ExtractChains(int[] receivers, bool[] isWater, double[] area, double minArea, bool[] heads = null)
         {
             int count = receivers.Length;
             var isRiver = new bool[count];
             for (int i = 0; i < count; i++)
             {
                 isRiver[i] = receivers[i] != FlowRouting.NoReceiver && area[i] >= minArea;
+            }
+
+            if (heads != null)
+            {
+                for (int start = 0; start < count; start++)
+                {
+                    int cell = start;
+                    while (heads[start] && cell != FlowRouting.NoReceiver && receivers[cell] != FlowRouting.NoReceiver && !isRiver[cell] && (isWater == null || !isWater[cell]))
+                    {
+                        isRiver[cell] = true;
+                        cell = receivers[cell];
+                    }
+                }
             }
 
             // The donor with the largest drainage continues through each cell; ties go to the lower index so the
