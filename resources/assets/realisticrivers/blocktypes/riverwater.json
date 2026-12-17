@@ -1,7 +1,7 @@
 {
 	"code": "riverwater",
 	"classByType": {
-		"riverwater-*-*-d-*": "BlockWaterfall",
+		"riverwater-*-*-d-*": "BlockWater",
 		"riverwater-*-*-still-*": "BlockWater",
 		"*": "RealisticRivers.RiverWater"
 	},
