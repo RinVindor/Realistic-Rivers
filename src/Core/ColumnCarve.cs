@@ -89,7 +89,7 @@ namespace RealisticRivers.Core
         /// </summary>
         /// With fillPonds (the caller has checked the column is a small pond within reach of a flowing river), the pond
         /// is filled in with ground level with the river's water.
-        public static ColumnCarve Decide(RiverColumn river, int groundY, int seaLevel, bool pondBanks = false, bool fillPonds = false)
+        public static ColumnCarve Decide(RiverColumn river, int groundY, int seaLevel, bool pondBanks = false, bool fillPonds = false, bool keepNearShoreWater = false)
         {
             var result = new ColumnCarve { SolidTop = groundY, WaterTop = -1 };
             if (!river.Found)
@@ -98,10 +98,11 @@ namespace RealisticRivers.Core
             }
 
             int lakeLevel = seaLevel - 1;
-            if (river.JoinsWater && river.InLake && river.NearShore && groundY >= lakeLevel)
+            if (river.JoinsWater && river.InLake && river.NearShore && (groundY >= lakeLevel || keepNearShoreWater))
             {
-                // The plan put the shore here but the real ground is still land: keep cutting the river, at the lake's
-                // level, until it meets the real water.
+                // The plan put the shore here but the real ground may still be land: keep cutting the river, at the
+                // lake's level, until it meets the real water. Ground under water now can still be raised later by
+                // the soil pass in dry climates, so with keepNearShoreWater it is kept under flowing water too.
                 river.InLake = false;
                 river.JoinsWater = false;
                 river.WaterY = Math.Max(river.WaterY, lakeLevel);

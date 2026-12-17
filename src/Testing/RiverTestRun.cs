@@ -1495,13 +1495,13 @@ namespace RealisticRivers.Testing
                     return string.Empty;
                 }
 
-                var look = new StringBuilder(" Look at:");
+                var spotList = new StringBuilder(" Look at:");
                 foreach ((int X, int Y, int Z, string Note) spot in spots)
                 {
-                    look.Append($" /tp ={spot.X} ={spot.Y} ={spot.Z}{(spot.Note != null ? $" ({spot.Note})" : string.Empty)};");
+                    spotList.Append($" /tp ={spot.X} ={spot.Y} ={spot.Z}{(spot.Note != null ? $" ({spot.Note})" : string.Empty)};");
                 }
 
-                return look.ToString().TrimEnd(';');
+                return spotList.ToString().TrimEnd(';');
             }
         }
 

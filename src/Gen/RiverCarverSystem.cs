@@ -134,6 +134,7 @@ namespace RealisticRivers.Gen
             bool fillPonds = planner.World.FillPonds && !planner.World.WholePonds;
             bool waterfalls = planner.World.WholePonds;
             bool feathered = planner.World.FillRaisedPonds;
+            bool marshFlow = planner.World.MarshFlow;
 
             for (int localZ = 0; localZ < ChunkSize; localZ++)
             {
@@ -149,7 +150,7 @@ namespace RealisticRivers.Gen
                         fillHere = false;
                     }
 
-                    ColumnCarve carve = ColumnCarve.Decide(river, groundY, seaLevel, pondBanks, fillHere);
+                    ColumnCarve carve = ColumnCarve.Decide(river, groundY, seaLevel, pondBanks, fillHere, marshFlow);
                     if (carve.KeepUnderwater)
                     {
                         // Already under a pond: nothing to cut, but the water must survive vanilla's soil pass.

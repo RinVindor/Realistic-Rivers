@@ -304,6 +304,12 @@ namespace RealisticRivers.Planner
             return zone >= 0 && zone != side ? zone : -1;
         }
 
+        /// <summary>Furthest apart, in blocks, two neighbours' river ends at a corner diagonal can be and still be joined. Not in a source.</summary>
+        private const double CornerJoinReach = 192;
+
+        /// <summary>Most the joined river's water may start above the other's, in blocks. Not in a source.</summary>
+        private const int CornerJoinRise = 2;
+
         /// <summary>
         /// Joins each neighbour's river that leaves its band across a corner square's diagonal to the other neighbour's
         /// matching river coming out of the diagonal there, easing the second onto the first, so the river runs on
@@ -327,8 +333,10 @@ namespace RealisticRivers.Planner
                         continue;
                     }
 
+                    // Only rivers the two plans nearly agree on: close together, and the second no higher than the
+                    // first (easing would otherwise drop the second river's whole water below its own ground).
                     double d = Distance(from.Line, from.Line.Count - 1, to.Line, 0);
-                    if (d <= JoinReach)
+                    if (d <= CornerJoinReach && to.Line.WaterY[0] <= from.Line.WaterY[from.Line.Count - 1] + CornerJoinRise)
                     {
                         candidates.Add((d, from, to));
                     }

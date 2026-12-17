@@ -6,6 +6,12 @@
 - Story locations stand on level ground: where the game forces a landform for one, the mod levels the ground there and eases it back into the land around it.
 - New command `/realisticrivers terrain` and automatic test target `terrain`: generates the land around a position and reports which terrain made it, heights, land share, ground cover, rocks, caves and ores, with a map.
 
+## 0.8.26
+- The outlet river between a lake and the sea is cut again (0.8.25 left some uncut): a course's wet stretches are joined as before, and only those holding no long run under water are run through as marsh pools.
+- Corner joins only link rivers whose ends lie within 192 blocks and whose second river starts no higher than the first; wider joins pulled river water below the ground in hills. Both under the 0.8.24/0.8.25 world settings, which no released world has.
+- Near where a river meets a lake, ground that is under water when the river is cut is kept under the river's flowing water, because the soil pass can raise it into land afterwards in dry climates and leave the river stopping short.
+- Test run: `/tp` heights come from the ground height.
+
 ## 0.8.25
 - Small streams no longer vanish into strings of marsh pools on flat land near the water level. A course now counts as reaching a lake or the sea only where at least 6 planned points in a row (about 50 blocks) lie under water; shorter wet stretches are run through as a flowing stream. Locked into each world (`MarshFlow`); older worlds keep their channels.
 - Test run: a new line counts planned points left uncut as lake or sea that are dry land in the world, with `/tp` spots.
