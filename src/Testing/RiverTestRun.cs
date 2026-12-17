@@ -846,7 +846,7 @@ namespace RealisticRivers.Testing
                         }
                         else
                         {
-                            levelSpots.Add(x, Math.Max(surface, river.WaterY) + 3, z, $"dry, planned water at {river.WaterY}");
+                            levelSpots.Add(x, Math.Max(area.GroundY[column], river.WaterY) + 3, z, $"dry, planned water at {river.WaterY}");
                         }
 
                         colour = water ? ((byte)40, (byte)110, (byte)255) : ((byte)230, (byte)30, (byte)30);
@@ -1067,7 +1067,7 @@ namespace RealisticRivers.Testing
                             if (!WetNear(area, localX, localZ))
                             {
                                 lakeDry++;
-                                lakeDrySpots.Add((int)Math.Floor(tile.X[point]), area.SurfaceY[localZ * area.Side + localX] + 3, (int)Math.Floor(tile.Z[point]));
+                                lakeDrySpots.Add((int)Math.Floor(tile.X[point]), area.GroundY[localZ * area.Side + localX] + 3, (int)Math.Floor(tile.Z[point]));
                             }
 
                             inBreak = false;
@@ -1176,7 +1176,7 @@ namespace RealisticRivers.Testing
                                 dry = true;
                                 dryX = blockX;
                                 dryZ = blockZ;
-                                dryY = area.SurfaceY[localZ * area.Side + localX] + 2;
+                                dryY = area.GroundY[localZ * area.Side + localX] + 2;
                             }
                         }
 
