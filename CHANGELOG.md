@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.8.15
+- Test run: reports what whole-pond filling did (ponds found, filled, too far, lakes, lake shore columns) and counts falling water at waterfalls as neither still nor flowing, so waterfalls no longer show up as still water touching the river. No change to generation.
+
 ## 0.8.14
 - Fixes a game crash near waterfalls. The falling river water used the game's waterfall block class, whose splash particles expect four particle settings where the river water has one, so the client crashed a second after a waterfall came into view. Falling river water now uses the plain water class (no splash particles). Worlds made with 0.8.12 or 0.8.13 load safely with this version.
 - Coastal ponds beside rivers are filled too. Vanilla floods low hollows near the coast with salt water, and the whole-pond fill only looked at fresh water, so those ponds stayed against the river banks. Salt-water ponds are now filled the same way, and the shore strip along big ones is filled too; the sea itself and lakes of 1 km² or more are kept.

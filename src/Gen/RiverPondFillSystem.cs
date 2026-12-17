@@ -33,6 +33,26 @@ namespace RealisticRivers.Gen
         private int failuresLogged;
         private long columnsFilled;
 
+        private long pondsSeen;
+        private long pondsFilled;
+        private long pondsTooFar;
+        private long lakesSeen;
+        private long lakeShoreColumns;
+        private long chunksWithoutAccessor;
+
+        /// <summary>Whole-pond filling counts since the server started, for the test run.</summary>
+        public long PondsSeen => Interlocked.Read(ref pondsSeen);
+
+        public long PondsFilled => Interlocked.Read(ref pondsFilled);
+
+        public long PondsTooFar => Interlocked.Read(ref pondsTooFar);
+
+        public long LakesSeen => Interlocked.Read(ref lakesSeen);
+
+        public long LakeShoreColumns => Interlocked.Read(ref lakeShoreColumns);
+
+        public long ChunksWithoutAccessor => Interlocked.Read(ref chunksWithoutAccessor);
+
         /// <summary>Pond columns filled in since the server started.</summary>
         public long ColumnsFilled => Interlocked.Read(ref columnsFilled);
 
@@ -110,8 +130,14 @@ namespace RealisticRivers.Gen
                 return;
             }
 
-            if (tiles.World.WholePonds && blockAccessor != null)
+            if (tiles.World.WholePonds)
             {
+                if (blockAccessor == null)
+                {
+                    Interlocked.Increment(ref chunksWithoutAccessor);
+                    return;
+                }
+
                 FillWholePonds(request.Chunks, tiles, baseX, baseZ);
             }
             else
@@ -205,20 +231,26 @@ namespace RealisticRivers.Gen
                 }
 
                 List<(int X, int Z)> pond = FloodPond(x, z, surface, baseX, baseZ, seen, pos, out bool lake);
+                Interlocked.Increment(ref pondsSeen);
                 if (lake)
                 {
+                    Interlocked.Increment(ref lakesSeen);
                     // Too big to fill: only its shore along a flowing river is filled, so the river runs between
                     // banks of land with the lake beyond, never straight against still water.
                     List<(int X, int Z)> inChunk = FloodInChunk(x, z, surface, baseX, baseZ, seen, pos);
-                    filled += FillPond(LakeShore(tiles, inChunk), surface, pos);
+                    long shoreFilled = FillPond(LakeShore(tiles, inChunk), surface, pos);
+                    Interlocked.Add(ref lakeShoreColumns, shoreFilled);
+                    filled += shoreFilled;
                     continue;
                 }
 
                 if (!TouchesRiver(tiles, pond))
                 {
+                    Interlocked.Increment(ref pondsTooFar);
                     continue;
                 }
 
+                Interlocked.Increment(ref pondsFilled);
                 filled += FillPond(pond, surface, pos);
             }
 

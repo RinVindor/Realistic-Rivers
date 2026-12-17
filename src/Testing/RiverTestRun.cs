@@ -660,6 +660,15 @@ namespace RealisticRivers.Testing
         /// Flow direction of a water block in 15 degree steps clockwise from north (see <see cref="RiverWater.StepIndex"/>),
         /// -1 for still water or none, and whether it is rapid water. Reads the mod's river water and vanilla's water.
         /// </summary>
+        /// <summary>Flow code of falling water.</summary>
+        private const string FallingFlow = "d";
+
+        /// <summary>Direction recorded for falling water (a waterfall's face): neither still nor flowing sideways.</summary>
+        private const sbyte Falling = -2;
+
+        /// <summary>Direction recorded for still water.</summary>
+        private const sbyte Still = -1;
+
         private static (sbyte Direction, bool Rapid) FlowOf(string path)
         {
             if (path == null)
@@ -683,6 +692,11 @@ namespace RealisticRivers.Testing
             else
             {
                 return (-1, false);
+            }
+
+            if (flow == FallingFlow)
+            {
+                return (Falling, rapid);
             }
 
             double? degrees = RiverWaterCodes.Degrees(flow);
@@ -786,7 +800,7 @@ namespace RealisticRivers.Testing
                             channelCovered += area.Water[column] ? 0 : 1;
                             if (!river.InLake)
                             {
-                                stillColumns += area.Flow[column] < 0 ? 1 : 0;
+                                stillColumns += area.Flow[column] == Still ? 1 : 0;
                                 CountFlow(area.Flow[column], area.Rapid[column], river, flow);
                             }
                         }
@@ -905,6 +919,11 @@ namespace RealisticRivers.Testing
             summary.AppendLine(planner.World.FillRaisedPonds
                 ? $"Raised pond columns filled beside rivers since the server started: {pondsFilled}."
                 : "Raised ponds beside rivers are not filled in this world.");
+            RiverPondFillSystem ponds = api.ModLoader.GetModSystem<RiverPondFillSystem>();
+            if (planner.World.WholePonds && ponds != null)
+            {
+                summary.AppendLine($"Whole-pond filling since the server started: {ponds.PondsSeen} ponds found in chunks with rivers, {ponds.PondsFilled} filled whole ({ponds.PondsTooFar} too far from a river), {ponds.LakesSeen} too big (lakes), {ponds.LakeShoreColumns} lake shore columns filled, {ponds.ChunksWithoutAccessor} chunks skipped without the world access.");
+            }
             if (compared > 0)
             {
                 summary.AppendLine($"Erosion away from rivers: {100.0 * erodedColumns / compared:0.#}% of sampled columns lowered, mean {(double)totalErosionCut / compared:0.#} blocks, deepest {maxErosionCut}.");
@@ -1231,7 +1250,7 @@ namespace RealisticRivers.Testing
                         }
 
                         int neighbour = nz * side + nx;
-                        if (!area.Generated[neighbour] || area.WaterY[neighbour] < 0 || area.Flow[neighbour] >= 0 || area.Ice[neighbour] || Math.Abs(area.WaterY[neighbour] - area.WaterY[column]) > 1)
+                        if (!area.Generated[neighbour] || area.WaterY[neighbour] < 0 || area.Flow[neighbour] != Still || area.Ice[neighbour] || Math.Abs(area.WaterY[neighbour] - area.WaterY[column]) > 1)
                         {
                             continue;
                         }
