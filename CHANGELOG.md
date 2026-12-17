@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.25
+- Small streams no longer vanish into strings of marsh pools on flat land near the water level. A course now counts as reaching a lake or the sea only where at least 6 planned points in a row (about 50 blocks) lie under water; shorter wet stretches are run through as a flowing stream. Locked into each world (`MarshFlow`); older worlds keep their channels.
+- Test run: a new line counts planned points left uncut as lake or sea that are dry land in the world, with `/tp` spots.
+
 ## 0.8.24
 - Rivers no longer end where two neighbouring tiles' plans meet at a tile corner. Near a tile's corners the plans of two neighbours meet on a diagonal; a river leaving one neighbour's plan across it is now joined to the other neighbour's matching river instead of stopping. Locked into each world (`JoinCorners`); older worlds keep their rivers.
 - New command `/realisticrivers vanillawater on` turns the mod's river water into the game's own water (loaded chunks, chunks as they load, new rivers), so a world can be played on after removing the mod.

@@ -164,7 +164,17 @@ namespace RealisticRivers.Planner
             return first >= 0 && first == Grid.WaterBodyAt(X[b], Z[b]);
         }
 
-        /// <summary>Points under water, plus short land stretches between two such runs of the same water on one chain.</summary>
+        /// <summary>
+        /// When above 0, a stretch of a course under water counts as reaching a lake or the sea only if at least this many
+        /// planned points in a row are under water; shorter stretches are ponds and marsh pools the river runs through
+        /// as a flowing river. Set before <see cref="ShoreRunPoints"/>.
+        /// </summary>
+        public int MinLakeRunPoints { get; set; }
+
+        /// <summary>
+        /// Points under water (in runs of at least <see cref="MinLakeRunPoints"/> when that is set), plus short
+        /// stretches between two such runs of the same water on one chain.
+        /// </summary>
         private bool[] LakeCourse(int maxLandRun)
         {
             var course = new bool[X.Length];
@@ -172,10 +182,11 @@ namespace RealisticRivers.Planner
             {
                 int start = ChainStart[chain];
                 int end = ChainEnd(chain);
+                bool[] lake = LakeRuns(start, end);
                 int lastWater = -1;
                 for (int p = start; p < end; p++)
                 {
-                    if (!InWater(p))
+                    if (!lake[p - start])
                     {
                         continue;
                     }
@@ -194,6 +205,36 @@ namespace RealisticRivers.Planner
             }
 
             return course;
+        }
+
+        /// <summary>For the points of one chain, whether each lies in a run under water long enough to count as a lake.</summary>
+        private bool[] LakeRuns(int start, int end)
+        {
+            var lake = new bool[end - start];
+            int p = start;
+            while (p < end)
+            {
+                if (!InWater(p))
+                {
+                    p++;
+                    continue;
+                }
+
+                int runStart = p;
+                while (p < end && InWater(p))
+                {
+                    p++;
+                }
+
+                // A run touching the chain's end continues into water beyond it (a mouth or a lake junction), so it counts.
+                bool isLake = p - runStart >= MinLakeRunPoints || p == end;
+                for (int q = runStart; q < p; q++)
+                {
+                    lake[q - start] = isLake;
+                }
+            }
+
+            return lake;
         }
 
         private readonly Dictionary<int, int[]> segmentsByChunk;

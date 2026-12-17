@@ -899,7 +899,7 @@ namespace RealisticRivers.Testing
                 }
             }
 
-            (int checkedPoints, int dryPoints, int breaks) = CountBreaks(area);
+            (int checkedPoints, int dryPoints, int breaks, int lakeDry, Spots lakeDrySpots) = CountBreaks(area);
             int centreX = area.OriginX + side / 2;
             int centreZ = area.OriginZ + side / 2;
             string name = $"testrun_{target}_{centreX}_{centreZ}";
@@ -923,6 +923,10 @@ namespace RealisticRivers.Testing
             summary.AppendLine(checkedPoints > 0
                 ? $"Breaks along the rivers: {breaks} ({dryPoints} of {checkedPoints} centre-line points without water)."
                 : "Breaks along the rivers: no centre-line points in this area.");
+            if (planner.World.EndAtShore)
+            {
+                summary.AppendLine($"Planned points left uncut as lake or sea that are dry land in the world: {lakeDry} (spits along a shore, or a river stopping short).{lakeDrySpots}");
+            }
             if (flow.Flowing > 0 || channelWithWater > 0)
             {
                 summary.AppendLine($"Current: {flow.Flowing} river water columns outside lakes flow and {stillColumns} are still; {(flow.Flowing > 0 ? 100.0 * flow.Downstream / flow.Flowing : 0):0.#}% of the flowing ones point downstream (within 45 degrees of the plan) and {(flow.Flowing > 0 ? 100.0 * flow.Matching / flow.Flowing : 0):0.#}% match the planned direction to the nearest 15 degrees; {flow.Rapid} are rapids.");
@@ -1020,8 +1024,26 @@ namespace RealisticRivers.Testing
         /// one block (a sideways step from the line allows for rounding), and the runs of such points: each run is one
         /// place where land crosses the river.
         /// </summary>
-        private (int Checked, int Dry, int Breaks) CountBreaks(GeneratedArea area)
+        private static bool WetNear(GeneratedArea area, int localX, int localZ)
         {
+            for (int dz = -1; dz <= 1; dz++)
+            {
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    if (area.WaterY[(localZ + dz) * area.Side + localX + dx] >= 0)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        private (int Checked, int Dry, int Breaks, int LakeDry, Spots LakeDrySpots) CountBreaks(GeneratedArea area)
+        {
+            int lakeDry = 0;
+            var lakeDrySpots = new Spots();
             int checkedPoints = 0;
             int dryPoints = 0;
             int breaks = 0;
@@ -1038,7 +1060,20 @@ namespace RealisticRivers.Testing
                         int localZ = (int)Math.Floor(tile.Z[point]) - area.OriginZ;
                         bool inside = localX >= 1 && localZ >= 1 && localX < area.Side - 1 && localZ < area.Side - 1
                             && tile.Contains((int)Math.Floor(tile.X[point]), (int)Math.Floor(tile.Z[point]))
-                            && area.Generated[localZ * area.Side + localX] && tile.WaterY[point] >= seaLevel - 1 && !tile.OnLakeCourse(point);
+                            && area.Generated[localZ * area.Side + localX] && tile.WaterY[point] >= seaLevel - 1;
+                        if (inside && tile.OnLakeCourse(point))
+                        {
+                            // Left uncut as lake or sea: count it when the real ground there is dry land.
+                            if (!WetNear(area, localX, localZ))
+                            {
+                                lakeDry++;
+                                lakeDrySpots.Add((int)Math.Floor(tile.X[point]), area.SurfaceY[localZ * area.Side + localX] + 3, (int)Math.Floor(tile.Z[point]));
+                            }
+
+                            inBreak = false;
+                            continue;
+                        }
+
                         if (!inside)
                         {
                             inBreak = false;
@@ -1066,7 +1101,7 @@ namespace RealisticRivers.Testing
                 }
             }
 
-            return (checkedPoints, dryPoints, breaks);
+            return (checkedPoints, dryPoints, breaks, lakeDry, lakeDrySpots);
         }
 
         /// <summary>
