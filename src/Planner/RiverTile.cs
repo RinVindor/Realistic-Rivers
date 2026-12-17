@@ -89,7 +89,17 @@ namespace RealisticRivers.Planner
             return lakeCourse != null && lakeCourse[point];
         }
 
-        /// <summary>Points under water, plus short land stretches between two such runs on the same chain.</summary>
+        /// <summary>
+        /// True when two points under water lie in the same body of water on the planning grid, so land between them is
+        /// a spit or a stretch of shore; land between two different bodies is the outlet river joining them and is cut.
+        /// </summary>
+        private bool SameWater(int a, int b)
+        {
+            int first = Grid.WaterBodyAt(X[a], Z[a]);
+            return first >= 0 && first == Grid.WaterBodyAt(X[b], Z[b]);
+        }
+
+        /// <summary>Points under water, plus short land stretches between two such runs of the same water on one chain.</summary>
         private bool[] LakeCourse(int maxLandRun)
         {
             var course = new bool[X.Length];
@@ -106,7 +116,7 @@ namespace RealisticRivers.Planner
                     }
 
                     course[p] = true;
-                    if (!ChainIsDistributary[chain] && lastWater >= 0 && p - lastWater - 1 <= maxLandRun)
+                    if (!ChainIsDistributary[chain] && lastWater >= 0 && p - lastWater - 1 <= maxLandRun && SameWater(lastWater, p))
                     {
                         for (int q = lastWater + 1; q < p; q++)
                         {

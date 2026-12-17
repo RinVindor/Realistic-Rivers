@@ -825,7 +825,7 @@ namespace RealisticRivers.Testing
                     else
                     {
                         double shade = Math.Clamp((surface - seaLevel) / 160.0, 0, 1);
-                        colour = river.Found
+                        colour = river.Found && !(river.JoinsWater && river.InLake)
                             ? ((byte)(190 + 40 * shade), (byte)(170 + 40 * shade), (byte)(120 + 40 * shade))
                             : ((byte)(70 + 120 * shade), (byte)(120 + 80 * shade), (byte)(60 + 100 * shade));
                     }

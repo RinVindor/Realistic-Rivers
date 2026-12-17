@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.18
+- A lake's outlet river is cut again. 0.8.17 left every short stretch of land between two stretches of water uncut, including the river that drains a lake into the sea or into another lake, so that river vanished. Now only land between two stretches of the same water (a spit or a weave along one shore) is left; land between two different lakes, or a lake and the sea, keeps its river.
+- Test run map: land along a course left uncut at a shore is drawn as plain land, not as river bank.
+
 ## 0.8.17
 - Rivers end at the shore. A river's planned course could run along a lake shore or a coast, so it went in and out of the water several times, and a course could leave the sea, cross a spit of land and go back in. Now, once a course reaches a lake or the sea, stretches of land shorter than about 320 blocks between two stretches of water are left standing, so the river enters the water once and leaves only where the water really drains on. Real stretches of river between two lakes are still cut.
 - Nothing is laid into lakes or the sea along a river's course any more: before, the river's own water and a cut channel ran on across the sea floor, which showed on the map as faint rivers in the ocean.
