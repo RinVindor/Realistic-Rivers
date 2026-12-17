@@ -231,7 +231,7 @@ namespace RealisticRivers.Planner
             }
 
             RiverTile result = neighbours != null ? TileStitcher.Stitch(tile, neighbours, out _, world.TrimAlongside) : tile;
-            result.SmallLakesFlow = world.FillRaisedPonds && world.SmallLakesFlow;
+            result.SmallLakesFlow = world.FillRaisedPonds && world.SmallLakesFlow && !world.RiversJoinLakes;
             return result;
         }
 

@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.8.16
+- Rivers join lakes instead of crossing them on filled land. A river that reaches a pond or lake now runs into it and leaves from its outlet, and the water stays as it is around the river's course. Before, a river crossing a lake under 1 km² kept its channel and the lake was filled in around it, and the shore strip along bigger ones added more land, which on the map looked like thick brush strokes across the water. Small ponds that only touch a river from the side are still filled whole. Locked into each world (`RiversJoinLakes`); older worlds keep their crossings.
+
 ## 0.8.15
 - Test run: reports what whole-pond filling did (ponds found, filled, too far, lakes, lake shore columns) and counts falling water at waterfalls as neither still nor flowing, so waterfalls no longer show up as still water touching the river. No change to generation.
 

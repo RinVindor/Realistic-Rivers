@@ -235,6 +235,12 @@ namespace RealisticRivers.Gen
                 if (lake)
                 {
                     Interlocked.Increment(ref lakesSeen);
+                    if (tiles.World.RiversJoinLakes)
+                    {
+                        // The river runs into the lake and out at its outlet; the lake keeps its own shore.
+                        continue;
+                    }
+
                     // Too big to fill: only its shore along a flowing river is filled, so the river runs between
                     // banks of land with the lake beyond, never straight against still water.
                     List<(int X, int Z)> inChunk = FloodInChunk(x, z, surface, baseX, baseZ, seen, pos);
@@ -244,7 +250,7 @@ namespace RealisticRivers.Gen
                     continue;
                 }
 
-                if (!TouchesRiver(tiles, pond))
+                if (!TouchesRiver(tiles, pond, tiles.World.RiversJoinLakes))
                 {
                     Interlocked.Increment(ref pondsTooFar);
                     continue;
@@ -364,9 +370,12 @@ namespace RealisticRivers.Gen
         }
 
         /// <summary>True when any column of the pond lies within reach of a flowing (not lake) channel, outside the channel.</summary>
-        private static bool TouchesRiver(TileCache tiles, List<(int X, int Z)> pond)
+        /// <param name="keepCrossed">When set, a pond that a river runs through (its course crosses the pond as still
+        /// water) is never filled, so the river joins it and leaves at its outlet.</param>
+        private static bool TouchesRiver(TileCache tiles, List<(int X, int Z)> pond, bool keepCrossed)
         {
             RiverTile tile = null;
+            bool touches = false;
             foreach ((int x, int z) in pond)
             {
                 if (tile == null || !tile.Contains(x, z))
@@ -375,13 +384,29 @@ namespace RealisticRivers.Gen
                 }
 
                 RiverColumn river = tile.Query(x, z, ChannelShape.PondTouchReach);
-                if (river.Found && !river.InLake && river.DistanceFromEdge <= ChannelShape.PondTouchReach)
+                if (!river.Found || river.DistanceFromEdge > ChannelShape.PondTouchReach)
+                {
+                    continue;
+                }
+
+                if (river.InLake)
+                {
+                    if (keepCrossed)
+                    {
+                        return false;
+                    }
+
+                    continue;
+                }
+
+                touches = true;
+                if (!keepCrossed)
                 {
                     return true;
                 }
             }
 
-            return false;
+            return touches;
         }
 
         /// <summary>
