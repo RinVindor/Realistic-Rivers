@@ -143,7 +143,13 @@ namespace RealisticRivers.Landscape
                     }
 
                     // Base level is the receiver's ground, or the water surface of the lake it drains into.
+                    // Rivers cut down to the sea's surface, not its floor: land beside the sea never wears below sea level.
                     float below = Math.Max(Heights[receiver], filled[receiver]);
+                    if (IsSea[receiver])
+                    {
+                        below = Math.Max(below, 0);
+                    }
+
                     if (Heights[cell] <= below)
                     {
                         continue;
@@ -232,6 +238,12 @@ namespace RealisticRivers.Landscape
             }
         }
 
+        /// <summary>A cell's height for hillslope creep: the sea's surface for sea cells, so slopes creep down to the shore, not the sea floor.</summary>
+        private float Level(int cell)
+        {
+            return IsSea[cell] ? Math.Max(Heights[cell], 0) : Heights[cell];
+        }
+
         private void Diffuse(bool[] outlet, float[] laplace, float rate)
         {
             for (int z = 0; z < Height; z++)
@@ -239,30 +251,30 @@ namespace RealisticRivers.Landscape
                 for (int x = 0; x < Width; x++)
                 {
                     int i = z * Width + x;
-                    float centre = Heights[i];
+                    float centre = Level(i);
                     float sum = 0;
                     int n = 0;
                     if (x > 0)
                     {
-                        sum += Heights[i - 1];
+                        sum += Level(i - 1);
                         n++;
                     }
 
                     if (x < Width - 1)
                     {
-                        sum += Heights[i + 1];
+                        sum += Level(i + 1);
                         n++;
                     }
 
                     if (z > 0)
                     {
-                        sum += Heights[i - Width];
+                        sum += Level(i - Width);
                         n++;
                     }
 
                     if (z < Height - 1)
                     {
-                        sum += Heights[i + Width];
+                        sum += Level(i + Width);
                         n++;
                     }
 

@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.9.3
+- Fixes 0.9.2, where the mod's own land came out almost entirely under water: the simulation let rivers and slopes near the coast wear the land down to the sea floor instead of the sea's surface, so whole areas sank below sea level. Land beside the sea now wears down only to sea level.
+
 ## 0.9.2
 - The mod's own land (`OwnTerrain`) is now grown by a landscape simulation instead of plain noise. The world is split into drifting plates; where two push together a range rises, where they pull apart the land sags. The land rises at those rates while rivers cut it down and slopes creep downhill until the two balance, so ranges have branching valleys, ridges and spurs, and every valley drains to the sea or a lake. Plates and ranges grow wider with the world's landform scale setting.
 - Two layers: about 98 km areas at 384-block cells for ranges and big valleys, and 16 km tiles at 64-block cells for the finer valleys; areas and tiles overlap and blend, so the land is the same in whatever order chunks are made. The sea comes from the game's ocean map, so landcover and ocean scale still work. Small lakes the simulation leaves in hollows are filled with fresh water. Peaks are eased down to fit under the top of the world.
