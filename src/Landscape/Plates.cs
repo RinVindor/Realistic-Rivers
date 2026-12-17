@@ -45,7 +45,7 @@ namespace RealisticRivers.Landscape
         }
 
         /// <summary>
-        /// Relative uplift rate at a position: about 0.1 on quiet lowland plates, up to about 1.3 in the middle of a belt
+        /// Relative uplift rate at a position: 0.15 to 0.6 on plate interiors, up to about 1.3 in the middle of a belt
         /// where plates meet head on, near 0 in rift basins.
         /// </summary>
         public double UpliftAt(double x, double z)
@@ -131,7 +131,7 @@ namespace RealisticRivers.Landscape
 
         private double Background(int cellX, int cellZ)
         {
-            return 0.05 + 0.25 * Math.Pow(ValueNoise.Hash(seed + 17, cellX, cellZ), 2);
+            return 0.15 + 0.45 * Math.Pow(ValueNoise.Hash(seed + 17, cellX, cellZ), 2);
         }
 
         private (double X, double Z) Centre(int cellX, int cellZ)

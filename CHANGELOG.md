@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.9.4
+- More hills on the mod's own land between the mountain ranges: each plate's own slow rise is higher (0.9.3 left most places within 20-40 blocks of sea level).
+
 ## 0.9.3
 - Fixes 0.9.2, where the mod's own land came out almost entirely under water: the simulation let rivers and slopes near the coast wear the land down to the sea floor instead of the sea's surface, so whole areas sank below sea level. Land beside the sea now wears down only to sea level.
 
