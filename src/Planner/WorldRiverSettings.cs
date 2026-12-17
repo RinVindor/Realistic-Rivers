@@ -242,7 +242,7 @@ namespace RealisticRivers.Planner
                 OwnTerrain = config.OwnTerrain,
 
                 // Rivers are not planned on the mod's own land yet: the planner still reads the game's terrain.
-                CarveRivers = config.CarveRivers && !config.OwnTerrain,
+                CarveRivers = config.CarveRivers,
                 MinDrainageKm2 = config.RiverMinDrainageKm2,
                 WidthScale = config.RiverWidthScale,
                 ErosionStrength = config.ErosionStrength,

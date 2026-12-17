@@ -95,6 +95,9 @@ namespace RealisticRivers.Terrain
             story = new StoryAreas(sapi);
             land = new SimulatedLand(planner.Settings);
             terrainPass[index] = OnChunkColumnGen;
+
+            // The river planner reads the same land, so rivers follow the simulated valleys.
+            planner.Sampler.OwnGround = (x, z, oceanBlocks) => land.HeightAt(x, z, oceanBlocks);
             Active = true;
             InactiveReason = null;
             sapi.Logger.Notification("[realisticrivers] The mod's own terrain replaces the game's terrain step in this world.");

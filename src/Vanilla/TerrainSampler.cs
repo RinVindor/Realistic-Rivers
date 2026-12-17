@@ -30,6 +30,13 @@ namespace RealisticRivers.Vanilla
 
         public VanillaWorldgenSettings Settings { get; }
 
+        /// <summary>
+        /// In worlds with the mod's own land: ground height (top solid block) of a column from its block x, z and the
+        /// game's ocean value there in blocks. When set, columns take their height from it instead of from the game's
+        /// terrain, and keep the game's rain and ocean.
+        /// </summary>
+        public Func<int, int, float, int> OwnGround { get; set; }
+
         public TerrainSampler(VanillaWorldgenSettings settings)
         {
             Settings = settings;
@@ -69,6 +76,19 @@ namespace RealisticRivers.Vanilla
             float upheavalStrength = CornerLerp(region.UpheavalMap, chunkInRegionX, chunkInRegionZ, regionChunks, lerpX, lerpZ);
             float oceanValue = CornerLerp(region.OceanMap, chunkInRegionX, chunkInRegionZ, regionChunks, lerpX, lerpZ);
 
+            Func<int, int, float, int> ownGround = OwnGround;
+            if (ownGround != null)
+            {
+                float oceanBlocks = oceanValue * (Settings.MapSizeY / 256 * 0.33333f);
+                return new ColumnEstimate
+                {
+                    SurfaceY = ownGround(worldX, worldZ, oceanBlocks),
+                    SaltWater = oceanBlocks > 1f,
+                    Rain = (ClimateAt(region, chunkInRegionX, chunkInRegionZ, regionChunks, localX, localZ) >> 8) & 0xFF,
+                    LandformIndex = 0,
+                };
+            }
+
             LandformVariant[] landforms = Settings.Landforms.LandFormsByIndex;
             float landformStep = region.LandformMap.InnerSize / regionChunks;
             float baseX = chunkInRegionX * landformStep;
@@ -96,11 +116,16 @@ namespace RealisticRivers.Vanilla
             float blockStep = landformStep * (1f / 32f);
             region.LandformLerp.WeightsAt(baseX + localX * blockStep, baseZ + localZ * blockStep, weights);
 
-            int climate = region.ClimateMap.GetUnpaddedColorLerped(
-                chunkInRegionX * (float)region.ClimateMap.InnerSize / regionChunks + region.ClimateMap.InnerSize / (float)regionChunks * localX / ChunkSize,
-                chunkInRegionZ * (float)region.ClimateMap.InnerSize / regionChunks + region.ClimateMap.InnerSize / (float)regionChunks * localZ / ChunkSize);
+            int climate = ClimateAt(region, chunkInRegionX, chunkInRegionZ, regionChunks, localX, localZ);
 
             return Column(noise, worldX, worldZ, amplitudes, thresholds, weights, upheavalStrength, oceanValue, (climate >> 8) & 0xFF);
+        }
+
+        private static int ClimateAt(RegionMaps region, int chunkInRegionX, int chunkInRegionZ, int regionChunks, int localX, int localZ)
+        {
+            return region.ClimateMap.GetUnpaddedColorLerped(
+                chunkInRegionX * (float)region.ClimateMap.InnerSize / regionChunks + region.ClimateMap.InnerSize / (float)regionChunks * localX / ChunkSize,
+                chunkInRegionZ * (float)region.ClimateMap.InnerSize / regionChunks + region.ClimateMap.InnerSize / (float)regionChunks * localZ / ChunkSize);
         }
 
         private ColumnEstimate Column(WorldgenNoiseSet noise, int worldX, int worldZ, double[] amplitudes, double[] thresholds, float[] landformWeights, float upheavalStrength, float oceanValue, int rain)

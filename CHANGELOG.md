@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.9.5
+- Rivers on the mod's own land. The river planner now reads the simulated land's heights (with the game's ocean and rain as before) instead of predicting the game's terrain, so rivers are planned along the simulated valleys and cut into new own-terrain worlds. The planner's own erosion pass is skipped there, since the land is already worn by the simulation. Own-terrain worlds made with 0.9.0 to 0.9.4 keep their rivers off.
+
 ## 0.9.4
 - More hills on the mod's own land between the mountain ranges: each plate's own slow rise is higher (0.9.3 left most places within 20-40 blocks of sea level).
 
