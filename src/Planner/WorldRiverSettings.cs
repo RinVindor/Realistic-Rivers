@@ -15,7 +15,7 @@ namespace RealisticRivers.Planner
         public const string SaveKey = "realisticrivers:worldsettings";
 
         /// <summary>Layout version of the stored settings.</summary>
-        public const int CurrentVersion = 14;
+        public const int CurrentVersion = 15;
 
         public int Version { get; set; } = CurrentVersion;
 
@@ -144,6 +144,14 @@ namespace RealisticRivers.Planner
         /// </summary>
         public bool HillStreams { get; set; } = true;
 
+        /// <summary>
+        /// Ponds beside rivers are filled whole or not at all: a pond is filled when any part of it comes within a few
+        /// blocks of a flowing river, with the soil, sand or gravel of its own shore, and stones and plants standing in
+        /// it go with the water. Where a river steps down two or more blocks, falling water hangs over the step as a
+        /// waterfall. Worlds whose settings were locked before this existed keep the earlier fill and bare steps.
+        /// </summary>
+        public bool WholePonds { get; set; } = true;
+
         /// <summary>Distance between planned points along a river, in blocks.</summary>
         public int SampleSpacing { get; set; } = 8;
 
@@ -229,6 +237,12 @@ namespace RealisticRivers.Planner
             {
                 // Locked before tiles were stitched: rivers there keep each tile's own plan at the edges.
                 settings.StitchTiles = false;
+            }
+
+            if (settings.Version < 15)
+            {
+                // Locked before whole-pond filling and waterfalls.
+                settings.WholePonds = false;
             }
 
             if (settings.Version < 14)

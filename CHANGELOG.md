@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.12
+- Ponds beside rivers are filled whole or not at all, and only when they crowd the river: a pond is filled when any part of it lies within 6 blocks of a flowing river (before, every pond column within 38 to 90 blocks was filled, which could cut a pond in half far from the river). Ponds bigger than about 40 by 40 blocks stay as lakes.
+- The fill matches the shore. Each filled column takes the top block and the block under it from the nearest dry shore columns around that pond, mixing where the shore changes: peat beside peat, sandy soil beside sandy soil, sand beside sand. Before, the pond's own wet gravel floor was used. Loose stones and plants standing in the pond go with the water, so no single water holes are left around them.
+- Waterfalls: where a stream steps down two blocks or more, falling water hangs over the step from the upper water to the lower, so the water pours over the edge instead of stopping at a bare wall.
+- Locked into each world (`WholePonds`); older worlds keep their earlier ponds and steps.
+
 ## 0.8.11
 - Hill streams keep their water. A boulder dropped into a steep stream one block deep took the whole of its water, so steep hill streams were left with dry gaps. Boulders now need water at least two blocks deep (worlds with hill streams only).
 - Test run: the river profile shows the bed, the water and the ground cut away above it (the water was hidden behind the old ground line); the planning grid line counts hill stream starts; the map's land shading runs to 160 blocks above sea level so plateaus show their relief.

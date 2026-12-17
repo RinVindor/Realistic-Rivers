@@ -20,6 +20,9 @@ namespace RealisticRivers.Gen
         /// <summary>Still water by [debug tint 0/1].</summary>
         private readonly int[] still = new int[2];
 
+        /// <summary>Falling water by [debug tint 0/1], for the face of a waterfall.</summary>
+        private readonly int[] falling = new int[2];
+
         public RiverWater(IWorldAccessor world, bool current)
         {
             int vanillaStill = world.GetBlock(new AssetLocation("game:water-still-7"))?.BlockId ?? 0;
@@ -27,6 +30,7 @@ namespace RealisticRivers.Gen
             {
                 bool debug = tint == 1;
                 still[tint] = world.GetBlock(RiverWaterCodes.Code(debug, false, RiverWaterCodes.StillFlow))?.BlockId ?? vanillaStill;
+                falling[tint] = world.GetBlock(RiverWaterCodes.Code(debug, true, "d"))?.BlockId ?? 0;
                 flowing[tint] = new int[2][];
                 for (int rapid = 0; rapid < 2; rapid++)
                 {
@@ -40,6 +44,12 @@ namespace RealisticRivers.Gen
             }
 
             Found = still[0] != 0 && still[0] != vanillaStill;
+        }
+
+        /// <summary>Falling river water for a waterfall's face, or 0 if the block is missing.</summary>
+        public int Falling(bool debugTint)
+        {
+            return falling[debugTint ? 1 : 0];
         }
 
         /// <summary>Whether the mod's river water blocks loaded; if not, rivers fall back to vanilla still water.</summary>

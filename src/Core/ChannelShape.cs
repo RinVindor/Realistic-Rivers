@@ -24,6 +24,18 @@ namespace RealisticRivers.Core
         /// </summary>
         public const double PondFillReach = 64;
 
+        /// <summary>
+        /// With whole-pond filling, a pond is filled when any of it lies within this many blocks of a flowing channel's
+        /// edge. Not in a source: just past the pond bank, so only ponds that crowd the river go.
+        /// </summary>
+        public const double PondTouchReach = 6;
+
+        /// <summary>
+        /// Largest pond, in block columns, that whole-pond filling fills; bigger water is a lake and stays. Not in a
+        /// source: about a 40 by 40 block pond.
+        /// </summary>
+        public const int MaxFilledPondColumns = 1600;
+
         /// <summary>How far the edge of the filled band wanders either way, as a share of <see cref="PondFillReach"/>.</summary>
         public const double PondFillWander = 0.4;
 

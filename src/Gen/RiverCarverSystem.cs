@@ -130,7 +130,8 @@ namespace RealisticRivers.Gen
             int[] climateCorners = RiverBed.ClimateCorners(mapChunk, request.ChunkX, request.ChunkZ, sapi.WorldManager.RegionSize);
             int seed = planner.Settings.Seed;
             bool pondBanks = planner.World.PondBanks;
-            bool fillPonds = planner.World.FillPonds;
+            bool fillPonds = planner.World.FillPonds && !planner.World.WholePonds;
+            bool waterfalls = planner.World.WholePonds;
             bool feathered = planner.World.FillRaisedPonds;
 
             for (int localZ = 0; localZ < ChunkSize; localZ++)
@@ -188,11 +189,16 @@ namespace RealisticRivers.Gen
                     int fluid = water.For(river, carve.StillWater, tile.Slope[river.Point], debugTint);
                     ApplyColumn(chunks, localX, localZ, groundY, solidTop, waterTop, fluid);
                     int topFluid = fluid;
+                    int fallTop = waterTop;
                     if (waterTop > solidTop)
                     {
                         Dress(chunks, tile, river, baseX + localX, baseZ + localZ, localX, localZ, solidTop, waterTop, seed, fluid);
                         topFluid = RiverBed.Freezes(climateCorners, localX, localZ, waterTop, seaLevel) && bed.IceBlockId != 0 ? bed.IceBlockId : fluid;
                         SetTop(chunks, localX, localZ, waterTop, topFluid);
+                        if (waterfalls && river.InChannel && !river.InLake)
+                        {
+                            fallTop = Waterfall(chunks, tile, baseX + localX, baseZ + localZ, localX, localZ, waterTop, topY, debugTint);
+                        }
                     }
 
                     if (waterTop > solidTop && solidTop < seaLevel)
@@ -202,7 +208,7 @@ namespace RealisticRivers.Gen
                     }
 
                     terrainHeight[column] = (ushort)solidTop;
-                    int rainTop = Math.Max(solidTop, waterTop);
+                    int rainTop = Math.Max(solidTop, fallTop);
                     rainHeight[column] = (ushort)rainTop;
                     highestRain = Math.Max(highestRain, rainTop);
                     changed = true;
@@ -285,6 +291,52 @@ namespace RealisticRivers.Gen
                 data.SetFluid(index, bedTop + 1 == waterTop ? 0 : fluid);
                 data[index] = rockId;
             }
+        }
+
+        /// <summary>
+        /// Where a neighbouring channel column holds water two or more blocks higher (the lip of a step), hangs falling
+        /// water over this column's water up to the lip's level, so the stream pours over the step. Returns the top
+        /// of the falling water, or the water top when there is none.
+        /// </summary>
+        private int Waterfall(IServerChunk[] chunks, RiverTile tile, int x, int z, int localX, int localZ, int waterTop, int topY, bool debugTint)
+        {
+            int fallingId = water.Falling(debugTint);
+            if (fallingId == 0)
+            {
+                return waterTop;
+            }
+
+            int lip = waterTop;
+            (int Dx, int Dz)[] sides = { (1, 0), (-1, 0), (0, 1), (0, -1) };
+            foreach ((int dx, int dz) in sides)
+            {
+                RiverColumn next = tile.Query(x + dx, z + dz);
+                if (next.InChannel && !next.InLake)
+                {
+                    lip = Math.Max(lip, next.WaterY);
+                }
+            }
+
+            if (lip - waterTop < 2)
+            {
+                return waterTop;
+            }
+
+            int top = waterTop;
+            for (int y = waterTop + 1; y <= Math.Min(lip, topY); y++)
+            {
+                IChunkBlocks data = chunks[y / ChunkSize].Data;
+                int index = ChunkIndex3d(localX, y % ChunkSize, localZ);
+                if (data[index] != 0)
+                {
+                    break;
+                }
+
+                data.SetFluid(index, fallingId);
+                top = y;
+            }
+
+            return top;
         }
 
         /// <summary>The top of the water: water, or ice on cold rivers.</summary>

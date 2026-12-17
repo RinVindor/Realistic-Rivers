@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Threading;
 using RealisticRivers.Core;
 using RealisticRivers.Planner;
 using Vintagestory.API.Common;
+using Vintagestory.API.MathTools;
 using Vintagestory.API.Server;
 
 namespace RealisticRivers.Gen
@@ -18,7 +20,11 @@ namespace RealisticRivers.Gen
     {
         private const int ChunkSize = 32;
 
+        /// <summary>Blocks searched around the chunk for the rest of a pond (one chunk each way, like vanilla's ponds).</summary>
+        private const int SearchMargin = 32;
+
         private ICoreServerAPI sapi;
+        private IWorldGenBlockAccessor blockAccessor;
         private RiverPlannerSystem planner;
         private bool[] pondFluid;
         private int defaultSoilId;
@@ -44,6 +50,7 @@ namespace RealisticRivers.Gen
         {
             sapi = api;
             api.Event.InitWorldGenerator(OnInitWorldGen, "standard");
+            api.Event.GetWorldgenBlockAccessor(provider => blockAccessor = provider.GetBlockAccessor(true));
             api.Event.ChunkColumnGeneration(OnChunkColumnGen, EnumWorldGenPass.Vegetation, "standard");
         }
 
@@ -93,7 +100,16 @@ namespace RealisticRivers.Gen
                 return;
             }
 
-            if (tile.HasRiversInChunk(request.ChunkX, request.ChunkZ))
+            if (!tile.HasRiversInChunk(request.ChunkX, request.ChunkZ))
+            {
+                return;
+            }
+
+            if (tiles.World.WholePonds && blockAccessor != null)
+            {
+                FillWholePonds(request.Chunks, tiles, baseX, baseZ);
+            }
+            else
             {
                 Fill(request.Chunks, tile, baseX, baseZ);
             }
@@ -159,6 +175,277 @@ namespace RealisticRivers.Gen
             {
                 Interlocked.Add(ref columnsFilled, filled);
             }
+        }
+
+        /// <summary>
+        /// Finds each pond whose surface lies in this chunk (searching one chunk further each way for the rest of it)
+        /// and fills it whole when any part of it lies within <see cref="ChannelShape.PondTouchReach"/> of a flowing
+        /// channel, with the soil of its own shore. Ponds too big or reaching past the search area are lakes and stay.
+        /// The neighbouring chunks see the same pond, so they decide the same way.
+        /// </summary>
+        private void FillWholePonds(IServerChunk[] chunks, TileCache tiles, int baseX, int baseZ)
+        {
+            ushort[] rainHeight = chunks[0].MapChunk.RainHeightMap;
+            var seen = new HashSet<long>();
+            var pos = new BlockPos(0, 0, 0);
+            long filled = 0;
+            for (int column = 0; column < ChunkSize * ChunkSize; column++)
+            {
+                int x = baseX + column % ChunkSize;
+                int z = baseZ + column / ChunkSize;
+                int surface = rainHeight[column];
+                if (seen.Contains(Key(x, z)) || surface <= 0 || !IsPondAt(pos.Set(x, surface, z)))
+                {
+                    continue;
+                }
+
+                List<(int X, int Z)> pond = FloodPond(x, z, surface, baseX, baseZ, seen, pos, out bool lake);
+                if (lake || !TouchesRiver(tiles, pond))
+                {
+                    continue;
+                }
+
+                filled += FillPond(pond, surface, pos);
+            }
+
+            if (filled > 0)
+            {
+                Interlocked.Add(ref columnsFilled, filled);
+            }
+        }
+
+        private static long Key(int x, int z)
+        {
+            return ((long)x << 32) | (uint)z;
+        }
+
+        /// <summary>All columns of the pond around a start column, by its surface level; lake if too big or cut off by the search area.</summary>
+        private List<(int X, int Z)> FloodPond(int startX, int startZ, int surface, int baseX, int baseZ, HashSet<long> seen, BlockPos pos, out bool lake)
+        {
+            lake = false;
+            var pond = new List<(int X, int Z)>();
+            var queue = new Queue<(int X, int Z)>();
+            queue.Enqueue((startX, startZ));
+            seen.Add(Key(startX, startZ));
+            (int Dx, int Dz)[] sides = { (1, 0), (-1, 0), (0, 1), (0, -1) };
+            while (queue.Count > 0)
+            {
+                (int x, int z) = queue.Dequeue();
+                pond.Add((x, z));
+                if (pond.Count > ChannelShape.MaxFilledPondColumns)
+                {
+                    lake = true;
+                    return pond;
+                }
+
+                foreach ((int dx, int dz) in sides)
+                {
+                    int nx = x + dx;
+                    int nz = z + dz;
+                    if (seen.Contains(Key(nx, nz)) || !IsPondAt(pos.Set(nx, surface, nz)))
+                    {
+                        continue;
+                    }
+
+                    if (nx < baseX - SearchMargin || nz < baseZ - SearchMargin || nx >= baseX + ChunkSize + SearchMargin || nz >= baseZ + ChunkSize + SearchMargin)
+                    {
+                        lake = true;
+                        return pond;
+                    }
+
+                    seen.Add(Key(nx, nz));
+                    queue.Enqueue((nx, nz));
+                }
+            }
+
+            return pond;
+        }
+
+        /// <summary>True when any column of the pond lies within reach of a flowing (not lake) channel, outside the channel.</summary>
+        private static bool TouchesRiver(TileCache tiles, List<(int X, int Z)> pond)
+        {
+            RiverTile tile = null;
+            foreach ((int x, int z) in pond)
+            {
+                if (tile == null || !tile.Contains(x, z))
+                {
+                    tile = tiles.GetForBlock(x, z);
+                }
+
+                RiverColumn river = tile.Query(x, z, ChannelShape.PondTouchReach);
+                if (river.Found && !river.InLake && river.DistanceFromEdge <= ChannelShape.PondTouchReach)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Fills every column of a pond from its floor to its surface with the ground of the nearest shore columns (their
+        /// top block on top, the block under it below), mixing between them where the shore changes. Stones and
+        /// plants standing in the water go too. Returns the columns filled.
+        /// </summary>
+        private long FillPond(List<(int X, int Z)> pond, int surface, BlockPos pos)
+        {
+            var inPond = new HashSet<long>();
+            foreach ((int x, int z) in pond)
+            {
+                inPond.Add(Key(x, z));
+            }
+
+            List<(int X, int Z, int Top, int Under)> shore = ShoreSamples(pond, inPond, pos);
+            long filled = 0;
+            foreach ((int x, int z) in pond)
+            {
+                (int top, int under) = NearestShore(shore, x, z);
+                int floorY = surface;
+                while (floorY > 1 && IsPondAt(pos.Set(x, floorY, z)))
+                {
+                    floorY--;
+                }
+
+                for (int y = floorY + 1; y <= surface; y++)
+                {
+                    pos.Set(x, y, z);
+                    blockAccessor.SetBlock(0, pos, BlockLayersAccess.Fluid);
+                    blockAccessor.SetBlock(y == surface ? top : under, pos, BlockLayersAccess.Solid);
+                }
+
+                pos.Set(x, surface + 1, z);
+                Block above = blockAccessor.GetBlock(pos, BlockLayersAccess.Solid);
+                if (above != null && above.BlockId != 0 && above.BlockMaterial == EnumBlockMaterial.Plant)
+                {
+                    blockAccessor.SetBlock(0, pos, BlockLayersAccess.Solid);
+                }
+
+                IMapChunk mapChunk = blockAccessor.GetMapChunk(x / ChunkSize, z / ChunkSize);
+                if (mapChunk != null)
+                {
+                    int index = (z % ChunkSize) * ChunkSize + x % ChunkSize;
+                    mapChunk.RainHeightMap[index] = (ushort)surface;
+                    mapChunk.WorldGenTerrainHeightMap[index] = (ushort)surface;
+                }
+
+                filled++;
+            }
+
+            return filled;
+        }
+
+        /// <summary>The top two blocks of each dry column next to the pond whose top is soil, sand, gravel or peat.</summary>
+        private List<(int X, int Z, int Top, int Under)> ShoreSamples(List<(int X, int Z)> pond, HashSet<long> inPond, BlockPos pos)
+        {
+            var samples = new List<(int X, int Z, int Top, int Under)>();
+            var done = new HashSet<long>();
+            (int Dx, int Dz)[] sides = { (1, 0), (-1, 0), (0, 1), (0, -1) };
+            foreach ((int x, int z) in pond)
+            {
+                foreach ((int dx, int dz) in sides)
+                {
+                    int nx = x + dx;
+                    int nz = z + dz;
+                    long key = Key(nx, nz);
+                    if (inPond.Contains(key) || !done.Add(key))
+                    {
+                        continue;
+                    }
+
+                    IMapChunk mapChunk = blockAccessor.GetMapChunk(nx / ChunkSize, nz / ChunkSize);
+                    if (mapChunk == null)
+                    {
+                        continue;
+                    }
+
+                    int y = mapChunk.RainHeightMap[(nz % ChunkSize) * ChunkSize + nx % ChunkSize];
+                    for (int depth = 0; depth < 3 && y > 1; depth++, y--)
+                    {
+                        Block top = blockAccessor.GetBlock(pos.Set(nx, y, nz), BlockLayersAccess.Solid);
+                        if (IsGround(top))
+                        {
+                            Block under = blockAccessor.GetBlock(pos.Set(nx, y - 1, nz), BlockLayersAccess.Solid);
+                            samples.Add((nx, nz, top.BlockId, IsGround(under) ? under.BlockId : UnderFor(top.BlockId)));
+                            break;
+                        }
+
+                        if (top != null && top.BlockId != 0 && top.BlockMaterial != EnumBlockMaterial.Plant && top.BlockMaterial != EnumBlockMaterial.Leaves)
+                        {
+                            break;
+                        }
+                    }
+                }
+            }
+
+            return samples;
+        }
+
+        private static bool IsGround(Block block)
+        {
+            return block != null && block.BlockId != 0 && (block.BlockMaterial == EnumBlockMaterial.Soil || block.BlockMaterial == EnumBlockMaterial.Sand || block.BlockMaterial == EnumBlockMaterial.Gravel);
+        }
+
+        /// <summary>The block under a top block: the same soil without grass, or the block itself.</summary>
+        private int UnderFor(int topId)
+        {
+            Block top = sapi.World.Blocks[topId];
+            if (top.Variant?["grasscoverage"] != null)
+            {
+                return sapi.World.GetBlock(top.CodeWithVariant("grasscoverage", "none"))?.BlockId ?? topId;
+            }
+
+            return topId;
+        }
+
+        /// <summary>
+        /// The shore ground for a pond column: one of the three nearest shore samples, picked by position, so where
+        /// the shore changes the fill mixes between its kinds. Plain soil when the pond has no soil shore.
+        /// </summary>
+        private (int Top, int Under) NearestShore(List<(int X, int Z, int Top, int Under)> shore, int x, int z)
+        {
+            if (shore.Count == 0)
+            {
+                return (TopFor(defaultSoilId), defaultSoilId);
+            }
+
+            int a = -1;
+            int b = -1;
+            int c = -1;
+            long da = long.MaxValue;
+            long db = long.MaxValue;
+            long dc = long.MaxValue;
+            for (int i = 0; i < shore.Count; i++)
+            {
+                long dx = shore[i].X - x;
+                long dz = shore[i].Z - z;
+                long d = dx * dx + dz * dz;
+                if (d < da)
+                {
+                    (c, dc) = (b, db);
+                    (b, db) = (a, da);
+                    (a, da) = (i, d);
+                }
+                else if (d < db)
+                {
+                    (c, dc) = (b, db);
+                    (b, db) = (i, d);
+                }
+                else if (d < dc)
+                {
+                    (c, dc) = (i, d);
+                }
+            }
+
+            double pick = ValueNoise.Hash(planner.Settings.Seed + 4243, x, z);
+            int chosen = pick < 0.6 || b < 0 ? a : pick < 0.85 || c < 0 ? b : c;
+            return (shore[chosen].Top, shore[chosen].Under);
+        }
+
+        /// <summary>True when the fluid at a position is vanilla pond water or pond ice (whatever stands in it).</summary>
+        private bool IsPondAt(BlockPos pos)
+        {
+            Block fluid = blockAccessor.GetBlock(pos, BlockLayersAccess.Fluid);
+            return fluid != null && fluid.BlockId > 0 && fluid.BlockId < pondFluid.Length && pondFluid[fluid.BlockId];
         }
 
         /// <summary>True when the block at this spot is open pond water or pond ice, with nothing solid in it.</summary>
