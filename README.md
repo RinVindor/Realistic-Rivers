@@ -25,6 +25,7 @@ All need the `controlserver` privilege.
 | `/realisticrivers deltas [radiusTiles]` | Plans the 16 km tiles around you out to this many rings (default 1, at most 4; no chunks generated) and saves `deltascan_<seed>_<x>_<z>.txt` and `.png` to `VintagestoryData/RealisticRivers/`: every river mouth with its drainage area, the height of the coast where a delta would split, and whether it got a delta or why not (too small, coast too steep). On the map, magenta marks deltas, red too steep, yellow too small. |
 | `/realisticrivers seams [minWidth]` | Checks the four edges of the 16 km tile you are in: whether the neighbouring tiles' plans continue each river at least `minWidth` blocks wide (default 4) at the same place, size and water level. |
 | `/realisticrivers tint [on\|off]` | Turns the light magenta debug tint of this world's river water on or off (no argument switches it). Recolours river water in every loaded chunk and in chunks generated afterwards; saved with the world. Makes rivers easy to spot in game and on the colour-accurate world map while the water still shows its flow. |
+| `/realisticrivers terrain [radiusChunks]` | Generates the land around you (default 8 chunks each way), then saves `terraintest_<seed>_<x>_<z>.png` (a shaded top-down map) and `.txt` to `VintagestoryData/RealisticRivers/`: whether the mod's own terrain or the game's made it, ground heights, how much is land, what covers the ground (soil, sand, gravel, snow, bare rock, water, ice), the rocks under it, cave air and ores found. |
 | `/realisticrivers verify [radius]` | Compares predicted ground height (after erosion) and top rock with the loaded chunks within `radius` chunks (default 3). |
 
 ## Config
@@ -32,6 +33,7 @@ All need the `controlserver` privilege.
 
 | Setting | Default | Meaning |
 |---|---|---|
+| `OwnTerrain` | false | Experimental. New worlds get the mod's own land in place of the game's terrain shape; the game's rock layers, soil, climate, caves, ores, plants and story locations still generate on it, and story locations get level ground. In this version the land is a plain first draft (hills and uplands from noise, sea where the game's ocean map has it) and rivers are not cut into it yet. Locked into each world; existing worlds keep the game's terrain. Other terrain mods do not work with it. |
 | `CarveRivers` | true | Whether new worlds get rivers. Locked into each world. |
 | `RiverMinDrainageKm2` | 0.5 | Smallest rain-weighted drainage area, in km², that becomes a river. Lower gives more, smaller streams. Locked into each world. |
 | `RiverWidthScale` | 1.0 | Multiplies every river's width. Locked into each world. |
@@ -47,7 +49,7 @@ All need the `controlserver` privilege.
 | `DetailMapSizeKm` | 8 | Width of the detail map in km. |
 
 ## Automatic test run
-For a test server only: a file `ModConfig/realisticrivers-autotest.json` containing `{ "Enabled": true }` makes the server run one test run near the world spawn as soon as the world is ready, then shut down. Optional settings: `RadiusChunks` (16), `MinRiverWidth` (6), `Target` (one or more of the `testrun` targets separated by commas, run one after another; default `river`), `DeltaSearchTiles` (1, rings of tiles the `delta` and `deltascan` targets look through), the extra target `vanillawater` (turns the river water left loaded by earlier targets into the game's water and logs how many blocks are left; the world's setting is switched back off after), `CentreX` and `CentreZ` (world block coordinates to start from instead of the spawn; with the `spot` target the map is centred there), `ShutDownWhenDone` (true). The mod never creates this file.
+For a test server only: a file `ModConfig/realisticrivers-autotest.json` containing `{ "Enabled": true }` makes the server run one test run near the world spawn as soon as the world is ready, then shut down. The extra target `terrain` runs the `/realisticrivers terrain` check. Optional settings: `RadiusChunks` (16), `MinRiverWidth` (6), `Target` (one or more of the `testrun` targets separated by commas, run one after another; default `river`), `DeltaSearchTiles` (1, rings of tiles the `delta` and `deltascan` targets look through), the extra target `vanillawater` (turns the river water left loaded by earlier targets into the game's water and logs how many blocks are left; the world's setting is switched back off after), `CentreX` and `CentreZ` (world block coordinates to start from instead of the spawn; with the `spot` target the map is centred there), `ShutDownWhenDone` (true). The mod never creates this file.
 
 ## Building
 1. Install the .NET 10 SDK.

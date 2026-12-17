@@ -6,12 +6,18 @@ namespace RealisticRivers
         public const string FileName = "realisticrivers.json";
 
         /// <summary>Layout version of this file; raise it and migrate when a default changes.</summary>
-        public const int CurrentVersion = 5;
+        public const int CurrentVersion = 6;
 
         public int ConfigVersion { get; set; } = CurrentVersion;
 
         /// <summary>Whether new worlds get rivers. Locked into each world the first time the mod runs in it.</summary>
         public bool CarveRivers { get; set; } = true;
+
+        /// <summary>
+        /// Experimental: new worlds get the mod's own land instead of the game's terrain shape (see README). In this
+        /// version the land is a simple first draft and rivers are not cut into it yet. Locked into each world.
+        /// </summary>
+        public bool OwnTerrain { get; set; }
 
         /// <summary>Smallest rain-weighted drainage area, in km², that becomes a river. Locked into each world.</summary>
         public double RiverMinDrainageKm2 { get; set; } = 0.5;
@@ -71,6 +77,7 @@ namespace RealisticRivers
             // Version 3 added the erosion settings, which start at their defaults.
             // Version 4 added RiverCurrent and RiverDeltas, which start on.
             // Version 5 replaced the river marker blocks (DebugMarkRivers) with tinted river water (DebugTintRivers), off.
+            // Version 6 added OwnTerrain, off.
             ConfigVersion = CurrentVersion;
             RiverMinDrainageKm2 = System.Math.Clamp(RiverMinDrainageKm2, 0.05, 1000);
             RiverWidthScale = System.Math.Clamp(RiverWidthScale, 0.1, 10);

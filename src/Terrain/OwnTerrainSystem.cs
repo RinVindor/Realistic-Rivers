@@ -1,0 +1,240 @@
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using RealisticRivers.Core;
+using RealisticRivers.Planner;
+using Vintagestory.API.Common;
+using Vintagestory.API.Datastructures;
+using Vintagestory.API.MathTools;
+using Vintagestory.API.Server;
+using Vintagestory.ServerMods;
+using Vintagestory.ServerMods.NoObf;
+
+namespace RealisticRivers.Terrain
+{
+    /// <summary>
+    /// In worlds locked with <see cref="WorldRiverSettings.OwnTerrain"/>, takes the place of the game's terrain step
+    /// (GenTerra): fills each new chunk column with plain rock up to the mod's own ground height, sea water below sea
+    /// level where the game's ocean map says ocean and fresh water (or lake ice) elsewhere, and writes the height maps
+    /// every later step reads. The game's later steps (rock strata, soil, caves, ores, plants, structures) then run on
+    /// this land unchanged. GenTerra's handler is swapped for this one in the same place, so the order of the terrain
+    /// pass stays the same; GenTerra itself is not patched.
+    /// </summary>
+    public class OwnTerrainSystem : ModSystem
+    {
+        private const int ChunkSize = 32;
+
+        /// <summary>Type name of the game's terrain step, whose chunk handler this system replaces.</summary>
+        public const string VanillaTerrainStep = "GenTerra";
+
+        private ICoreServerAPI sapi;
+        private GlobalConfig blocks;
+        private SimpleLand land;
+        private StoryAreas story;
+        private int failuresLogged;
+        private long chunksFilled;
+
+        /// <summary>Whether the game's terrain step has been replaced in this world.</summary>
+        public bool Active { get; private set; }
+
+        /// <summary>Why the mod's own terrain is not active, or null when it is.</summary>
+        public string InactiveReason { get; private set; } = "the world has not started";
+
+        /// <summary>Chunk columns filled with the mod's own land this session.</summary>
+        public long ChunksFilled => Interlocked.Read(ref chunksFilled);
+
+        /// <summary>Story location areas levelled on the mod's own land so far, or 0.</summary>
+        public int StoryAreaCount => story?.Count ?? 0;
+
+        /// <summary>The land shape in use, or null when the mod's own terrain is not active.</summary>
+        public SimpleLand Land => Active ? land : null;
+
+        public override bool ShouldLoad(EnumAppSide forSide)
+        {
+            return forSide == EnumAppSide.Server;
+        }
+
+        /// <summary>Just after the game's terrain step (0.0), so its handler is registered before this one looks for it.</summary>
+        public override double ExecuteOrder()
+        {
+            return 0.001;
+        }
+
+        public override void StartServerSide(ICoreServerAPI api)
+        {
+            sapi = api;
+            api.Event.InitWorldGenerator(OnInitWorldGen, "standard");
+        }
+
+        private void OnInitWorldGen()
+        {
+            RiverPlannerSystem planner = sapi.ModLoader.GetModSystem<RiverPlannerSystem>();
+            planner?.TryStart();
+            WorldRiverSettings world = planner?.World;
+            if (world == null || !world.OwnTerrain)
+            {
+                InactiveReason = world == null ? "the river planner did not start" : "this world uses the game's terrain";
+                return;
+            }
+
+            IWorldGenHandler handlers = sapi.Event.GetRegisteredWorldGenHandlers("standard");
+            List<ChunkColumnGenerationDelegate> terrainPass = handlers?.OnChunkColumnGen[(int)EnumWorldGenPass.Terrain];
+            int index = terrainPass?.FindIndex(handler => handler.Target?.GetType().Name == VanillaTerrainStep) ?? -1;
+            if (index < 0)
+            {
+                InactiveReason = "the game's terrain step was not found (another mod may replace it)";
+                sapi.Logger.Error("[realisticrivers] This world is set to use the mod's own terrain, but the game's terrain step was not found; the world keeps the terrain it has.");
+                return;
+            }
+
+            blocks = GlobalConfig.GetInstance(sapi);
+            story = new StoryAreas(sapi);
+            land = new SimpleLand(planner.Settings.Seed, planner.Settings.LandformScale, sapi.World.SeaLevel, sapi.WorldManager.MapSizeY);
+            terrainPass[index] = OnChunkColumnGen;
+            Active = true;
+            InactiveReason = null;
+            sapi.Logger.Notification("[realisticrivers] The mod's own terrain replaces the game's terrain step in this world.");
+        }
+
+        private void OnChunkColumnGen(IChunkColumnGenerateRequest request)
+        {
+            try
+            {
+                Fill(request.Chunks, request.ChunkX, request.ChunkZ);
+                Interlocked.Increment(ref chunksFilled);
+            }
+            catch (Exception e)
+            {
+                if (Interlocked.Increment(ref failuresLogged) <= 3)
+                {
+                    sapi.Logger.Error("[realisticrivers] Filling chunk {0}, {1} with the mod's own terrain failed: {2}", request.ChunkX, request.ChunkZ, e.GetBaseException());
+                }
+            }
+        }
+
+        /// <summary>Region map values at a chunk's four corners, read the way the game's terrain step reads them.</summary>
+        private readonly struct Corners
+        {
+            public Corners(IntDataMap2D map, int chunkX, int chunkZ, int chunksPerRegion)
+            {
+                if (map == null || map.Data == null || map.Data.Length == 0)
+                {
+                    TopLeft = TopRight = BottomLeft = BottomRight = 0;
+                    return;
+                }
+
+                float step = (float)map.InnerSize / chunksPerRegion;
+                float baseX = chunkX % chunksPerRegion * step;
+                float baseZ = chunkZ % chunksPerRegion * step;
+                TopLeft = map.GetUnpaddedInt((int)baseX, (int)baseZ);
+                TopRight = map.GetUnpaddedInt((int)(baseX + step), (int)baseZ);
+                BottomLeft = map.GetUnpaddedInt((int)baseX, (int)(baseZ + step));
+                BottomRight = map.GetUnpaddedInt((int)(baseX + step), (int)(baseZ + step));
+            }
+
+            public int TopLeft { get; }
+            public int TopRight { get; }
+            public int BottomLeft { get; }
+            public int BottomRight { get; }
+
+            public float At(float fx, float fz)
+            {
+                return GameMath.BiLerp(TopLeft, TopRight, BottomLeft, BottomRight, fx, fz);
+            }
+
+            public int ColorAt(float fx, float fz)
+            {
+                return GameMath.BiLerpRgbColor(fx, fz, TopLeft, TopRight, BottomLeft, BottomRight);
+            }
+        }
+
+        private void Fill(IServerChunk[] chunks, int chunkX, int chunkZ)
+        {
+            IMapChunk mapChunk = chunks[0].MapChunk;
+            IMapRegion region = mapChunk.MapRegion;
+            int chunksPerRegion = sapi.WorldManager.RegionSize / ChunkSize;
+            var ocean = new Corners(region.OceanMap, chunkX, chunkZ, chunksPerRegion);
+            var upheaval = new Corners(region.UpheavelMap, chunkX, chunkZ, chunksPerRegion);
+            var climate = new Corners(region.ClimateMap, chunkX, chunkZ, chunksPerRegion);
+
+            // The game scales its ocean value to blocks of depth by world height the same way.
+            float oceanBlocksPerUnit = sapi.WorldManager.MapSizeY / 256 * 0.33333f;
+            int mapSizeY = sapi.WorldManager.MapSizeY;
+            int seaLevel = sapi.World.SeaLevel;
+            ushort[] terrainHeight = mapChunk.WorldGenTerrainHeightMap;
+            ushort[] rainHeight = mapChunk.RainHeightMap;
+            var heights = new int[ChunkSize * ChunkSize];
+            var salt = new bool[ChunkSize * ChunkSize];
+            var frozen = new bool[ChunkSize * ChunkSize];
+            int lowest = mapSizeY;
+            (int X, int Z, int Radius)[] storyAreas = story.Current();
+            for (int i = 0; i < heights.Length; i++)
+            {
+                int localX = i % ChunkSize;
+                int localZ = i / ChunkSize;
+                float fx = localX / (float)ChunkSize;
+                float fz = localZ / (float)ChunkSize;
+                int x = chunkX * ChunkSize + localX;
+                int z = chunkZ * ChunkSize + localZ;
+                float oceanBlocks = ocean.At(fx, fz) * oceanBlocksPerUnit;
+                heights[i] = land.HeightAt(x, z, oceanBlocks, upheaval.At(fx, fz));
+                if (storyAreas.Length > 0)
+                {
+                    // Story locations stand on land the game forced there, so their level comes from the land with no ocean.
+                    heights[i] = StoryAreas.Level(x, z, heights[i], storyAreas, (sx, sz) => land.HeightAt(sx, sz, 0, 0), seaLevel + 2);
+                }
+                lowest = Math.Min(lowest, heights[i]);
+
+                // Same rules as the game's terrain step: salt water where the ocean map is above one block, lake ice on
+                // fresh water where the climate at sea level is below the game's freezing temperature for new water.
+                salt[i] = oceanBlocks > 1f;
+                if (!salt[i] && heights[i] < seaLevel - 1)
+                {
+                    int temperature = (climate.ColorAt(fx, fz) >> 16) & 0xFF;
+                    float wobble = (float)(ValueNoise.Sample(land.Seed + 505, x, z, 24) - 0.5) / 5f;
+                    frozen[i] = Climate.GetScaledAdjustedTemperatureFloat(temperature, 0) + wobble < TerraGenConfig.WaterFreezingTempOnGen;
+                }
+            }
+
+            chunks[0].Data.SetBlockBulk(0, ChunkSize, ChunkSize, blocks.mantleBlockId);
+            for (int y = 1; y <= lowest; y++)
+            {
+                chunks[y / ChunkSize].Data.SetBlockBulk(y % ChunkSize * ChunkSize * ChunkSize, ChunkSize, ChunkSize, blocks.defaultRockId);
+            }
+
+            int top = 0;
+            for (int i = 0; i < heights.Length; i++)
+            {
+                int ground = heights[i];
+                for (int y = lowest + 1; y <= ground; y++)
+                {
+                    chunks[y / ChunkSize].Data[ChunkIndex3d(i, y)] = blocks.defaultRockId;
+                }
+
+                int surface = ground;
+                if (ground < seaLevel - 1)
+                {
+                    int water = salt[i] ? blocks.saltWaterBlockId : blocks.waterBlockId;
+                    for (int y = ground + 1; y < seaLevel; y++)
+                    {
+                        int fluid = y == seaLevel - 1 && frozen[i] ? blocks.lakeIceBlockId : water;
+                        chunks[y / ChunkSize].Data.SetFluid(ChunkIndex3d(i, y), fluid);
+                    }
+
+                    surface = seaLevel - 1;
+                }
+
+                terrainHeight[i] = (ushort)ground;
+                rainHeight[i] = (ushort)surface;
+                top = Math.Max(top, surface);
+            }
+
+            mapChunk.YMax = (ushort)top;
+        }
+
+        private static int ChunkIndex3d(int columnIndex, int y)
+        {
+            return (y % ChunkSize * ChunkSize + columnIndex / ChunkSize) * ChunkSize + columnIndex % ChunkSize;
+        }
+    }
+}

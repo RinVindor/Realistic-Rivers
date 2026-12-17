@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.0
+- First step of the mod's own terrain. With the new config setting `OwnTerrain` (off by default, locked into each new world), the game's terrain step is swapped for the mod's: each chunk is filled with rock up to the mod's own ground height, sea water where the game's ocean map has ocean (so landcover and ocean scale still work), fresh water or lake ice in hollows below sea level, and the game's later steps (rock layers, soil, snow, caves, ores, plants, structures) run on it unchanged. The game's terrain code is not patched; its handler is replaced in the same place in the terrain pass.
+- The land is a plain first draft: uplands and hills from seeded noise, sized by the world's landform scale, raised a little by geologic activity. It is there to prove the rest of world generation works on land the mod shapes; the landscape simulation replaces it in a later version. Rivers are not cut into it yet.
+- Story locations stand on level ground: where the game forces a landform for one, the mod levels the ground there and eases it back into the land around it.
+- New command `/realisticrivers terrain` and automatic test target `terrain`: generates the land around a position and reports which terrain made it, heights, land share, ground cover, rocks, caves and ores, with a map.
+
 ## 0.8.25
 - Small streams no longer vanish into strings of marsh pools on flat land near the water level. A course now counts as reaching a lake or the sea only where at least 6 planned points in a row (about 50 blocks) lie under water; shorter wet stretches are run through as a flowing stream. Locked into each world (`MarshFlow`); older worlds keep their channels.
 - Test run: a new line counts planned points left uncut as lake or sea that are dry land in the world, with `/tp` spots.
