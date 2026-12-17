@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.6
+- No more combs of identical streams on long, even hillsides. Hill streams started on every planning cell of a steep slope, so a long mountainside got a row of parallel streams one cell (64 blocks) apart, all bending alike. A hill stream now starts only in a hollow, where water from the slopes on both sides gathers: its drainage must be at least twice that of a one-cell-wide strip running its whole length. Branching valleys keep their streams; even slopes stay dry until their water meets in a valley.
+- Lakes of the mod's own land that reach a river's bank are filled with ground up to their surface along the bank, so their still water no longer stands on the bank beside the flowing river; the rest of the lake stays behind that bank.
+- Worlds whose river settings were locked before 0.9.6 keep the earlier stream heads and lake edges.
+
 ## 0.9.5
 - Rivers on the mod's own land. The river planner now reads the simulated land's heights (with the game's ocean and rain as before) instead of predicting the game's terrain, so rivers are planned along the simulated valleys and cut into new own-terrain worlds. The planner's own erosion pass is skipped there, since the land is already worn by the simulation. Own-terrain worlds made with 0.9.0 to 0.9.4 keep their rivers off.
 

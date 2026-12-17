@@ -135,6 +135,7 @@ namespace RealisticRivers.Gen
             bool waterfalls = planner.World.WholePonds;
             bool feathered = planner.World.FillRaisedPonds;
             bool marshFlow = planner.World.MarshFlow;
+            bool bankedLakes = planner.World.OwnTerrain && planner.World.BankedLakes;
 
             for (int localZ = 0; localZ < ChunkSize; localZ++)
             {
@@ -151,6 +152,20 @@ namespace RealisticRivers.Gen
                     }
 
                     ColumnCarve carve = ColumnCarve.Decide(river, groundY, seaLevel, pondBanks, fillHere, marshFlow);
+                    int lakeTop = rainHeight[column];
+                    if (bankedLakes && lakeTop > groundY && groundY >= seaLevel - 1 && river.Found && !river.InChannel && !river.InLake)
+                    {
+                        // A lake of the mod's own land beside the river, above the sea: the planner does not see it, so
+                        // its edge would stand on the river's bank. Ground fills it up to its surface there, a bank that
+                        // holds the rest of the lake back from the river.
+                        int filledTop = Math.Min(Math.Max(carve.SolidTop, lakeTop), topY);
+                        ApplyColumn(chunks, localX, localZ, groundY, filledTop, -1, 0);
+                        terrainHeight[column] = (ushort)filledTop;
+                        rainHeight[column] = (ushort)filledTop;
+                        changed = true;
+                        continue;
+                    }
+
                     if (carve.KeepUnderwater)
                     {
                         // Already under a pond: nothing to cut, but the water must survive vanilla's soil pass.
