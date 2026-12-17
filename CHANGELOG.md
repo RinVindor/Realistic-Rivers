@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.8.22
+- Small streams wander as far as real ones. Their wander was plain noise, which measured a sinuosity of only about 1.04 even after 0.8.20; it is now a swing of 3.5 to 7 blocks on a wave about 45 blocks long (varied by slow noise), which gives about 1.15, as measured on small real streams.
+- Locked into each world (`StreamWander`); older worlds keep their courses.
+
+## 0.8.21
+- Test run: the `network` target's CSV adds the plain and rain-weighted drainage of the routing cell carrying each point (`cellAreaKm2`, `cellWetAreaKm2`), so length against basin area can be measured on both. No change to generation.
+
+## 0.8.20
+- Wide lowland meanders no longer fold into elbows where the river's course turns. A swing toward the inside of a bend now stops short of the bend's centre by two channel widths, easing in over a quarter wavelength either side, and any loop left is cut where the line crosses itself. In a test world a 29-block-wide river bent at 1.23 widths at such a corner.
+- Small streams wander about twice as far as in 0.8.19, which measured a sinuosity of only about 1.03 against real streams' 1.1 to 1.2.
+- Both locked into each world (`MeanderWithinBends`); older worlds keep their courses.
+
+## 0.8.19
+- Lowland rivers meander like real ones. Measured against real rivers (Danube, Rhine, Elbe and others), our big rivers were too straight: the most winding tenth of their length reached a sinuosity of 1.4 to 1.55, real lowland rivers 1.7 to 2.1. Where the valley falls less than 1 in 1000, bends now swing as far as Leopold and Wolman's meander amplitude, fading back to the narrow swing by 1 in 100. The two-width minimum bend radius stays.
+- Streams under about 5 blocks wide wander on a short, irregular wavelength of their own (about 45 blocks), instead of running nearly straight.
+- Both locked into each world (`SlopeMeanders`); older worlds keep their courses.
+- Test run: new target `network` writes every planned river line of the tile, with the line each flows into, to `network_*.csv`, for measuring the whole network against real ones.
+
+## 0.8.18
+- A lake's outlet river is cut again. 0.8.17 left every short stretch of land between two stretches of water uncut, including the river that drains a lake into the sea or into another lake, so that river vanished. Now only land between two stretches of the same water (a spit or a weave along one shore) is left; land between two different lakes, or a lake and the sea, keeps its river.
+- Test run map: land along a course left uncut at a shore is drawn as plain land, not as river bank.
+
+## 0.8.17
+- Rivers end at the shore. A river's planned course could run along a lake shore or a coast, so it went in and out of the water several times, and a course could leave the sea, cross a spit of land and go back in. Now, once a course reaches a lake or the sea, stretches of land shorter than about 320 blocks between two stretches of water are left standing, so the river enters the water once and leaves only where the water really drains on. Real stretches of river between two lakes are still cut.
+- Nothing is laid into lakes or the sea along a river's course any more: before, the river's own water and a cut channel ran on across the sea floor, which showed on the map as faint rivers in the ocean.
+- Locked into each world (`EndAtShore`); older worlds keep their courses.
+
+## 0.8.16
+- Rivers join lakes instead of crossing them on filled land. A river that reaches a pond or lake now runs into it and leaves from its outlet, and the water stays as it is around the river's course. Before, a river crossing a lake under 1 km² kept its channel and the lake was filled in around it, and the shore strip along bigger ones added more land, which on the map looked like thick brush strokes across the water. Small ponds that only touch a river from the side are still filled whole. Locked into each world (`RiversJoinLakes`); older worlds keep their crossings.
+
+## 0.8.15
+- Test run: reports what whole-pond filling did (ponds found, filled, too far, lakes, lake shore columns) and counts falling water at waterfalls as neither still nor flowing, so waterfalls no longer show up as still water touching the river. No change to generation.
+
 ## 0.8.14
 - Fixes a game crash near waterfalls. The falling river water used the game's waterfall block class, whose splash particles expect four particle settings where the river water has one, so the client crashed a second after a waterfall came into view. Falling river water now uses the plain water class (no splash particles). Worlds made with 0.8.12 or 0.8.13 load safely with this version.
 - Coastal ponds beside rivers are filled too. Vanilla floods low hollows near the coast with salt water, and the whole-pond fill only looked at fresh water, so those ponds stayed against the river banks. Salt-water ponds are now filled the same way, and the shore strip along big ones is filled too; the sea itself and lakes of 1 km² or more are kept.

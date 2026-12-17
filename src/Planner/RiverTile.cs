@@ -64,6 +64,73 @@ namespace RealisticRivers.Planner
         /// </summary>
         public bool SmallLakesFlow { get; set; }
 
+        /// <summary>
+        /// When above 0, a river's course counts as lake from where it first reaches water: every point under water,
+        /// and every stretch of land shorter than this many points between two stretches under water, so a course
+        /// that weaves along a shore or across a spit is not cut there (see <see cref="RiverColumn.JoinsWater"/>).
+        /// Delta branches are left out.
+        /// </summary>
+        public int ShoreRunPoints
+        {
+            get => shoreRunPoints;
+            set
+            {
+                shoreRunPoints = value;
+                lakeCourse = value > 0 ? LakeCourse(value) : null;
+            }
+        }
+
+        private int shoreRunPoints;
+        private bool[] lakeCourse;
+
+        /// <summary>True when a point lies on a course that has reached water and is left uncut (see <see cref="ShoreRunPoints"/>).</summary>
+        public bool OnLakeCourse(int point)
+        {
+            return lakeCourse != null && lakeCourse[point];
+        }
+
+        /// <summary>
+        /// True when two points under water lie in the same body of water on the planning grid, so land between them is
+        /// a spit or a stretch of shore; land between two different bodies is the outlet river joining them and is cut.
+        /// </summary>
+        private bool SameWater(int a, int b)
+        {
+            int first = Grid.WaterBodyAt(X[a], Z[a]);
+            return first >= 0 && first == Grid.WaterBodyAt(X[b], Z[b]);
+        }
+
+        /// <summary>Points under water, plus short land stretches between two such runs of the same water on one chain.</summary>
+        private bool[] LakeCourse(int maxLandRun)
+        {
+            var course = new bool[X.Length];
+            for (int chain = 0; chain < ChainStart.Length; chain++)
+            {
+                int start = ChainStart[chain];
+                int end = ChainEnd(chain);
+                int lastWater = -1;
+                for (int p = start; p < end; p++)
+                {
+                    if (!InWater(p))
+                    {
+                        continue;
+                    }
+
+                    course[p] = true;
+                    if (!ChainIsDistributary[chain] && lastWater >= 0 && p - lastWater - 1 <= maxLandRun && SameWater(lastWater, p))
+                    {
+                        for (int q = lastWater + 1; q < p; q++)
+                        {
+                            course[q] = true;
+                        }
+                    }
+
+                    lastWater = p;
+                }
+            }
+
+            return course;
+        }
+
         private readonly Dictionary<int, int[]> segmentsByChunk;
 
         /// <summary>Downstream direction at each point, averaged over the points either side so it turns smoothly.</summary>
@@ -155,7 +222,10 @@ namespace RealisticRivers.Planner
                     result.WaterY = WaterY[nearer];
                     result.Depth = (int)Math.Round(Depth[start] + (Depth[end] - Depth[start]) * t);
                     result.Point = nearer;
-                    result.InLake = InWater(start) && InWater(end) && (!SmallLakesFlow || InLargeWater((int)X[start], (int)Z[start]) || InLargeWater((int)X[end], (int)Z[end]));
+                    result.InLake = lakeCourse != null
+                        ? lakeCourse[start] && lakeCourse[end]
+                        : InWater(start) && InWater(end) && (!SmallLakesFlow || InLargeWater((int)X[start], (int)Z[start]) || InLargeWater((int)X[end], (int)Z[end]));
+                    result.JoinsWater = lakeCourse != null;
                     double dx = flowX[start] + (flowX[end] - flowX[start]) * t;
                     double dz = flowZ[start] + (flowZ[end] - flowZ[start]) * t;
                     double length = Math.Sqrt(dx * dx + dz * dz);

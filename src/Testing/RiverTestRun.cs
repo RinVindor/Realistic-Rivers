@@ -61,7 +61,7 @@ namespace RealisticRivers.Testing
         }
 
         /// <summary>The kinds of place a test run can look at; see <see cref="Start"/>.</summary>
-        public static readonly string[] Targets = { "river", "delta", "steep", "fall", "large", "edge", "descent", "deltascan" };
+        public static readonly string[] Targets = { "river", "delta", "steep", "fall", "large", "edge", "descent", "deltascan", "network" };
 
         /// <summary>
         /// Rings of tiles around the start that "delta" searches (stopping at the first ring with a delta) and
@@ -103,6 +103,9 @@ namespace RealisticRivers.Testing
                             scan.Scan(nearX, nearZ, Math.Max(0, DeltaSearchTiles), false);
                             return ScanOnly + scan.WriteReport(api.GetOrCreateDataPath(RiversCommands.DataFolder), $"{planner.Settings.Seed}_{nearX}_{nearZ}", nearX, nearZ);
                         }
+
+                    case "network":
+                        return ScanOnly + NetworkExport.Write(planner.Tiles.GetForBlock(nearX, nearZ), api.GetOrCreateDataPath(RiversCommands.DataFolder), $"{planner.Settings.Seed}_{nearX}_{nearZ}");
 
                     case "delta":
                         {
@@ -660,6 +663,15 @@ namespace RealisticRivers.Testing
         /// Flow direction of a water block in 15 degree steps clockwise from north (see <see cref="RiverWater.StepIndex"/>),
         /// -1 for still water or none, and whether it is rapid water. Reads the mod's river water and vanilla's water.
         /// </summary>
+        /// <summary>Flow code of falling water.</summary>
+        private const string FallingFlow = "d";
+
+        /// <summary>Direction recorded for falling water (a waterfall's face): neither still nor flowing sideways.</summary>
+        private const sbyte Falling = -2;
+
+        /// <summary>Direction recorded for still water.</summary>
+        private const sbyte Still = -1;
+
         private static (sbyte Direction, bool Rapid) FlowOf(string path)
         {
             if (path == null)
@@ -683,6 +695,11 @@ namespace RealisticRivers.Testing
             else
             {
                 return (-1, false);
+            }
+
+            if (flow == FallingFlow)
+            {
+                return (Falling, rapid);
             }
 
             double? degrees = RiverWaterCodes.Degrees(flow);
@@ -770,7 +787,7 @@ namespace RealisticRivers.Testing
                     bool water = waterY >= 0;
                     int surface = area.SurfaceY[column];
                     (byte r, byte g, byte b) colour;
-                    if (river.InChannel && river.WaterY >= seaLevel - 1)
+                    if (river.InChannel && river.WaterY >= seaLevel - 1 && !(river.JoinsWater && river.InLake))
                     {
                         // Every planned channel column counts, including stretches through ponds and lakes, which must
                         // stay under water too. There the water stands at the lake's level.
@@ -786,7 +803,7 @@ namespace RealisticRivers.Testing
                             channelCovered += area.Water[column] ? 0 : 1;
                             if (!river.InLake)
                             {
-                                stillColumns += area.Flow[column] < 0 ? 1 : 0;
+                                stillColumns += area.Flow[column] == Still ? 1 : 0;
                                 CountFlow(area.Flow[column], area.Rapid[column], river, flow);
                             }
                         }
@@ -811,7 +828,7 @@ namespace RealisticRivers.Testing
                     else
                     {
                         double shade = Math.Clamp((surface - seaLevel) / 160.0, 0, 1);
-                        colour = river.Found
+                        colour = river.Found && !(river.JoinsWater && river.InLake)
                             ? ((byte)(190 + 40 * shade), (byte)(170 + 40 * shade), (byte)(120 + 40 * shade))
                             : ((byte)(70 + 120 * shade), (byte)(120 + 80 * shade), (byte)(60 + 100 * shade));
                     }
@@ -905,6 +922,11 @@ namespace RealisticRivers.Testing
             summary.AppendLine(planner.World.FillRaisedPonds
                 ? $"Raised pond columns filled beside rivers since the server started: {pondsFilled}."
                 : "Raised ponds beside rivers are not filled in this world.");
+            RiverPondFillSystem ponds = api.ModLoader.GetModSystem<RiverPondFillSystem>();
+            if (planner.World.WholePonds && ponds != null)
+            {
+                summary.AppendLine($"Whole-pond filling since the server started: {ponds.PondsSeen} ponds found in chunks with rivers, {ponds.PondsFilled} filled whole ({ponds.PondsTooFar} too far from a river), {ponds.LakesSeen} too big (lakes), {ponds.LakeShoreColumns} lake shore columns filled, {ponds.ChunksWithoutAccessor} chunks skipped without the world access.");
+            }
             if (compared > 0)
             {
                 summary.AppendLine($"Erosion away from rivers: {100.0 * erodedColumns / compared:0.#}% of sampled columns lowered, mean {(double)totalErosionCut / compared:0.#} blocks, deepest {maxErosionCut}.");
@@ -962,7 +984,7 @@ namespace RealisticRivers.Testing
                         int localZ = (int)Math.Floor(tile.Z[point]) - area.OriginZ;
                         bool inside = localX >= 1 && localZ >= 1 && localX < area.Side - 1 && localZ < area.Side - 1
                             && tile.Contains((int)Math.Floor(tile.X[point]), (int)Math.Floor(tile.Z[point]))
-                            && area.Generated[localZ * area.Side + localX] && tile.WaterY[point] >= seaLevel - 1;
+                            && area.Generated[localZ * area.Side + localX] && tile.WaterY[point] >= seaLevel - 1 && !tile.OnLakeCourse(point);
                         if (!inside)
                         {
                             inBreak = false;
@@ -1231,7 +1253,7 @@ namespace RealisticRivers.Testing
                         }
 
                         int neighbour = nz * side + nx;
-                        if (!area.Generated[neighbour] || area.WaterY[neighbour] < 0 || area.Flow[neighbour] >= 0 || area.Ice[neighbour] || Math.Abs(area.WaterY[neighbour] - area.WaterY[column]) > 1)
+                        if (!area.Generated[neighbour] || area.WaterY[neighbour] < 0 || area.Flow[neighbour] != Still || area.Ice[neighbour] || Math.Abs(area.WaterY[neighbour] - area.WaterY[column]) > 1)
                         {
                             continue;
                         }

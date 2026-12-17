@@ -252,6 +252,7 @@ namespace RealisticRivers.Planner
             return preference;
         }
 
+        private int[] waterBodies;
         private readonly object largeWaterLock = new object();
         private readonly Dictionary<double, bool[]> largeWater = new Dictionary<double, bool[]>();
 
@@ -327,6 +328,100 @@ namespace RealisticRivers.Planner
             }
 
             return result;
+        }
+
+        /// <summary>
+        /// A label per water cell naming the connected body of water it belongs to (8-connected, as for
+        /// <see cref="LargeWaterCells"/>), or -1 for land. Computed once and cached.
+        /// </summary>
+        public int[] WaterBodies()
+        {
+            lock (largeWaterLock)
+            {
+                if (waterBodies != null)
+                {
+                    return waterBodies;
+                }
+
+                int count = Width * Height;
+                var labels = new int[count];
+                Array.Fill(labels, -1);
+                var stack = new Stack<int>();
+                int next = 0;
+                for (int start = 0; start < count; start++)
+                {
+                    if (!Sea[start] || labels[start] >= 0)
+                    {
+                        continue;
+                    }
+
+                    labels[start] = next;
+                    stack.Push(start);
+                    while (stack.Count > 0)
+                    {
+                        int cell = stack.Pop();
+                        int x = cell % Width;
+                        int z = cell / Width;
+                        for (int dz = -1; dz <= 1; dz++)
+                        {
+                            for (int dx = -1; dx <= 1; dx++)
+                            {
+                                int nx = x + dx;
+                                int nz = z + dz;
+                                if (nx < 0 || nz < 0 || nx >= Width || nz >= Height)
+                                {
+                                    continue;
+                                }
+
+                                int neighbour = nz * Width + nx;
+                                if (Sea[neighbour] && labels[neighbour] < 0)
+                                {
+                                    labels[neighbour] = next;
+                                    stack.Push(neighbour);
+                                }
+                            }
+                        }
+                    }
+
+                    next++;
+                }
+
+                waterBodies = labels;
+                return labels;
+            }
+        }
+
+        /// <summary>The water body at a block position (see <see cref="WaterBodies"/>): the cell's own, else the nearest water cell around it; -1 if none.</summary>
+        public int WaterBodyAt(double blockX, double blockZ)
+        {
+            int[] labels = WaterBodies();
+            int cell = CellAt(blockX, blockZ);
+            if (cell < 0)
+            {
+                return -1;
+            }
+
+            if (labels[cell] >= 0)
+            {
+                return labels[cell];
+            }
+
+            int x = cell % Width;
+            int z = cell / Width;
+            for (int dz = -1; dz <= 1; dz++)
+            {
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    int nx = x + dx;
+                    int nz = z + dz;
+                    if (nx >= 0 && nz >= 0 && nx < Width && nz < Height && labels[nz * Width + nx] >= 0)
+                    {
+                        return labels[nz * Width + nx];
+                    }
+                }
+            }
+
+            return -1;
         }
 
         /// <summary>

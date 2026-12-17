@@ -28,6 +28,13 @@ namespace RealisticRivers.Core
         /// </summary>
         public bool InLake;
 
+        /// <summary>
+        /// True where a river that has reached a lake or the sea is not cut: across the water nothing is cut into the
+        /// floor, and a short strip of land between two stretches of the same water (a spit the course weaves over)
+        /// is left standing, so the river ends at the shore and leaves only where the water's outlet is.
+        /// </summary>
+        public bool JoinsWater;
+
         /// <summary>Downstream direction of the nearest stretch of river (a unit vector; zero when unknown).</summary>
         public double FlowX;
 
@@ -85,6 +92,13 @@ namespace RealisticRivers.Core
             }
 
             int lakeLevel = seaLevel - 1;
+            if (river.JoinsWater && river.InLake)
+            {
+                // The river has reached a lake or the sea: the water there is vanilla's own and stays so (no river
+                // water laid through the sea), and land between two stretches of it stays as it is.
+                return result;
+            }
+
             if (groundY < lakeLevel)
             {
                 if (river.InChannel)
