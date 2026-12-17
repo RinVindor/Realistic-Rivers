@@ -15,7 +15,7 @@ namespace RealisticRivers.Planner
         public const string SaveKey = "realisticrivers:worldsettings";
 
         /// <summary>Layout version of the stored settings.</summary>
-        public const int CurrentVersion = 25;
+        public const int CurrentVersion = 26;
 
         public int Version { get; set; } = CurrentVersion;
 
@@ -163,6 +163,13 @@ namespace RealisticRivers.Planner
         /// before this existed keep the lake water there.
         /// </summary>
         public bool BankedLakes { get; set; } = true;
+
+        /// <summary>
+        /// Ponds too far from a river to fill whole, and lakes above the sea (which no river joins), get the part of them
+        /// on a river's bank filled into a shore, so their still water does not stand on the bank. Worlds whose settings
+        /// were locked before this existed keep that water.
+        /// </summary>
+        public bool BankedPonds { get; set; } = true;
 
         /// <summary>
         /// Ponds beside rivers are filled whole or not at all: a pond is filled when any part of it comes within a few
@@ -336,6 +343,12 @@ namespace RealisticRivers.Planner
                 settings.StitchTiles = false;
             }
 
+            if (settings.Version < 26)
+            {
+                // Locked before ponds and raised lakes were banked off along rivers.
+                settings.BankedPonds = false;
+            }
+
             if (settings.Version < 25)
             {
                 // Locked before hill streams needed a hollow to start in.
@@ -453,7 +466,7 @@ namespace RealisticRivers.Planner
 
         public override string ToString()
         {
-            return $"{(OwnTerrain ? "own terrain, " : string.Empty)}rivers {(CarveRivers ? "on" : "off")}, from {MinDrainageKm2:0.##} km² of drainage{(HillStreams ? " (less on steep ground)" : string.Empty)}, width x{WidthScale:0.##}, tiles {TileSize} blocks with {Halo}-block margin, {CellSize}-block routing cells, erosion x{ErosionStrength:0.##} (cuts up to {MaxCutDepth} blocks), deltas {(Deltas ? $"from {DeltaMinAreaKm2:0.##} km²" : "off")}, lakes {(LakesDrain ? "drain to the sea" : "end rivers")}, channels {(FollowLand ? "follow low ground" : "keep the planned course")}, tiles {(StitchTiles ? "stitched at their edges" : "planned on their own")}, ponds beside rivers {(FillPonds ? (FillRaisedPonds ? (SmallLakesFlow ? "filled in, raised ones too, rivers flow through small lakes" : "filled in, raised ones too") : "filled in at sea level") : PondBanks ? "banked off" : "open")}, bends {(LimitBends ? "at least 2 widths" : "not limited")}, deltas {(DeltasIntoFirstLake ? "into the first large lake or sea" : "at the last land")}, hill streams {(HillStreams ? (HollowHeads ? "on, from hollows" : "on") : "off")}, ponds {(WholePonds ? "filled whole near rivers, with waterfalls" : "filled by band")}, rivers {(RiversJoinLakes ? "join lakes and leave at their outlets" : "cross small lakes on filled land")}{(EndAtShore ? ", end at the shore" : string.Empty)}, meanders {(SlopeMeanders ? "wide on lowland, small streams wander" : "narrow")}{(MeanderWithinBends ? " within the course's bends" : string.Empty)}{(StreamWander ? ", small streams wander as far as real ones" : string.Empty)}{(EndAtShore && ReachShore ? ", rivers cut on to the real shore" : string.Empty)}{(StitchTiles && JoinCorners ? ", rivers joined across tile corners" : string.Empty)}{(EndAtShore && MarshFlow ? ", rivers run on through marsh pools" : string.Empty)}{(OwnTerrain && BankedLakes ? ", lakes banked off beside rivers" : string.Empty)}";
+            return $"{(OwnTerrain ? "own terrain, " : string.Empty)}rivers {(CarveRivers ? "on" : "off")}, from {MinDrainageKm2:0.##} km² of drainage{(HillStreams ? " (less on steep ground)" : string.Empty)}, width x{WidthScale:0.##}, tiles {TileSize} blocks with {Halo}-block margin, {CellSize}-block routing cells, erosion x{ErosionStrength:0.##} (cuts up to {MaxCutDepth} blocks), deltas {(Deltas ? $"from {DeltaMinAreaKm2:0.##} km²" : "off")}, lakes {(LakesDrain ? "drain to the sea" : "end rivers")}, channels {(FollowLand ? "follow low ground" : "keep the planned course")}, tiles {(StitchTiles ? "stitched at their edges" : "planned on their own")}, ponds beside rivers {(FillPonds ? (FillRaisedPonds ? (SmallLakesFlow ? "filled in, raised ones too, rivers flow through small lakes" : "filled in, raised ones too") : "filled in at sea level") : PondBanks ? "banked off" : "open")}, bends {(LimitBends ? "at least 2 widths" : "not limited")}, deltas {(DeltasIntoFirstLake ? "into the first large lake or sea" : "at the last land")}, hill streams {(HillStreams ? (HollowHeads ? "on, from hollows" : "on") : "off")}, ponds {(WholePonds ? "filled whole near rivers, with waterfalls" : "filled by band")}, rivers {(RiversJoinLakes ? "join lakes and leave at their outlets" : "cross small lakes on filled land")}{(EndAtShore ? ", end at the shore" : string.Empty)}, meanders {(SlopeMeanders ? "wide on lowland, small streams wander" : "narrow")}{(MeanderWithinBends ? " within the course's bends" : string.Empty)}{(StreamWander ? ", small streams wander as far as real ones" : string.Empty)}{(EndAtShore && ReachShore ? ", rivers cut on to the real shore" : string.Empty)}{(StitchTiles && JoinCorners ? ", rivers joined across tile corners" : string.Empty)}{(EndAtShore && MarshFlow ? ", rivers run on through marsh pools" : string.Empty)}{(OwnTerrain && BankedLakes ? ", lakes banked off beside rivers" : string.Empty)}{(BankedPonds ? ", pond edges on banks filled" : string.Empty)}";
         }
     }
 }

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.7
+- Ponds too far from a river to be filled whole, and lakes above the sea (which no river runs into), now have the part lying on a river's bank (up to 24 blocks from the channel, wandering further out) filled into a shore, so their still water no longer stands on the bank; the rest of the pond stays. 0.9.6's lake banking only reached lakes of the terrain step, which were not where the bank water came from.
+- Worlds whose river settings were locked before 0.9.7 keep that water.
+
 ## 0.9.6
 - No more combs of identical streams on long, even hillsides. Hill streams started on every planning cell of a steep slope, so a long mountainside got a row of parallel streams one cell (64 blocks) apart, all bending alike. A hill stream now starts only in a hollow, where water from the slopes on both sides gathers: its drainage must be at least twice that of a one-cell-wide strip running its whole length. Branching valleys keep their streams; even slopes stay dry until their water meets in a valley.
 - Lakes of the mod's own land that reach a river's bank are filled with ground up to their surface along the bank, so their still water no longer stands on the bank beside the flowing river; the rest of the lake stays behind that bank.
