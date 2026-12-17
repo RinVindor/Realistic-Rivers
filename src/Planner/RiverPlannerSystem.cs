@@ -119,8 +119,8 @@ namespace RealisticRivers.Planner
             }
 
             EntityPos spawn = sapi.World.DefaultSpawnPosition;
-            int x = spawn != null ? (int)spawn.X : Settings.MapSizeX / 2;
-            int z = spawn != null ? (int)spawn.Z : Settings.MapSizeZ / 2;
+            int x = autoTest.CentreX ?? (spawn != null ? (int)spawn.X : Settings.MapSizeX / 2);
+            int z = autoTest.CentreZ ?? (spawn != null ? (int)spawn.Z : Settings.MapSizeZ / 2);
             sapi.Logger.Notification("[realisticrivers] Automatic test run starting near x {0}, z {1}.", x, z);
             string[] targets = (autoTest.Target ?? "river").Split(new[] { ',', ' ' }, StringSplitOptions.RemoveEmptyEntries);
             RunAutoTest(autoTest, targets.Length > 0 ? targets : new[] { "river" }, 0, x, z);

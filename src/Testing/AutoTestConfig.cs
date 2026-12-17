@@ -28,5 +28,14 @@ namespace RealisticRivers.Testing
 
         /// <summary>Stop the server when the test run has written its report.</summary>
         public bool ShutDownWhenDone { get; set; } = true;
+
+        /// <summary>
+        /// Block position (world coordinates, as /tp =x =y =z takes them) to start the test near instead of the world's
+        /// spawn. Leave both unset to use the spawn. With the target "spot" the test map is centred exactly here.
+        /// </summary>
+        public int? CentreX { get; set; }
+
+        /// <summary>See <see cref="CentreX"/>.</summary>
+        public int? CentreZ { get; set; }
     }
 }

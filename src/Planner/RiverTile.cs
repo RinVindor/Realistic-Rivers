@@ -77,11 +77,76 @@ namespace RealisticRivers.Planner
             {
                 shoreRunPoints = value;
                 lakeCourse = value > 0 ? LakeCourse(value) : null;
+                pointsFromShore = lakeCourse != null ? PointsFromShore(lakeCourse) : null;
             }
         }
 
         private int shoreRunPoints;
         private bool[] lakeCourse;
+
+        /// <summary>
+        /// For points on the lake course, how many points along the chain lie between it and the land where the course
+        /// enters or leaves the water (0 for the first or last point in the water); points off the lake course hold 0.
+        /// </summary>
+        private int[] pointsFromShore;
+
+        /// <summary>
+        /// Planned points at each end of a course's stretch through a lake that are still cut where the real ground there
+        /// is land. The plan's ground comes from a prediction that can be a block or two off on flat land, which moves a
+        /// shore by tens of blocks; without this the river can stop short of the lake it is planned to reach.
+        /// </summary>
+        public const int ShoreReachPoints = 12;
+
+        /// <summary>
+        /// True when a point on the lake course lies within <see cref="ShoreReachPoints"/> of where the course enters or
+        /// leaves the water, so real land there is still cut to join the river to the water.
+        /// </summary>
+        public bool NearShore(int point)
+        {
+            return ReachShore && pointsFromShore != null && lakeCourse[point] && pointsFromShore[point] < ShoreReachPoints;
+        }
+
+        /// <summary>When set, real land on the first and last <see cref="ShoreReachPoints"/> points of a course's stretch through water is cut (see <see cref="NearShore"/>).</summary>
+        public bool ReachShore { get; set; }
+
+        /// <summary>Distance in points, along each chain, from every lake-course point to the nearest end of its run that meets land.</summary>
+        private int[] PointsFromShore(bool[] course)
+        {
+            var result = new int[X.Length];
+            for (int chain = 0; chain < ChainStart.Length; chain++)
+            {
+                int start = ChainStart[chain];
+                int end = ChainEnd(chain);
+                int p = start;
+                while (p < end)
+                {
+                    if (!course[p])
+                    {
+                        p++;
+                        continue;
+                    }
+
+                    int runStart = p;
+                    while (p < end && course[p])
+                    {
+                        p++;
+                    }
+
+                    // A run that starts at the chain's first point has no land upstream; one that ends at the chain's
+                    // last point has no land downstream (a mouth in the sea or a junction in the lake).
+                    bool entersFromLand = runStart > start;
+                    bool leavesToLand = p < end;
+                    for (int q = runStart; q < p; q++)
+                    {
+                        int fromEntry = entersFromLand ? q - runStart : int.MaxValue;
+                        int fromExit = leavesToLand ? p - 1 - q : int.MaxValue;
+                        result[q] = Math.Min(fromEntry, fromExit);
+                    }
+                }
+            }
+
+            return result;
+        }
 
         /// <summary>True when a point lies on a course that has reached water and is left uncut (see <see cref="ShoreRunPoints"/>).</summary>
         public bool OnLakeCourse(int point)
@@ -226,6 +291,7 @@ namespace RealisticRivers.Planner
                         ? lakeCourse[start] && lakeCourse[end]
                         : InWater(start) && InWater(end) && (!SmallLakesFlow || InLargeWater((int)X[start], (int)Z[start]) || InLargeWater((int)X[end], (int)Z[end]));
                     result.JoinsWater = lakeCourse != null;
+                    result.NearShore = result.InLake && lakeCourse != null && (NearShore(start) || NearShore(end));
                     double dx = flowX[start] + (flowX[end] - flowX[start]) * t;
                     double dz = flowZ[start] + (flowZ[end] - flowZ[start]) * t;
                     double length = Math.Sqrt(dx * dx + dz * dz);

@@ -35,6 +35,12 @@ namespace RealisticRivers.Core
         /// </summary>
         public bool JoinsWater;
 
+        /// <summary>
+        /// True on a stretch through a lake close to where the course enters or leaves the water: where the real ground
+        /// there is land, the channel is still cut, at the lake's level, so the river reaches the water.
+        /// </summary>
+        public bool NearShore;
+
         /// <summary>Downstream direction of the nearest stretch of river (a unit vector; zero when unknown).</summary>
         public double FlowX;
 
@@ -92,6 +98,15 @@ namespace RealisticRivers.Core
             }
 
             int lakeLevel = seaLevel - 1;
+            if (river.JoinsWater && river.InLake && river.NearShore && groundY >= lakeLevel)
+            {
+                // The plan put the shore here but the real ground is still land: keep cutting the river, at the lake's
+                // level, until it meets the real water.
+                river.InLake = false;
+                river.JoinsWater = false;
+                river.WaterY = Math.Max(river.WaterY, lakeLevel);
+            }
+
             if (river.JoinsWater && river.InLake)
             {
                 // The river has reached a lake or the sea: the water there is vanilla's own and stays so (no river

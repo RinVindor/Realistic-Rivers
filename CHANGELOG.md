@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.23
+- Rivers reach the lake or sea they flow into. A river's course is planned from predicted ground, and on flat land near the water a prediction one or two blocks off moves the shore by tens of blocks, so a river could stop on dry land short of the lake. Where a course enters or leaves water, its first and last 12 planned points (about 100 blocks) are still cut, at the lake's level, wherever the real ground there is land.
+- Locked into each world (`ReachShore`); older worlds keep their channels.
+- Test run: a new line counts the places where a river enters or leaves a lake or the sea and how many stop short of the water, with a `/tp` command for the first. New `spot` target and `CentreX`/`CentreZ` automatic test settings centre a test map on any position.
+
 ## 0.8.22
 - Small streams wander as far as real ones. Their wander was plain noise, which measured a sinuosity of only about 1.04 even after 0.8.20; it is now a swing of 3.5 to 7 blocks on a wave about 45 blocks long (varied by slow noise), which gives about 1.15, as measured on small real streams.
 - Locked into each world (`StreamWander`); older worlds keep their courses.
