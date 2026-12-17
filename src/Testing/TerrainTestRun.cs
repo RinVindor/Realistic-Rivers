@@ -264,6 +264,12 @@ namespace RealisticRivers.Testing
             lines.AppendLine(own != null && own.Active
                 ? $"Terrain: the mod's own land ({own.ChunksFilled} chunk columns filled this session, {own.StoryAreaCount} story location areas levelled)."
                 : $"Terrain: the game's own ({own?.InactiveReason ?? "own terrain system missing"}).");
+            if (own?.Land != null)
+            {
+                Landscape.LandscapeWorld world = own.Land.World;
+                lines.AppendLine($"Simulated land: {world.WindowsBuilt} wide windows built (mean {world.MeanWindowMilliseconds / 1000.0:0.0} s each), {world.TilesBuilt} tiles built (mean {world.MeanTileMilliseconds / 1000.0:0.0} s each).");
+            }
+
             int[] heights = ground.Where(h => h >= 0).ToArray();
             if (heights.Length == 0)
             {
