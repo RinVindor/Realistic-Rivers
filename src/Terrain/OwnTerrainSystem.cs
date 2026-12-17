@@ -54,10 +54,14 @@ namespace RealisticRivers.Terrain
             return forSide == EnumAppSide.Server;
         }
 
-        /// <summary>Just after the game's terrain step (0.0), so its handler is registered before this one looks for it.</summary>
+        /// <summary>
+        /// After the river planner (1.0) and so after every game world generation system: start-up handlers run in this
+        /// order, so the game's region maps and landform data (GenMaps, 0.1) are set up before the planner reads them
+        /// here, and the game's terrain step has registered the handler this system replaces.
+        /// </summary>
         public override double ExecuteOrder()
         {
-            return 0.001;
+            return 1.01;
         }
 
         public override void StartServerSide(ICoreServerAPI api)

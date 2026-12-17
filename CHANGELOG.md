@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.9.1
+- Fixes 0.9.0, where the mod's own terrain never switched on and the river planner was off in every world: the own-terrain system started before the game had set up its region maps and landform data, found them missing, and gave up. It now starts after the game's world generation systems and the river planner.
+
 ## 0.9.0
 - First step of the mod's own terrain. With the new config setting `OwnTerrain` (off by default, locked into each new world), the game's terrain step is swapped for the mod's: each chunk is filled with rock up to the mod's own ground height, sea water where the game's ocean map has ocean (so landcover and ocean scale still work), fresh water or lake ice in hollows below sea level, and the game's later steps (rock layers, soil, snow, caves, ores, plants, structures) run on it unchanged. The game's terrain code is not patched; its handler is replaced in the same place in the terrain pass.
 - The land is a plain first draft: uplands and hills from seeded noise, sized by the world's landform scale, raised a little by geologic activity. It is there to prove the rest of world generation works on land the mod shapes; the landscape simulation replaces it in a later version. Rivers are not cut into it yet.
