@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.17
+- Rivers end at the shore. A river's planned course could run along a lake shore or a coast, so it went in and out of the water several times, and a course could leave the sea, cross a spit of land and go back in. Now, once a course reaches a lake or the sea, stretches of land shorter than about 320 blocks between two stretches of water are left standing, so the river enters the water once and leaves only where the water really drains on. Real stretches of river between two lakes are still cut.
+- Nothing is laid into lakes or the sea along a river's course any more: before, the river's own water and a cut channel ran on across the sea floor, which showed on the map as faint rivers in the ocean.
+- Locked into each world (`EndAtShore`); older worlds keep their courses.
+
 ## 0.8.16
 - Rivers join lakes instead of crossing them on filled land. A river that reaches a pond or lake now runs into it and leaves from its outlet, and the water stays as it is around the river's course. Before, a river crossing a lake under 1 km² kept its channel and the lake was filled in around it, and the shore strip along bigger ones added more land, which on the map looked like thick brush strokes across the water. Small ponds that only touch a river from the side are still filled whole. Locked into each world (`RiversJoinLakes`); older worlds keep their crossings.
 

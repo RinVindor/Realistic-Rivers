@@ -784,7 +784,7 @@ namespace RealisticRivers.Testing
                     bool water = waterY >= 0;
                     int surface = area.SurfaceY[column];
                     (byte r, byte g, byte b) colour;
-                    if (river.InChannel && river.WaterY >= seaLevel - 1)
+                    if (river.InChannel && river.WaterY >= seaLevel - 1 && !(river.JoinsWater && river.InLake))
                     {
                         // Every planned channel column counts, including stretches through ponds and lakes, which must
                         // stay under water too. There the water stands at the lake's level.
@@ -981,7 +981,7 @@ namespace RealisticRivers.Testing
                         int localZ = (int)Math.Floor(tile.Z[point]) - area.OriginZ;
                         bool inside = localX >= 1 && localZ >= 1 && localX < area.Side - 1 && localZ < area.Side - 1
                             && tile.Contains((int)Math.Floor(tile.X[point]), (int)Math.Floor(tile.Z[point]))
-                            && area.Generated[localZ * area.Side + localX] && tile.WaterY[point] >= seaLevel - 1;
+                            && area.Generated[localZ * area.Side + localX] && tile.WaterY[point] >= seaLevel - 1 && !tile.OnLakeCourse(point);
                         if (!inside)
                         {
                             inBreak = false;
