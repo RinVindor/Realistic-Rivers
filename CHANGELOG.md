@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.19
+- Lowland rivers meander like real ones. Measured against real rivers (Danube, Rhine, Elbe and others), our big rivers were too straight: the most winding tenth of their length reached a sinuosity of 1.4 to 1.55, real lowland rivers 1.7 to 2.1. Where the valley falls less than 1 in 1000, bends now swing as far as Leopold and Wolman's meander amplitude, fading back to the narrow swing by 1 in 100. The two-width minimum bend radius stays.
+- Streams under about 5 blocks wide wander on a short, irregular wavelength of their own (about 45 blocks), instead of running nearly straight.
+- Both locked into each world (`SlopeMeanders`); older worlds keep their courses.
+- Test run: new target `network` writes every planned river line of the tile, with the line each flows into, to `network_*.csv`, for measuring the whole network against real ones.
+
 ## 0.8.18
 - A lake's outlet river is cut again. 0.8.17 left every short stretch of land between two stretches of water uncut, including the river that drains a lake into the sea or into another lake, so that river vanished. Now only land between two stretches of the same water (a spit or a weave along one shore) is left; land between two different lakes, or a lake and the sea, keeps its river.
 - Test run map: land along a course left uncut at a shore is drawn as plain land, not as river bank.

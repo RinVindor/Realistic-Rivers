@@ -61,7 +61,7 @@ namespace RealisticRivers.Testing
         }
 
         /// <summary>The kinds of place a test run can look at; see <see cref="Start"/>.</summary>
-        public static readonly string[] Targets = { "river", "delta", "steep", "fall", "large", "edge", "descent", "deltascan" };
+        public static readonly string[] Targets = { "river", "delta", "steep", "fall", "large", "edge", "descent", "deltascan", "network" };
 
         /// <summary>
         /// Rings of tiles around the start that "delta" searches (stopping at the first ring with a delta) and
@@ -103,6 +103,9 @@ namespace RealisticRivers.Testing
                             scan.Scan(nearX, nearZ, Math.Max(0, DeltaSearchTiles), false);
                             return ScanOnly + scan.WriteReport(api.GetOrCreateDataPath(RiversCommands.DataFolder), $"{planner.Settings.Seed}_{nearX}_{nearZ}", nearX, nearZ);
                         }
+
+                    case "network":
+                        return ScanOnly + NetworkExport.Write(planner.Tiles.GetForBlock(nearX, nearZ), api.GetOrCreateDataPath(RiversCommands.DataFolder), $"{planner.Settings.Seed}_{nearX}_{nearZ}");
 
                     case "delta":
                         {

@@ -132,7 +132,7 @@ namespace RealisticRivers.Planner
                 }
 
                 List<PathPoint> resampled = smooth.Count >= 2 ? Polyline.Resample(smooth, world.SampleSpacing) : smooth;
-                lines[i] = EaseBends(Meander(resampled, world, sampler.Settings.Seed, chain.Parent >= 0), world);
+                lines[i] = EaseBends(Meander(resampled, world, sampler.Settings.Seed, chain.Parent >= 0, grid), world);
             }
 
             int seaLevel = sampler.Settings.SeaLevel;
@@ -166,7 +166,7 @@ namespace RealisticRivers.Planner
                     points.Mouths.Add(mouth);
                     for (int b = 0; b < branches.Count; b++)
                     {
-                        allLines.Add(EaseBends(Meander(branches[b].Line, world, sampler.Settings.Seed + 977 * (b + 1), false), world));
+                        allLines.Add(EaseBends(Meander(branches[b].Line, world, sampler.Settings.Seed + 977 * (b + 1), false, grid), world));
                         deltaParent.Add(i);
                         deltaApex.Add(branches[b].ApexIndex);
                     }
@@ -381,7 +381,7 @@ namespace RealisticRivers.Planner
             return line;
         }
 
-        private static List<PathPoint> Meander(List<PathPoint> line, WorldRiverSettings world, int seed, bool endOnParent)
+        private static List<PathPoint> Meander(List<PathPoint> line, WorldRiverSettings world, int seed, bool endOnParent, PlanningGrid grid)
         {
             int count = line.Count;
             if (count < 3)
@@ -417,7 +417,17 @@ namespace RealisticRivers.Planner
                 // Real bends are irregular: the swing grows and fades along the river (slow noise along its length).
                 double wavelengthHere = Math.Max(minWavelength, 10.9 * Math.Pow(width, 1.01));
                 double envelope = 0.35 + 0.65 * ValueNoise.Sample(seed + 2, travelled / wavelengthHere, phase0, 3);
-                double amplitude = envelope * Math.Min(Math.Min(maxAmplitude, 2.7 * Math.Pow(width, 1.1)), wavelengthHere * MaxSwingPerWavelength);
+                double swingCap = maxAmplitude;
+                double swingShare = MaxSwingPerWavelength;
+                if (world.SlopeMeanders)
+                {
+                    // Lowland rivers swing as far as Leopold and Wolman's amplitude; steep ones keep the narrow swing.
+                    double lowland = LowlandShare(ValleySlope(line, i, wavelengthHere, grid));
+                    swingCap += lowland * (2.7 * Math.Pow(width, 1.1) - swingCap);
+                    swingShare += lowland * (LowlandSwingPerWavelength - swingShare);
+                }
+
+                double amplitude = envelope * Math.Min(Math.Min(swingCap, 2.7 * Math.Pow(width, 1.1)), wavelengthHere * swingShare);
                 double fade = Math.Min(1, travelled / taper);
                 if (endOnParent)
                 {
@@ -425,6 +435,13 @@ namespace RealisticRivers.Planner
                 }
 
                 offsets[i] = amplitude * Math.Clamp(fade, 0, 1) * (0.75 * Math.Sin(phase) + 0.25 * Math.Sin(1.73 * phase + secondPhase));
+                if (world.SlopeMeanders)
+                {
+                    // Small streams wander on a short, irregular wavelength of their own.
+                    double small = Math.Clamp((WobbleFadeWidth - width) / (WobbleFadeWidth - WobbleFullWidth), 0, 1);
+                    double wobble = (ValueNoise.Sample(seed + 3, travelled, phase0 * 7, WobbleWavelength) - 0.5) * 2 * WobbleWavelength * WobbleShare;
+                    offsets[i] += small * Math.Clamp(fade, 0, 1) * wobble;
+                }
             }
 
             var result = new List<PathPoint>(count);
@@ -445,6 +462,74 @@ namespace RealisticRivers.Planner
             }
 
             return result;
+        }
+
+        /// <summary>
+        /// Largest sideways swing as a share of the wavelength on lowland reaches. Not in the source; keeps the swing
+        /// within Leopold and Wolman's amplitude (2.7 W^1.1 over 10.9 W, about 0.25) plus room for irregular bends, and
+        /// brings the most winding lowland reaches to a sinuosity of about 1.7 to 2.0, as on real lowland rivers
+        /// (Danube, Rhine, Elbe main stems measured against the plan).
+        /// </summary>
+        private const double LowlandSwingPerWavelength = 0.3;
+
+        /// <summary>Valley slope at or below which a river meanders fully, and at or above which it keeps the narrow swing.</summary>
+        private const double LowlandSlope = 0.001;
+
+        private const double SteepSlope = 0.01;
+
+        /// <summary>
+        /// Wavelength, in blocks, of the small wander of streams under 5 blocks wide, and its swing as a share of it
+        /// (about 1.15 sinuosity). Not in the source; small real streams measured against the plan wander on 30 to 60 m.
+        /// </summary>
+        private const double WobbleWavelength = 45;
+
+        private const double WobbleShare = 0.12;
+
+        /// <summary>Stream widths, in blocks, below which the small wander is full and above which it is gone.</summary>
+        private const double WobbleFullWidth = 4;
+
+        private const double WobbleFadeWidth = 8;
+
+        /// <summary>1 on lowland (slope at or below <see cref="LowlandSlope"/>), 0 on steep ground, log-linear between.</summary>
+        private static double LowlandShare(double slope)
+        {
+            if (slope <= LowlandSlope)
+            {
+                return 1;
+            }
+
+            return Math.Clamp(Math.Log(SteepSlope / slope) / Math.Log(SteepSlope / LowlandSlope), 0, 1);
+        }
+
+        /// <summary>Slope of the valley along a line around a point, from the planning grid's heights over about one wavelength.</summary>
+        private static double ValleySlope(List<PathPoint> line, int i, double wavelength, PlanningGrid grid)
+        {
+            int up = i;
+            int down = i;
+            double along = 0;
+            while (along < wavelength / 2 && (up > 0 || down < line.Count - 1))
+            {
+                if (up > 0)
+                {
+                    along += Distance(line[up - 1], line[up]);
+                    up--;
+                }
+
+                if (down < line.Count - 1)
+                {
+                    along += Distance(line[down], line[down + 1]);
+                    down++;
+                }
+            }
+
+            int upper = grid.CellAt(line[up].X, line[up].Z);
+            int lower = grid.CellAt(line[down].X, line[down].Z);
+            if (upper < 0 || lower < 0 || along <= 0)
+            {
+                return 0;
+            }
+
+            return Math.Abs(grid.Heights[upper] - grid.Heights[lower]) / along;
         }
 
         private static double Distance(PathPoint a, PathPoint b)
