@@ -36,6 +36,13 @@ namespace RealisticRivers.Core
         /// </summary>
         public const int MaxFilledPondColumns = 1600;
 
+        /// <summary>
+        /// Where a river runs beside water too big to fill, the strip of it filled into a shore, in blocks beyond the
+        /// channel edge (wandering 40% either way). Not in a source: a natural levee a few blocks to a couple of
+        /// dozen wide.
+        /// </summary>
+        public const double LakeShoreReach = 16;
+
         /// <summary>How far the edge of the filled band wanders either way, as a share of <see cref="PondFillReach"/>.</summary>
         public const double PondFillWander = 0.4;
 

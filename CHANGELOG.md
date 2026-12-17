@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.8.13
+- Rivers beside big ponds and lakes get a shore again. In 0.8.12 a pond too big to fill whole was left untouched, so lowland rivers ran straight against still water. Now a pond too big to fill (over about 1,600 columns) has only the strip along a flowing river filled, 10 to 22 blocks wide with a wandering edge, using the soil of the dry shore nearby, and the rest stays as a lake. Small ponds are still filled whole or not at all. Worlds with `WholePonds` only.
+
 ## 0.8.12
 - Ponds beside rivers are filled whole or not at all, and only when they crowd the river: a pond is filled when any part of it lies within 6 blocks of a flowing river (before, every pond column within 38 to 90 blocks was filled, which could cut a pond in half far from the river). Ponds bigger than about 40 by 40 blocks stay as lakes.
 - The fill matches the shore. Each filled column takes the top block and the block under it from the nearest dry shore columns around that pond, mixing where the shore changes: peat beside peat, sandy soil beside sandy soil, sand beside sand. Before, the pond's own wet gravel floor was used. Loose stones and plants standing in the pond go with the water, so no single water holes are left around them.

@@ -200,7 +200,16 @@ namespace RealisticRivers.Gen
                 }
 
                 List<(int X, int Z)> pond = FloodPond(x, z, surface, baseX, baseZ, seen, pos, out bool lake);
-                if (lake || !TouchesRiver(tiles, pond))
+                if (lake)
+                {
+                    // Too big to fill: only its shore along a flowing river is filled, so the river runs between
+                    // banks of land with the lake beyond, never straight against still water.
+                    List<(int X, int Z)> inChunk = FloodInChunk(x, z, surface, baseX, baseZ, seen, pos);
+                    filled += FillPond(LakeShore(tiles, inChunk), surface, pos);
+                    continue;
+                }
+
+                if (!TouchesRiver(tiles, pond))
                 {
                     continue;
                 }
@@ -259,6 +268,62 @@ namespace RealisticRivers.Gen
             }
 
             return pond;
+        }
+
+        /// <summary>The columns of a lake inside this chunk connected to a start column (all marked seen).</summary>
+        private List<(int X, int Z)> FloodInChunk(int startX, int startZ, int surface, int baseX, int baseZ, HashSet<long> seen, BlockPos pos)
+        {
+            var columns = new List<(int X, int Z)>();
+            var queue = new Queue<(int X, int Z)>();
+            var visited = new HashSet<long> { Key(startX, startZ) };
+            queue.Enqueue((startX, startZ));
+            (int Dx, int Dz)[] sides = { (1, 0), (-1, 0), (0, 1), (0, -1) };
+            while (queue.Count > 0)
+            {
+                (int x, int z) = queue.Dequeue();
+                columns.Add((x, z));
+                seen.Add(Key(x, z));
+                foreach ((int dx, int dz) in sides)
+                {
+                    int nx = x + dx;
+                    int nz = z + dz;
+                    if (nx < baseX || nz < baseZ || nx >= baseX + ChunkSize || nz >= baseZ + ChunkSize || !visited.Add(Key(nx, nz)) || !IsPondAt(pos.Set(nx, surface, nz)))
+                    {
+                        continue;
+                    }
+
+                    queue.Enqueue((nx, nz));
+                }
+            }
+
+            return columns;
+        }
+
+        /// <summary>
+        /// The columns of a lake that lie within its shore band of a flowing channel: <see cref="ChannelShape.LakeShoreReach"/>
+        /// blocks beyond the channel edge, wandering with slow noise so the new shore is not a straight line.
+        /// </summary>
+        private List<(int X, int Z)> LakeShore(TileCache tiles, List<(int X, int Z)> columns)
+        {
+            var shore = new List<(int X, int Z)>();
+            int seed = planner.Settings.Seed;
+            RiverTile tile = null;
+            foreach ((int x, int z) in columns)
+            {
+                if (tile == null || !tile.Contains(x, z))
+                {
+                    tile = tiles.GetForBlock(x, z);
+                }
+
+                double reach = ChannelShape.LakeShoreReach * (1 - ChannelShape.PondFillWander + 2 * ChannelShape.PondFillWander * ValueNoise.Sample(seed + 7717, x, z, 48));
+                RiverColumn river = tile.Query(x, z, reach);
+                if (river.Found && !river.InLake && !river.InChannel && river.DistanceFromEdge <= reach)
+                {
+                    shore.Add((x, z));
+                }
+            }
+
+            return shore;
         }
 
         /// <summary>True when any column of the pond lies within reach of a flowing (not lake) channel, outside the channel.</summary>
@@ -359,6 +424,12 @@ namespace RealisticRivers.Gen
                     }
 
                     int y = mapChunk.RainHeightMap[(nz % ChunkSize) * ChunkSize + nx % ChunkSize];
+                    if (IsPondAt(pos.Set(nx, y, nz)))
+                    {
+                        // More of the same water (a lake beyond a filled shore): its floor is no shore.
+                        continue;
+                    }
+
                     for (int depth = 0; depth < 3 && y > 1; depth++, y--)
                     {
                         Block top = blockAccessor.GetBlock(pos.Set(nx, y, nz), BlockLayersAccess.Solid);
