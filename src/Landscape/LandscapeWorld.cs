@@ -1,0 +1,461 @@
+using System;
+using System.Collections.Concurrent;
+using System.Threading;
+using RealisticRivers.Core;
+
+namespace RealisticRivers.Landscape
+{
+    /// <summary>
+    /// The whole world's simulated land, built on demand in two layers and cached. The wide layer grows ranges and
+    /// valleys over about 98 km windows of 384-block cells; the tile layer redoes each 16 km tile at 64-block cells,
+    /// keeping the wide layer's shape and adding the finer valleys and spurs. Windows and tiles sit on fixed grids and
+    /// overlap their neighbours, and heights blend across the overlap, so the land is the same whichever chunk is made
+    /// first. Heights are blocks above sea level (negative under the sea), before fitting to the world's height.
+    /// </summary>
+    /// <remarks>
+    /// The detail step (fine layer keeps the coarse layer's shape and adds only what is finer than about 1 km) is a
+    /// form of the "terrain amplification" approach, e.g. Guérin et al. (2016), "Sparse representation of terrains for
+    /// procedural modeling", Computer Graphics Forum 35(2). All numbers here are tuned on offline previews, not taken
+    /// from a source.
+    /// </remarks>
+    public sealed class LandscapeWorld
+    {
+        /// <summary>Side of a wide-layer cell, in blocks.</summary>
+        public const int WideCell = 384;
+
+        /// <summary>Wide-layer cells each window owns along a side; neighbouring windows own the next ones.</summary>
+        public const int WideCore = 160;
+
+        /// <summary>Extra wide-layer cells simulated around a window's own area, so its edges do not shape the land it owns.</summary>
+        public const int WideHalo = 48;
+
+        /// <summary>Wide-layer cells over which neighbouring windows' heights blend, centred on the boundary between them.</summary>
+        public const int WideBlend = 24;
+
+        /// <summary>Side of a tile-layer cell, in blocks.</summary>
+        public const int TileCell = 64;
+
+        /// <summary>Tile-layer cells each tile owns along a side (16,384 blocks).</summary>
+        public const int TileCore = 256;
+
+        /// <summary>Extra tile-layer cells simulated around a tile's own area.</summary>
+        public const int TileHalo = 32;
+
+        /// <summary>Tile-layer cells over which neighbouring tiles' heights blend, centred on the boundary between them.</summary>
+        public const int TileBlend = 32;
+
+        /// <summary>Steps the wide layer runs: enough for rising and wearing to roughly balance.</summary>
+        public const int WideSteps = 600;
+
+        /// <summary>Steps the tile layer runs to grow its finer valleys.</summary>
+        public const int TileSteps = 400;
+
+        /// <summary>Steps without uplift after the tile's detail is laid on the wide layer, letting streams cut through the small hollows that leaves.</summary>
+        public const int SettleSteps = 30;
+
+        /// <summary>Uplift per step, in blocks, where the plates' relative rate is 1.</summary>
+        public const double UpliftPerStep = 0.65;
+
+        /// <summary>Stream power rate (see <see cref="LandscapeSimulation.Run"/>).</summary>
+        public const double Incision = 0.36;
+
+        /// <summary>Hillslope creep in the wide layer, blocks² per step: wide cells stand for whole hillsides.</summary>
+        public const double WideDiffusion = 2400;
+
+        /// <summary>Hillslope creep in the tile layer, blocks² per step.</summary>
+        public const double TileDiffusion = 150;
+
+        /// <summary>Height sea cells are held at, in blocks below sea level.</summary>
+        public const float SeaFloor = -20;
+
+        /// <summary>Tile-layer cells: detail finer than this many cells (about 1 km) comes from the tile layer, the rest from the wide layer.</summary>
+        public const int DetailCells = 16;
+
+        /// <summary>Wide windows and tiles kept in memory.</summary>
+        private const int WindowCapacity = 12;
+
+        private const int TileCapacity = 48;
+
+        private readonly int seed;
+        private readonly Plates plates;
+        private readonly SeaMask seaMask;
+        private readonly ConcurrentDictionary<long, Lazy<Grid>> windows = new ConcurrentDictionary<long, Lazy<Grid>>();
+        private readonly ConcurrentDictionary<long, Lazy<Grid>> tiles = new ConcurrentDictionary<long, Lazy<Grid>>();
+        private long windowsBuilt;
+        private long tilesBuilt;
+        private long windowMilliseconds;
+        private long tileMilliseconds;
+
+        /// <param name="seed">World seed.</param>
+        /// <param name="landformScale">The world's landform scale setting: plates and ranges grow wider with it.</param>
+        /// <param name="seaMask">Where the open sea is; must be safe to call from several threads.</param>
+        public LandscapeWorld(int seed, double landformScale, SeaMask seaMask)
+        {
+            this.seed = seed;
+            plates = new Plates(seed, landformScale);
+            this.seaMask = seaMask;
+        }
+
+        /// <summary>
+        /// Marks open sea on a square of sample points: point (x, z) is at block (originX + x * step, originZ + z * step);
+        /// the result is indexed z * size + x.
+        /// </summary>
+        public delegate bool[] SeaMask(double originX, double originZ, int step, int size);
+
+        /// <summary>Wide windows built so far.</summary>
+        public long WindowsBuilt => Interlocked.Read(ref windowsBuilt);
+
+        /// <summary>Tiles built so far.</summary>
+        public long TilesBuilt => Interlocked.Read(ref tilesBuilt);
+
+        /// <summary>Mean time to build one wide window, in milliseconds, or 0.</summary>
+        public long MeanWindowMilliseconds => WindowsBuilt == 0 ? 0 : Interlocked.Read(ref windowMilliseconds) / WindowsBuilt;
+
+        /// <summary>Mean time to build one tile, in milliseconds, or 0.</summary>
+        public long MeanTileMilliseconds => TilesBuilt == 0 ? 0 : Interlocked.Read(ref tileMilliseconds) / TilesBuilt;
+
+        /// <summary>
+        /// Ground height and lake surface at a block position, in blocks above sea level; the lake surface equals the
+        /// ground where there is no lake.
+        /// </summary>
+        public (double Ground, double Lake) At(double x, double z)
+        {
+            return Blend(x, z, TileCell, TileCore, TileBlend, TileAt, (gx, gz) => Ready(tiles, gx, gz), true);
+        }
+
+        /// <summary>The wide layer's ground height at a block position, in blocks above sea level.</summary>
+        public double WideAt(double x, double z)
+        {
+            return Blend(x, z, WideCell, WideCore, WideBlend, WindowAt, (gx, gz) => Ready(windows, gx, gz), false).Ground;
+        }
+
+        private (double Ground, double Lake) Blend(double x, double z, int cell, int core, int blend, Func<int, int, Grid> grid, Func<int, int, bool> ready, bool smooth)
+        {
+            double span = (double)cell * core;
+            double half = cell * blend / 2.0;
+            int gx = (int)Math.Floor(x / span);
+            int gz = (int)Math.Floor(z / span);
+            double ground = 0;
+            double lake = 0;
+            double total = 0;
+            PrepareTogether(x, z, gx, gz, span, half, grid, ready);
+            for (int dz = -1; dz <= 1; dz++)
+            {
+                double wz = Weight(z - (gz + dz) * span, span, half);
+                if (wz <= 0)
+                {
+                    continue;
+                }
+
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    double wx = Weight(x - (gx + dx) * span, span, half);
+                    if (wx <= 0)
+                    {
+                        continue;
+                    }
+
+                    Grid g = grid(gx + dx, gz + dz);
+                    double lx = (x - g.OriginX) / cell;
+                    double lz = (z - g.OriginZ) / cell;
+                    double h = smooth ? g.Smooth(g.Heights, lx, lz) : g.Linear(g.Heights, lx, lz);
+                    double f = g.Filled == null ? h : Math.Max(h, g.Linear(g.Filled, lx, lz));
+                    ground += wx * wz * h;
+                    lake += wx * wz * f;
+                    total += wx * wz;
+                }
+            }
+
+            return (ground / total, lake / total);
+        }
+
+        /// <summary>
+        /// Near a corner a column needs up to four grids; build any that are missing side by side instead of one after
+        /// another, so the first chunks near a corner wait for one build instead of four.
+        /// </summary>
+        private static void PrepareTogether(double x, double z, int gx, int gz, double span, double half, Func<int, int, Grid> grid, Func<int, int, bool> ready)
+        {
+            Span<int> needed = stackalloc int[8];
+            int count = 0;
+            int missing = 0;
+            for (int dz = -1; dz <= 1; dz++)
+            {
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    if (Weight(z - (gz + dz) * span, span, half) > 0 && Weight(x - (gx + dx) * span, span, half) > 0 && count < 8)
+                    {
+                        needed[count++] = gx + dx;
+                        needed[count++] = gz + dz;
+                        missing += ready(gx + dx, gz + dz) ? 0 : 1;
+                    }
+                }
+            }
+
+            if (missing < 2)
+            {
+                return;
+            }
+
+            int[] cells = needed.Slice(0, count).ToArray();
+            System.Threading.Tasks.Parallel.For(0, count / 2, k => grid(cells[2 * k], cells[2 * k + 1]));
+        }
+
+        /// <summary>A grid's share at an offset from the start of the area it owns: 1 inside, easing to 0 across the blend band at each end.</summary>
+        private static double Weight(double offset, double span, double half)
+        {
+            double fromStart = (offset + half) / (2 * half);
+            double fromEnd = (span + half - offset) / (2 * half);
+            double t = Math.Min(fromStart, fromEnd);
+            if (t <= 0)
+            {
+                return 0;
+            }
+
+            t = Math.Min(1, t);
+            return t * t * (3 - 2 * t);
+        }
+
+        private static bool Ready(ConcurrentDictionary<long, Lazy<Grid>> cache, int gx, int gz)
+        {
+            return cache.TryGetValue(((long)gx << 32) | (uint)gz, out Lazy<Grid> entry) && entry.IsValueCreated;
+        }
+
+        private Grid WindowAt(int wx, int wz)
+        {
+            return Get(windows, wx, wz, WindowCapacity, () => BuildWindow(wx, wz));
+        }
+
+        private Grid TileAt(int tx, int tz)
+        {
+            return Get(tiles, tx, tz, TileCapacity, () => BuildTile(tx, tz));
+        }
+
+        private static Grid Get(ConcurrentDictionary<long, Lazy<Grid>> cache, int gx, int gz, int capacity, Func<Grid> build)
+        {
+            long key = ((long)gx << 32) | (uint)gz;
+            if (!cache.TryGetValue(key, out Lazy<Grid> entry))
+            {
+                if (cache.Count >= capacity)
+                {
+                    // Chunks are made near the players, so old far-away grids are rarely needed again; rebuilding one gives the same land.
+                    foreach (long old in cache.Keys)
+                    {
+                        if (cache.Count < capacity)
+                        {
+                            break;
+                        }
+
+                        if (old != key && cache.TryGetValue(old, out Lazy<Grid> stale) && stale.IsValueCreated)
+                        {
+                            cache.TryRemove(old, out _);
+                        }
+                    }
+                }
+
+                entry = cache.GetOrAdd(key, _ => new Lazy<Grid>(build, LazyThreadSafetyMode.ExecutionAndPublication));
+            }
+
+            return entry.Value;
+        }
+
+        private Grid BuildWindow(int wx, int wz)
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            int n = WideCore + 2 * WideHalo;
+            double originX = ((double)wx * WideCore - WideHalo) * WideCell;
+            double originZ = ((double)wz * WideCore - WideHalo) * WideCell;
+            var sim = new LandscapeSimulation(n, n, WideCell);
+            bool[] sea = seaMask(originX, originZ, WideCell, n);
+            for (int z = 0; z < n; z++)
+            {
+                for (int x = 0; x < n; x++)
+                {
+                    int i = z * n + x;
+                    double bx = originX + x * WideCell;
+                    double bz = originZ + z * WideCell;
+                    sim.IsSea[i] = sea[i];
+                    sim.Uplift[i] = (float)(UpliftPerStep * plates.UpliftAt(bx, bz));
+                    sim.Erodibility[i] = Erodibility(bx, bz);
+                    double rough = ValueNoise.Sample(seed + 5, bx, bz, WideCell * 4) + 0.5 * ValueNoise.Sample(seed + 8, bx, bz, WideCell * 1.7);
+                    sim.Heights[i] = sim.IsSea[i] ? SeaFloor : (float)(2 + 40 * rough);
+                    if (!sim.IsSea[i] && (x == 0 || z == 0 || x == n - 1 || z == n - 1))
+                    {
+                        // Water leaves the window at its edges as if a lowland lay beyond; the halo keeps that out of the owned area.
+                        sim.Pinned[i] = true;
+                        sim.Heights[i] = 5;
+                    }
+                }
+            }
+
+            sim.Run(WideSteps, Incision, WideDiffusion, 0.05, SeaFloor);
+            Interlocked.Increment(ref windowsBuilt);
+            Interlocked.Add(ref windowMilliseconds, clock.ElapsedMilliseconds);
+            return new Grid(n, originX, originZ, sim.Heights, null);
+        }
+
+        private Grid BuildTile(int tx, int tz)
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            int n = TileCore + 2 * TileHalo;
+            double originX = ((double)tx * TileCore - TileHalo) * TileCell;
+            double originZ = ((double)tz * TileCore - TileHalo) * TileCell;
+            var wide = new float[n * n];
+            var sim = new LandscapeSimulation(n, n, TileCell);
+            bool[] sea = seaMask(originX, originZ, TileCell, n);
+            for (int z = 0; z < n; z++)
+            {
+                for (int x = 0; x < n; x++)
+                {
+                    int i = z * n + x;
+                    double bx = originX + x * TileCell;
+                    double bz = originZ + z * TileCell;
+                    wide[i] = (float)WideAt(bx, bz);
+                    sim.IsSea[i] = sea[i];
+                    sim.Uplift[i] = (float)(UpliftPerStep * plates.UpliftAt(bx, bz));
+                    sim.Erodibility[i] = Erodibility(bx, bz);
+                }
+            }
+
+            for (int z = 0; z < n; z++)
+            {
+                for (int x = 0; x < n; x++)
+                {
+                    int i = z * n + x;
+                    double bx = originX + x * TileCell;
+                    double bz = originZ + z * TileCell;
+
+                    // Rough the start more on steep wide-layer slopes, so faces break into gullies instead of staying smooth planes.
+                    double gx = wide[z * n + Math.Min(n - 1, x + 1)] - wide[z * n + Math.Max(0, x - 1)];
+                    double gz = wide[Math.Min(n - 1, z + 1) * n + x] - wide[Math.Max(0, z - 1) * n + x];
+                    double slope = Math.Sqrt(gx * gx + gz * gz) * WideCell / (2.0 * TileCell);
+                    double rough = 25 * (0.3 + Math.Min(3, slope / 10));
+                    double noise = ValueNoise.Sample(seed + 6, bx, bz, 512) - 0.5 + 0.5 * (ValueNoise.Sample(seed + 7, bx, bz, 192) - 0.5);
+                    sim.Heights[i] = sim.IsSea[i] ? SeaFloor : (float)(wide[i] + rough * noise);
+                    if (!sim.IsSea[i] && (x == 0 || z == 0 || x == n - 1 || z == n - 1))
+                    {
+                        sim.Pinned[i] = true;
+                        sim.Heights[i] = wide[i];
+                    }
+                }
+            }
+
+            sim.Run(TileSteps, Incision, TileDiffusion, 0.05, SeaFloor);
+
+            // Keep the wide layer's shape and take only the finer detail from the tile run, so tiles agree with each other.
+            float[] coarse = BoxBlur(sim.Heights, n, DetailCells);
+            for (int i = 0; i < n * n; i++)
+            {
+                if (!sim.IsSea[i])
+                {
+                    sim.Heights[i] = wide[i] + (sim.Heights[i] - coarse[i]);
+                }
+            }
+
+            Array.Clear(sim.Uplift);
+            sim.Run(SettleSteps, Incision, TileDiffusion, 0.3, SeaFloor);
+            Interlocked.Increment(ref tilesBuilt);
+            Interlocked.Add(ref tileMilliseconds, clock.ElapsedMilliseconds);
+            return new Grid(n, originX, originZ, sim.Heights, sim.Filled);
+        }
+
+        private float Erodibility(double x, double z)
+        {
+            return (float)(0.6 + 0.8 * ValueNoise.Sample(seed + 77, x, z, 6000));
+        }
+
+        private static float[] BoxBlur(float[] values, int n, int radius)
+        {
+            var across = new float[values.Length];
+            var result = new float[values.Length];
+            for (int z = 0; z < n; z++)
+            {
+                for (int x = 0; x < n; x++)
+                {
+                    double sum = 0;
+                    for (int d = -radius; d <= radius; d++)
+                    {
+                        sum += values[z * n + Math.Clamp(x + d, 0, n - 1)];
+                    }
+
+                    across[z * n + x] = (float)(sum / (2 * radius + 1));
+                }
+            }
+
+            for (int z = 0; z < n; z++)
+            {
+                for (int x = 0; x < n; x++)
+                {
+                    double sum = 0;
+                    for (int d = -radius; d <= radius; d++)
+                    {
+                        sum += across[Math.Clamp(z + d, 0, n - 1) * n + x];
+                    }
+
+                    result[z * n + x] = (float)(sum / (2 * radius + 1));
+                }
+            }
+
+            return result;
+        }
+
+        /// <summary>One simulated square: heights (and lake surfaces) at cell corners, read with smooth interpolation.</summary>
+        private sealed class Grid
+        {
+            public Grid(int size, double originX, double originZ, float[] heights, float[] filled)
+            {
+                Size = size;
+                OriginX = originX;
+                OriginZ = originZ;
+                Heights = heights;
+                Filled = filled;
+            }
+
+            public int Size { get; }
+
+            public double OriginX { get; }
+
+            public double OriginZ { get; }
+
+            public float[] Heights { get; }
+
+            public float[] Filled { get; }
+
+            public double Linear(float[] values, double x, double z)
+            {
+                x = Math.Clamp(x, 0, Size - 1.0001);
+                z = Math.Clamp(z, 0, Size - 1.0001);
+                int x0 = (int)x;
+                int z0 = (int)z;
+                double fx = x - x0;
+                double fz = z - z0;
+                double top = values[z0 * Size + x0] * (1 - fx) + values[z0 * Size + x0 + 1] * fx;
+                double bottom = values[(z0 + 1) * Size + x0] * (1 - fx) + values[(z0 + 1) * Size + x0 + 1] * fx;
+                return top * (1 - fz) + bottom * fz;
+            }
+
+            /// <summary>Catmull-Rom interpolation: no visible creases along the cell lines, unlike straight lines between corners.</summary>
+            public double Smooth(float[] values, double x, double z)
+            {
+                x = Math.Clamp(x, 1, Size - 2.0001);
+                z = Math.Clamp(z, 1, Size - 2.0001);
+                int x0 = (int)x;
+                int z0 = (int)z;
+                double fx = x - x0;
+                double fz = z - z0;
+                Span<double> rows = stackalloc double[4];
+                for (int r = 0; r < 4; r++)
+                {
+                    int row = (z0 - 1 + r) * Size;
+                    rows[r] = CatmullRom(values[row + x0 - 1], values[row + x0], values[row + x0 + 1], values[row + x0 + 2], fx);
+                }
+
+                return CatmullRom(rows[0], rows[1], rows[2], rows[3], fz);
+            }
+
+            private static double CatmullRom(double a, double b, double c, double d, double t)
+            {
+                return b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
+            }
+        }
+    }
+}

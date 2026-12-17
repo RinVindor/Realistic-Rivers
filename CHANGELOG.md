@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.9.5
+- Rivers on the mod's own land. The river planner now reads the simulated land's heights (with the game's ocean and rain as before) instead of predicting the game's terrain, so rivers are planned along the simulated valleys and cut into new own-terrain worlds. The planner's own erosion pass is skipped there, since the land is already worn by the simulation. Own-terrain worlds made with 0.9.0 to 0.9.4 keep their rivers off.
+
+## 0.9.4
+- More hills on the mod's own land between the mountain ranges: each plate's own slow rise is higher (0.9.3 left most places within 20-40 blocks of sea level).
+
+## 0.9.3
+- Fixes 0.9.2, where the mod's own land came out almost entirely under water: the simulation let rivers and slopes near the coast wear the land down to the sea floor instead of the sea's surface, so whole areas sank below sea level. Land beside the sea now wears down only to sea level.
+
+## 0.9.2
+- The mod's own land (`OwnTerrain`) is now grown by a landscape simulation instead of plain noise. The world is split into drifting plates; where two push together a range rises, where they pull apart the land sags. The land rises at those rates while rivers cut it down and slopes creep downhill until the two balance, so ranges have branching valleys, ridges and spurs, and every valley drains to the sea or a lake. Plates and ranges grow wider with the world's landform scale setting.
+- Two layers: about 98 km areas at 384-block cells for ranges and big valleys, and 16 km tiles at 64-block cells for the finer valleys; areas and tiles overlap and blend, so the land is the same in whatever order chunks are made. The sea comes from the game's ocean map, so landcover and ocean scale still work. Small lakes the simulation leaves in hollows are filled with fresh water. Peaks are eased down to fit under the top of the world.
+- The first chunks in a new area wait for the simulation: about 10 to 15 seconds for each 98 km area and each 16 km tile. Rivers are still not cut into this land; the valleys are dry except for lakes.
+- Terrain test report: a line with how many areas and tiles were simulated and how long each took.
+
 ## 0.9.1
 - Fixes 0.9.0, where the mod's own terrain never switched on and the river planner was off in every world: the own-terrain system started before the game had set up its region maps and landform data, found them missing, and gave up. It now starts after the game's world generation systems and the river planner.
 

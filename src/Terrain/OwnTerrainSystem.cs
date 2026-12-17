@@ -29,7 +29,7 @@ namespace RealisticRivers.Terrain
 
         private ICoreServerAPI sapi;
         private GlobalConfig blocks;
-        private SimpleLand land;
+        private SimulatedLand land;
         private StoryAreas story;
         private int failuresLogged;
         private long chunksFilled;
@@ -47,7 +47,7 @@ namespace RealisticRivers.Terrain
         public int StoryAreaCount => story?.Count ?? 0;
 
         /// <summary>The land shape in use, or null when the mod's own terrain is not active.</summary>
-        public SimpleLand Land => Active ? land : null;
+        public SimulatedLand Land => Active ? land : null;
 
         public override bool ShouldLoad(EnumAppSide forSide)
         {
@@ -93,11 +93,20 @@ namespace RealisticRivers.Terrain
 
             blocks = GlobalConfig.GetInstance(sapi);
             story = new StoryAreas(sapi);
-            land = new SimpleLand(planner.Settings.Seed, planner.Settings.LandformScale, sapi.World.SeaLevel, sapi.WorldManager.MapSizeY);
+            land = new SimulatedLand(planner.Settings);
             terrainPass[index] = OnChunkColumnGen;
+
+            // The river planner reads the same land, so rivers follow the simulated valleys.
+            planner.Sampler.OwnGround = (x, z, oceanBlocks) => land.HeightAt(x, z, oceanBlocks);
             Active = true;
             InactiveReason = null;
             sapi.Logger.Notification("[realisticrivers] The mod's own terrain replaces the game's terrain step in this world.");
+        }
+
+        public override void Dispose()
+        {
+            land?.Dispose();
+            base.Dispose();
         }
 
         private void OnChunkColumnGen(IChunkColumnGenerateRequest request)
@@ -158,7 +167,6 @@ namespace RealisticRivers.Terrain
             IMapRegion region = mapChunk.MapRegion;
             int chunksPerRegion = sapi.WorldManager.RegionSize / ChunkSize;
             var ocean = new Corners(region.OceanMap, chunkX, chunkZ, chunksPerRegion);
-            var upheaval = new Corners(region.UpheavelMap, chunkX, chunkZ, chunksPerRegion);
             var climate = new Corners(region.ClimateMap, chunkX, chunkZ, chunksPerRegion);
 
             // The game scales its ocean value to blocks of depth by world height the same way.
@@ -168,6 +176,7 @@ namespace RealisticRivers.Terrain
             ushort[] terrainHeight = mapChunk.WorldGenTerrainHeightMap;
             ushort[] rainHeight = mapChunk.RainHeightMap;
             var heights = new int[ChunkSize * ChunkSize];
+            var lakeTops = new int[ChunkSize * ChunkSize];
             var salt = new bool[ChunkSize * ChunkSize];
             var frozen = new bool[ChunkSize * ChunkSize];
             int lowest = mapSizeY;
@@ -181,11 +190,16 @@ namespace RealisticRivers.Terrain
                 int x = chunkX * ChunkSize + localX;
                 int z = chunkZ * ChunkSize + localZ;
                 float oceanBlocks = ocean.At(fx, fz) * oceanBlocksPerUnit;
-                heights[i] = land.HeightAt(x, z, oceanBlocks, upheaval.At(fx, fz));
+                (heights[i], lakeTops[i]) = land.Column(x, z, oceanBlocks);
                 if (storyAreas.Length > 0)
                 {
                     // Story locations stand on land the game forced there, so their level comes from the land with no ocean.
-                    heights[i] = StoryAreas.Level(x, z, heights[i], storyAreas, (sx, sz) => land.HeightAt(sx, sz, 0, 0), seaLevel + 2);
+                    int levelled = StoryAreas.Level(x, z, heights[i], storyAreas, (sx, sz) => land.HeightAt(sx, sz, 0), seaLevel + 2);
+                    if (levelled != heights[i])
+                    {
+                        heights[i] = levelled;
+                        lakeTops[i] = levelled;
+                    }
                 }
                 lowest = Math.Min(lowest, heights[i]);
 
@@ -226,6 +240,16 @@ namespace RealisticRivers.Terrain
                     }
 
                     surface = seaLevel - 1;
+                }
+                else if (lakeTops[i] > ground)
+                {
+                    // A lake the simulation left in a hollow above the sea: still fresh water up to its spill level.
+                    for (int y = ground + 1; y <= lakeTops[i]; y++)
+                    {
+                        chunks[y / ChunkSize].Data.SetFluid(ChunkIndex3d(i, y), blocks.waterBlockId);
+                    }
+
+                    surface = lakeTops[i];
                 }
 
                 terrainHeight[i] = (ushort)ground;
