@@ -439,29 +439,25 @@ namespace RealisticRivers.Planner
                 {
                     // Small streams wander on a short, irregular wavelength of their own.
                     double small = Math.Clamp((WobbleFadeWidth - width) / (WobbleFadeWidth - WobbleFullWidth), 0, 1);
-                    double wobble = (ValueNoise.Sample(seed + 3, travelled, phase0 * 7, WobbleWavelength) - 0.5) * 2 * WobbleWavelength * WobbleShare;
+                    double wobble = (ValueNoise.Sample(seed + 3, travelled, phase0 * 7, WobbleWavelength) - 0.5) * 2 * WobbleWavelength * (world.MeanderWithinBends ? WobbleShareWide : WobbleShare);
                     offsets[i] += small * Math.Clamp(fade, 0, 1) * wobble;
                 }
             }
 
-            var result = new List<PathPoint>(count);
-            for (int i = 0; i < count; i++)
+            if (!world.MeanderWithinBends)
             {
-                PathPoint before = line[Math.Max(0, i - 2)];
-                PathPoint after = line[Math.Min(count - 1, i + 2)];
-                double dx = after.X - before.X;
-                double dz = after.Z - before.Z;
-                double length = Math.Sqrt(dx * dx + dz * dz);
-                if (length <= 0)
-                {
-                    result.Add(line[i]);
-                    continue;
-                }
-
-                result.Add(new PathPoint(line[i].X - dz / length * offsets[i], line[i].Z + dx / length * offsets[i], line[i].AreaKm2));
+                return Polyline.Offset(line, offsets, null, 0, null);
             }
 
-            return result;
+            var reach = new int[count];
+            for (int i = 0; i < count; i++)
+            {
+                double width = Math.Max(1, RiverHydraulics.Width(RiverHydraulics.Discharge(line[i].AreaKm2)) * world.WidthScale);
+                double wavelength = Math.Max(minWavelength, 10.9 * Math.Pow(width, 1.01));
+                reach[i] = Math.Max(3, (int)Math.Round(wavelength / 4 / Math.Max(1, world.SampleSpacing)));
+            }
+
+            return Polyline.Offset(line, offsets, p => Math.Max(1, RiverHydraulics.Width(RiverHydraulics.Discharge(p.AreaKm2)) * world.WidthScale), MinBendWidths, reach);
         }
 
         /// <summary>
@@ -484,6 +480,12 @@ namespace RealisticRivers.Planner
         private const double WobbleWavelength = 45;
 
         private const double WobbleShare = 0.12;
+
+        /// <summary>
+        /// The small wander's share once meanders keep within bends: single-octave noise averages about a quarter of its
+        /// full swing, so 0.12 gave a sinuosity near 1.03 on small streams; 0.25 brings it to about 1.1 to 1.15.
+        /// </summary>
+        private const double WobbleShareWide = 0.25;
 
         /// <summary>Stream widths, in blocks, below which the small wander is full and above which it is gone.</summary>
         private const double WobbleFullWidth = 4;

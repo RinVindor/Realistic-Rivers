@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.20
+- Wide lowland meanders no longer fold into elbows where the river's course turns. A swing toward the inside of a bend now stops short of the bend's centre by two channel widths, easing in over a quarter wavelength either side, and any loop left is cut where the line crosses itself. In a test world a 29-block-wide river bent at 1.23 widths at such a corner.
+- Small streams wander about twice as far as in 0.8.19, which measured a sinuosity of only about 1.03 against real streams' 1.1 to 1.2.
+- Both locked into each world (`MeanderWithinBends`); older worlds keep their courses.
+
 ## 0.8.19
 - Lowland rivers meander like real ones. Measured against real rivers (Danube, Rhine, Elbe and others), our big rivers were too straight: the most winding tenth of their length reached a sinuosity of 1.4 to 1.55, real lowland rivers 1.7 to 2.1. Where the valley falls less than 1 in 1000, bends now swing as far as Leopold and Wolman's meander amplitude, fading back to the narrow swing by 1 in 100. The two-width minimum bend radius stays.
 - Streams under about 5 blocks wide wander on a short, irregular wavelength of their own (about 45 blocks), instead of running nearly straight.
