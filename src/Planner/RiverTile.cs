@@ -172,8 +172,8 @@ namespace RealisticRivers.Planner
         public int MinLakeRunPoints { get; set; }
 
         /// <summary>
-        /// Points under water (in runs of at least <see cref="MinLakeRunPoints"/> when that is set), plus short
-        /// stretches between two such runs of the same water on one chain.
+        /// Points under water, plus short stretches between two such points of the same water on one chain; when
+        /// <see cref="MinLakeRunPoints"/> is set, only those stretches that hold a run of that many points under water.
         /// </summary>
         private bool[] LakeCourse(int maxLandRun)
         {
@@ -182,11 +182,10 @@ namespace RealisticRivers.Planner
             {
                 int start = ChainStart[chain];
                 int end = ChainEnd(chain);
-                bool[] lake = LakeRuns(start, end);
                 int lastWater = -1;
                 for (int p = start; p < end; p++)
                 {
-                    if (!lake[p - start])
+                    if (!InWater(p))
                     {
                         continue;
                     }
@@ -201,6 +200,39 @@ namespace RealisticRivers.Planner
                     }
 
                     lastWater = p;
+                }
+
+                if (MinLakeRunPoints > 0)
+                {
+                    // Keep only stretches that hold a long run under water: the rest are marsh pools the river runs
+                    // through. Bridging is decided on every wet point first, so land between two different bodies of
+                    // water (a lake's outlet) stays cut whatever the length of the pools on it.
+                    bool[] lake = LakeRuns(start, end);
+                    int at = start;
+                    while (at < end)
+                    {
+                        if (!course[at])
+                        {
+                            at++;
+                            continue;
+                        }
+
+                        int runStart = at;
+                        bool hasLake = false;
+                        while (at < end && course[at])
+                        {
+                            hasLake |= lake[at - start];
+                            at++;
+                        }
+
+                        if (!hasLake)
+                        {
+                            for (int q = runStart; q < at; q++)
+                            {
+                                course[q] = false;
+                            }
+                        }
+                    }
                 }
             }
 
