@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.8.21
+- Test run: the `network` target's CSV adds the plain and rain-weighted drainage of the routing cell carrying each point (`cellAreaKm2`, `cellWetAreaKm2`), so length against basin area can be measured on both. No change to generation.
+
 ## 0.8.20
 - Wide lowland meanders no longer fold into elbows where the river's course turns. A swing toward the inside of a bend now stops short of the bend's centre by two channel widths, easing in over a quarter wavelength either side, and any loop left is cut where the line crosses itself. In a test world a 29-block-wide river bent at 1.23 widths at such a corner.
 - Small streams wander about twice as far as in 0.8.19, which measured a sinuosity of only about 1.03 against real streams' 1.1 to 1.2.

@@ -43,7 +43,7 @@ namespace RealisticRivers.Testing
                 }
             }
 
-            var csv = new StringBuilder("tileX,tileZ,chain,parent,distributary,point,x,z,halfWidth,areaKm2,waterY,groundY,inTile\n");
+            var csv = new StringBuilder("tileX,tileZ,chain,parent,distributary,point,x,z,halfWidth,areaKm2,waterY,groundY,inTile,cellAreaKm2,cellWetAreaKm2\n");
             int joined = 0;
             for (int chain = 0; chain < tile.ChainCount; chain++)
             {
@@ -54,7 +54,8 @@ namespace RealisticRivers.Testing
                 for (int p = start; p < end; p++)
                 {
                     bool inTile = tile.Contains((int)Math.Floor(tile.X[p]), (int)Math.Floor(tile.Z[p]));
-                    csv.Append(string.Format(CultureInfo.InvariantCulture, "{0},{1},{2},{3},{4},{5},{6:0.#},{7:0.#},{8:0.##},{9:0.####},{10},{11},{12}\n", tile.TileX, tile.TileZ, chain, parent, tile.ChainIsDistributary[chain] ? 1 : 0, p - start, tile.X[p], tile.Z[p], tile.HalfWidth[p], tile.AreaKm2[p], tile.WaterY[p], tile.GroundY[p], inTile ? 1 : 0));
+                    (double cellArea, double cellWet) = RiverCell(tile.Grid, tile.X[p], tile.Z[p]);
+                    csv.Append(string.Format(CultureInfo.InvariantCulture, "{0},{1},{2},{3},{4},{5},{6:0.#},{7:0.#},{8:0.##},{9:0.####},{10},{11},{12},{13:0.####},{14:0.####}\n", tile.TileX, tile.TileZ, chain, parent, tile.ChainIsDistributary[chain] ? 1 : 0, p - start, tile.X[p], tile.Z[p], tile.HalfWidth[p], tile.AreaKm2[p], tile.WaterY[p], tile.GroundY[p], inTile ? 1 : 0, cellArea, cellWet));
                 }
             }
 
@@ -104,6 +105,35 @@ namespace RealisticRivers.Testing
         private static long Key(int x, int z)
         {
             return ((long)x << 32) | (uint)z;
+        }
+
+        /// <summary>
+        /// Plain and rain-weighted drainage of the routing cell that carries the river near a point: the cell with the
+        /// most drainage among the point's cell and its eight neighbours (meanders move points off the routed cells).
+        /// </summary>
+        private static (double Area, double Wet) RiverCell(PlanningGrid grid, double x, double z)
+        {
+            double area = 0;
+            double wet = 0;
+            if (grid?.DrainageKm2 == null || grid.WetDrainageKm2 == null)
+            {
+                return (area, wet);
+            }
+
+            for (int dz = -1; dz <= 1; dz++)
+            {
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    int cell = grid.CellAt(x + dx * grid.CellSize, z + dz * grid.CellSize);
+                    if (cell >= 0 && grid.DrainageKm2[cell] > area)
+                    {
+                        area = grid.DrainageKm2[cell];
+                        wet = grid.WetDrainageKm2[cell];
+                    }
+                }
+            }
+
+            return (area, wet);
         }
     }
 }
