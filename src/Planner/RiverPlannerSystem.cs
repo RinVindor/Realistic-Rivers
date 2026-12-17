@@ -46,6 +46,9 @@ namespace RealisticRivers.Planner
         /// <summary>The world's river water debug tint; null while the planner is off.</summary>
         public RiverTint Tint { get; private set; }
 
+        /// <summary>Conversion of this world's river water into the game's own water, for playing on without the mod.</summary>
+        public VanillaWater Vanilla { get; private set; }
+
         /// <summary>Planned river tiles; null while the planner is off.</summary>
         public TileCache Tiles { get; private set; }
 
@@ -129,22 +132,42 @@ namespace RealisticRivers.Planner
         /// <summary>Runs the automatic test's targets one after another, then shuts the server down if asked.</summary>
         private void RunAutoTest(AutoTestConfig autoTest, string[] targets, int index, int x, int z)
         {
+            if (string.Equals(targets[index], VanillaWaterTarget, StringComparison.OrdinalIgnoreCase))
+            {
+                // Converts the river water left loaded by the earlier targets, then checks none is left.
+                sapi.Event.EnqueueMainThreadTask(
+                    () =>
+                    {
+                        int changed = Vanilla.Set(true);
+                        int left = Vanilla.CountRiverWater();
+                        sapi.Logger.Notification("[realisticrivers] Vanilla water test: {0} river water blocks in loaded chunks turned into the game's water, {1} left.", changed, left);
+                        Vanilla.Set(false);
+                        NextAutoTest(autoTest, targets, index, x, z);
+                    }, "realisticrivers-vanillawater");
+                return;
+            }
+
             var run = new RiverTestRun(this, sapi, autoTest.RadiusChunks, autoTest.MinRiverWidth,
                 message => sapi.Logger.Notification("[realisticrivers] {0}", message),
-                () =>
-                {
-                    if (index + 1 < targets.Length)
-                    {
-                        RunAutoTest(autoTest, targets, index + 1, x, z);
-                    }
-                    else if (autoTest.ShutDownWhenDone)
-                    {
-                        sapi.Logger.Notification("[realisticrivers] Automatic test run finished; shutting down.");
-                        sapi.Server.ShutDown();
-                    }
-                });
+                () => NextAutoTest(autoTest, targets, index, x, z));
             run.DeltaSearchTiles = autoTest.DeltaSearchTiles;
             run.Start(x, z, targets[index]);
+        }
+
+        /// <summary>Automatic test target that turns loaded river water into the game's water (see <see cref="VanillaWater"/>).</summary>
+        public const string VanillaWaterTarget = "vanillawater";
+
+        private void NextAutoTest(AutoTestConfig autoTest, string[] targets, int index, int x, int z)
+        {
+            if (index + 1 < targets.Length)
+            {
+                RunAutoTest(autoTest, targets, index + 1, x, z);
+            }
+            else if (autoTest.ShutDownWhenDone)
+            {
+                sapi.Logger.Notification("[realisticrivers] Automatic test run finished; shutting down.");
+                sapi.Server.ShutDown();
+            }
         }
 
         private void OnInitWorldGen()
@@ -181,6 +204,7 @@ namespace RealisticRivers.Planner
             sapi.Logger.Notification("[realisticrivers] {0} river settings for this world: {1}.", newlyLocked ? "Locked in" : "Loaded", World);
 
             Tint = new RiverTint(sapi, Config.DebugTintRivers);
+            Vanilla = new VanillaWater(sapi);
             Sampler = new TerrainSampler(Settings);
             Rocks = new RockSampler(Sampler);
             Compatibility = new CompatibilityCheck(sapi, Sampler);

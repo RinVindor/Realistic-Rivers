@@ -61,7 +61,7 @@ namespace RealisticRivers.Testing
         }
 
         /// <summary>The kinds of place a test run can look at; see <see cref="Start"/>.</summary>
-        public static readonly string[] Targets = { "river", "delta", "steep", "fall", "large", "edge", "descent", "deltascan", "network", "spot" };
+        public static readonly string[] Targets = { "river", "delta", "steep", "fall", "large", "edge", "descent", "deltascan", "network", "spot", "corner" };
 
         /// <summary>
         /// Rings of tiles around the start that "delta" searches (stopping at the first ring with a delta) and
@@ -139,6 +139,21 @@ namespace RealisticRivers.Testing
                     case "edge":
                         (edgeX, edgeZ, found) = WorstEdgeCrossing(tile);
                         break;
+                    case "corner":
+                        {
+                            // The widest river crossing the diagonal of a corner square of a tile that is stitched to
+                            // its neighbours, where two neighbours' plans meet.
+                            if (TileStitcher.IsLead(tile.TileX, tile.TileZ))
+                            {
+                                tile = planner.Tiles.Get(tile.TileX + 1, tile.TileZ);
+                            }
+
+                            RiverTile corners = tile;
+                            point = BestPoint(corners, p => OnCornerDiagonal(corners, p) ? corners.HalfWidth[p] : double.NaN);
+                            found = point >= 0 ? "the widest river crossing a corner square's diagonal" : null;
+                            break;
+                        }
+
                     case "spot":
                         (edgeX, edgeZ, found) = (nearX, nearZ, "the requested spot");
                         break;
@@ -198,6 +213,16 @@ namespace RealisticRivers.Testing
         }
 
         /// <summary>The point of the tile's own rivers (not delta branches, inside the tile, at or above sea level) with the highest score.</summary>
+        /// <summary>True when a planned point lies within a few blocks of the diagonal of one of the tile's corner squares.</summary>
+        private static bool OnCornerDiagonal(RiverTile tile, int p)
+        {
+            double fromWest = tile.X[p] - tile.OriginX;
+            double fromNorth = tile.Z[p] - tile.OriginZ;
+            double alongX = Math.Min(fromWest, tile.Size - fromWest);
+            double alongZ = Math.Min(fromNorth, tile.Size - fromNorth);
+            return alongX < TileStitcher.Band && alongZ < TileStitcher.Band && Math.Abs(alongX - alongZ) < 12;
+        }
+
         private static int BestPoint(RiverTile tile, System.Func<int, double> score)
         {
             int best = -1;
@@ -754,9 +779,12 @@ namespace RealisticRivers.Testing
             int rockBeds = 0;
             int iced = 0;
             int channelWrongLevel = 0;
+            var levelSpots = new Spots();
             var flow = new FlowCounts();
             int stillColumns = 0;
             int strayNearRivers = 0;
+            int bankWater = 0;
+            var leakSpots = new Spots();
             int strayWater = 0;
             var shoreSteps = new int[3];
             int compared = 0;
@@ -814,6 +842,11 @@ namespace RealisticRivers.Testing
                         else if (water)
                         {
                             channelWrongLevel++;
+                            levelSpots.Add(x, Math.Max(waterY, river.WaterY) + 3, z, $"water at {waterY}, planned {river.WaterY}");
+                        }
+                        else
+                        {
+                            levelSpots.Add(x, Math.Max(surface, river.WaterY) + 3, z, $"dry, planned water at {river.WaterY}");
                         }
 
                         colour = water ? ((byte)40, (byte)110, (byte)255) : ((byte)230, (byte)30, (byte)30);
@@ -821,6 +854,13 @@ namespace RealisticRivers.Testing
                     else if (water)
                     {
                         bool above = waterY >= seaLevel;
+                        if (above && river.Found && !river.InLake && !river.InChannel)
+                        {
+                            // Water standing on a bank: the river has spilled, or a pond reaches the river.
+                            bankWater++;
+                            leakSpots.Add(x, waterY + 3, z, area.Flow[column] == Still ? "standing" : "moving");
+                        }
+
                         if (above && !river.Found)
                         {
                             strayWater++;
@@ -873,7 +913,7 @@ namespace RealisticRivers.Testing
             var summary = new StringBuilder();
             summary.AppendLine($"Realistic Rivers test run around x {centreX}, z {centreZ}: {generated} of {side * side} columns generated.");
             summary.AppendLine(channelColumns > 0
-                ? $"Planned channel on land: {channelColumns} columns, {100.0 * channelWithWater / channelColumns:0.#}% hold water at the planned level ({channelCovered} of them under trees, plants or snow), {channelWrongLevel} hold water at another level, {channelColumns - channelWithWater - channelWrongLevel} are dry."
+                ? $"Planned channel on land: {channelColumns} columns, {100.0 * channelWithWater / channelColumns:0.#}% hold water at the planned level ({channelCovered} of them under trees, plants or snow), {channelWrongLevel} hold water at another level, {channelColumns - channelWithWater - channelWrongLevel} are dry.{levelSpots}"
                 : "Planned channel on land: none in this area.");
             if (channelColumns > 0)
             {
@@ -902,8 +942,9 @@ namespace RealisticRivers.Testing
                     : "Rivers meeting a lake or the sea: none in this area.");
             }
 
-            (int stillMeetsFlowing, int stillMeetsFlowingOutsideLakes) = StillMeetsFlowing(area);
-            summary.AppendLine($"Still water touching flowing river water: {stillMeetsFlowing} edges, {stillMeetsFlowingOutsideLakes} of them away from where the plan crosses a lake (ponds left open to the river).");
+            var stillSpots = new Spots();
+            (int stillMeetsFlowing, int stillMeetsFlowingOutsideLakes) = StillMeetsFlowing(area, stillSpots);
+            summary.AppendLine($"Still water touching flowing river water: {stillMeetsFlowing} edges, {stillMeetsFlowingOutsideLakes} of them away from where the plan crosses a lake (ponds left open to the river).{stillSpots}");
 
             int shoreSides = shoreSteps[0] + shoreSteps[1] + shoreSteps[2];
             if (shoreSides > 0)
@@ -929,7 +970,8 @@ namespace RealisticRivers.Testing
             summary.AppendLine(centreTile.StitchSummary != null
                 ? $"Stitching of tile {centreTile.TileX},{centreTile.TileZ} to its neighbours: {centreTile.StitchSummary}."
                 : $"Tile {centreTile.TileX},{centreTile.TileZ} keeps its own plan{(planner.World.StitchTiles ? "; its neighbours take its rivers along the shared edges" : " (tiles are not stitched in this world)")}.");
-            summary.AppendLine($"Water above sea level outside any planned river or bank: {strayWater} columns, {strayNearRivers} of them within {LeakReach} blocks of a bank (possible leaks; the rest are vanilla ponds and springs).");
+            summary.AppendLine($"Water above sea level outside any planned river or bank: {strayWater} columns, {strayNearRivers} of them within {LeakReach} blocks of a bank (vanilla ponds and springs at least {ChannelShape.BankReach} blocks from the channel).");
+            summary.AppendLine($"Water above sea level on the banks beside a channel (spills, or ponds reaching the river): {bankWater} columns.{leakSpots}");
             long pondsFilled = api.ModLoader.GetModSystem<RiverPondFillSystem>()?.ColumnsFilled ?? 0;
             summary.AppendLine(planner.World.FillRaisedPonds
                 ? $"Raised pond columns filled beside rivers since the server started: {pondsFilled}."
@@ -1338,7 +1380,7 @@ namespace RealisticRivers.Testing
         /// Counts edges between a column of flowing water and a column of still water beside it at about the same level,
         /// all of them and those whose still side is not part of a lake the plan crosses.
         /// </summary>
-        private (int All, int OutsideLakes) StillMeetsFlowing(GeneratedArea area)
+        private (int All, int OutsideLakes) StillMeetsFlowing(GeneratedArea area, Spots spots)
         {
             int side = area.Side;
             int all = 0;
@@ -1374,12 +1416,58 @@ namespace RealisticRivers.Testing
                         if (!river.InLake)
                         {
                             outside++;
+                            spots.Add(area.OriginX + nx, area.WaterY[neighbour] + 3, area.OriginZ + nz, river.Found ? (river.InChannel ? "pond in the channel" : "pond beside the river") : "pond off the plan");
                         }
                     }
                 }
             }
 
             return (all, outside);
+        }
+
+        /// <summary>
+        /// Up to a few places to look at in game, at least <see cref="SpotSpacing"/> blocks apart, written as /tp commands
+        /// with a height a little above the surface.
+        /// </summary>
+        private sealed class Spots
+        {
+            private const int MaxSpots = 5;
+            private const int SpotSpacing = 48;
+            private readonly List<(int X, int Y, int Z, string Note)> spots = new List<(int X, int Y, int Z, string Note)>();
+
+            public void Add(int x, int y, int z, string note = null)
+            {
+                if (spots.Count >= MaxSpots)
+                {
+                    return;
+                }
+
+                foreach ((int X, int Y, int Z, string Note) spot in spots)
+                {
+                    if (Math.Abs(spot.X - x) < SpotSpacing && Math.Abs(spot.Z - z) < SpotSpacing)
+                    {
+                        return;
+                    }
+                }
+
+                spots.Add((x, y, z, note));
+            }
+
+            public override string ToString()
+            {
+                if (spots.Count == 0)
+                {
+                    return string.Empty;
+                }
+
+                var text = new StringBuilder(" Look at:");
+                foreach ((int X, int Y, int Z, string Note) spot in spots)
+                {
+                    text.Append($" /tp ={spot.X} ={spot.Y} ={spot.Z}{(spot.Note != null ? $" ({spot.Note})" : string.Empty)};");
+                }
+
+                return text.ToString().TrimEnd(';');
+            }
         }
 
         private sealed class GeneratedArea

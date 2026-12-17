@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.24
+- Rivers no longer end where two neighbouring tiles' plans meet at a tile corner. Near a tile's corners the plans of two neighbours meet on a diagonal; a river leaving one neighbour's plan across it is now joined to the other neighbour's matching river instead of stopping. Locked into each world (`JoinCorners`); older worlds keep their rivers.
+- New command `/realisticrivers vanillawater on` turns the mod's river water into the game's own water (loaded chunks, chunks as they load, new rivers), so a world can be played on after removing the mod.
+- Test run: the report gives `/tp` spots for channel water at the wrong level or missing, for still water touching flowing river water, and a new count of water standing on the banks beside a channel; the stray-water line now says those are ponds at least 24 blocks from the channel. New `corner` target (the widest river crossing a corner diagonal) and `vanillawater` automatic test target.
+
 ## 0.8.23
 - Rivers reach the lake or sea they flow into. A river's course is planned from predicted ground, and on flat land near the water a prediction one or two blocks off moves the shore by tens of blocks, so a river could stop on dry land short of the lake. Where a course enters or leaves water, its first and last 12 planned points (about 100 blocks) are still cut, at the lake's level, wherever the real ground there is land.
 - Locked into each world (`ReachShore`); older worlds keep their channels.

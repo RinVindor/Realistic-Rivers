@@ -230,7 +230,7 @@ namespace RealisticRivers.Planner
                 buildGate.Release();
             }
 
-            RiverTile result = neighbours != null ? TileStitcher.Stitch(tile, neighbours, out _, world.TrimAlongside) : tile;
+            RiverTile result = neighbours != null ? TileStitcher.Stitch(tile, neighbours, out _, world.TrimAlongside, world.JoinCorners) : tile;
             result.SmallLakesFlow = world.FillRaisedPonds && world.SmallLakesFlow && !world.RiversJoinLakes;
             result.ShoreRunPoints = world.EndAtShore ? WorldRiverSettings.ShoreRunPoints : 0;
             result.ReachShore = world.EndAtShore && world.ReachShore;

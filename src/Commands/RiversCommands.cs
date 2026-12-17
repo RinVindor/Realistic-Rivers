@@ -80,6 +80,11 @@ namespace RealisticRivers.Commands
                     .WithArgs(parsers.OptionalWord("onOrOff"))
                     .HandleWith(OnTint)
                 .EndSubCommand()
+                .BeginSubCommand(RiverPlannerSystem.VanillaWaterTarget)
+                    .WithDescription("Turns this world's river water into the game's own still water ('on'), so the world can be played without this mod: loaded chunks now, chunks within radiusChunks of you as they load, every chunk loaded later, and new rivers. 'off' stops converting (converted water stays). Nothing: show the state")
+                    .WithArgs(parsers.OptionalWord("onOrOff"), parsers.OptionalInt("radiusChunks", 0))
+                    .HandleWith(OnVanillaWater)
+                .EndSubCommand()
                 .BeginSubCommand("verify")
                     .WithDescription("Compares predicted terrain height and rock with the loaded chunks around you")
                     .RequiresPlayer()
@@ -389,6 +394,45 @@ namespace RealisticRivers.Commands
             return TextCommandResult.Success(on
                 ? $"River water tint is on: {changed} river water blocks in loaded chunks turned light magenta, and newly generated rivers get it too."
                 : $"River water tint is off: {changed} river water blocks in loaded chunks went back to plain water, and newly generated rivers are plain.");
+        }
+
+        private TextCommandResult OnVanillaWater(TextCommandCallingArgs args)
+        {
+            planner.TryStart();
+            if (planner.Vanilla == null)
+            {
+                return TextCommandResult.Error("River water conversion is unavailable: " + planner.UnavailableReason + ".");
+            }
+
+            string choice = args[0] as string;
+            if (string.IsNullOrEmpty(choice))
+            {
+                return TextCommandResult.Success(planner.Vanilla.On
+                    ? "River water is being turned into the game's own water in this world (loaded chunks, chunks as they load, and new rivers)."
+                    : "River water is the mod's own in this world. Use 'vanillawater on' before removing the mod.");
+            }
+
+            if (string.Equals(choice, "off", StringComparison.OrdinalIgnoreCase))
+            {
+                planner.Vanilla.Set(false);
+                return TextCommandResult.Success("Stopped turning river water into the game's water; water already converted stays as it is, and new rivers get the mod's water again.");
+            }
+
+            if (!string.Equals(choice, "on", StringComparison.OrdinalIgnoreCase))
+            {
+                return TextCommandResult.Error("Use 'on', 'off', or nothing to see the state.");
+            }
+
+            int changed = planner.Vanilla.Set(true);
+            int radius = Math.Clamp((int)args[1], 0, 64);
+            int asked = 0;
+            if (radius > 0 && args.Caller.Pos != null)
+            {
+                BlockPos at = args.Caller.Pos.AsBlockPos;
+                asked = planner.Vanilla.LoadAround(at.X / 32, at.Z / 32, radius);
+            }
+
+            return TextCommandResult.Success($"River water is now the game's own: {changed} blocks in loaded chunks converted{(asked > 0 ? $", and {asked} chunk columns around you are loading to be converted" : string.Empty)}. Every chunk loaded from now on is converted as it loads, and new rivers use the game's water. Chunks never loaded again keep the mod's water, so visit or load the areas you play in before removing the mod.");
         }
 
         private static string Direction(double dx, double dz)

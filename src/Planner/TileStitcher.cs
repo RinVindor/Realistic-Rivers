@@ -43,7 +43,11 @@ namespace RealisticRivers.Planner
         /// one of the neighbour's rivers, and join it there, so the band never holds two rivers side by side in one
         /// valley (the two plans can even disagree about which way that valley drains).
         /// </param>
-        public static RiverTile Stitch(RiverTile own, RiverTile[] neighbours, out StitchReport report, bool trimAlongside = false)
+        /// <param name="joinCorners">
+        /// In a corner square, where the bands of two neighbours meet on the diagonal, join a river that leaves one
+        /// neighbour's band across the diagonal to the other neighbour's matching river, instead of cutting it there.
+        /// </param>
+        public static RiverTile Stitch(RiverTile own, RiverTile[] neighbours, out StitchReport report, bool trimAlongside = false, bool joinCorners = false)
         {
             report = new StitchReport();
             var pieces = new List<Piece>();
@@ -120,6 +124,8 @@ namespace RealisticRivers.Planner
                             Side = side,
                             OpenStart = innerBefore ? side : -1,
                             OpenEnd = innerAfter ? side : -1,
+                            CornerStart = start > 0 ? AcrossDiagonal(own, neighbours, side, line.X[start - 1], line.Z[start - 1]) : -1,
+                            CornerEnd = end + 1 < line.Count ? AcrossDiagonal(own, neighbours, side, line.X[end + 1], line.Z[end + 1]) : -1,
                         });
                         start = end + 1;
                     }
@@ -192,6 +198,11 @@ namespace RealisticRivers.Planner
                     KeepOwnHead(ownRun, leadRuns, trimAlongside);
                     report.UnjoinedOwn++;
                 }
+            }
+
+            if (joinCorners)
+            {
+                JoinCorners(leadRuns, report);
             }
 
             foreach (Piece leadRun in leadRuns)
@@ -273,6 +284,89 @@ namespace RealisticRivers.Planner
                 2 => z - own.OriginZ,
                 _ => own.OriginZ + own.Size - z,
             };
+        }
+
+        /// <summary>
+        /// The other band side a lead neighbour's point lies in when it is inside this tile but past the diagonal of a
+        /// corner square (in another neighbour's band), or -1.
+        /// </summary>
+        private static int AcrossDiagonal(RiverTile own, RiverTile[] neighbours, int side, double x, double z)
+        {
+            for (int edge = 0; edge < 4; edge++)
+            {
+                if (EdgeDistance(own, edge, x, z) < 0)
+                {
+                    return -1;
+                }
+            }
+
+            int zone = Zone(own, neighbours, x, z);
+            return zone >= 0 && zone != side ? zone : -1;
+        }
+
+        /// <summary>
+        /// Joins each neighbour's river that leaves its band across a corner square's diagonal to the other neighbour's
+        /// matching river coming out of the diagonal there, easing the second onto the first, so the river runs on
+        /// through the corner instead of stopping at the diagonal.
+        /// </summary>
+        private static void JoinCorners(List<Piece> leadRuns, StitchReport report)
+        {
+            var candidates = new List<(double Distance, Piece From, Piece To)>();
+            foreach (Piece from in leadRuns)
+            {
+                if (from.CornerEnd < 0)
+                {
+                    continue;
+                }
+
+                foreach (Piece to in leadRuns)
+                {
+                    if (to == from || to.Side != from.CornerEnd || to.CornerStart != from.Side
+                        || !Similar(from.Line.Area[from.Line.Count - 1], to.Line.Area[0]))
+                    {
+                        continue;
+                    }
+
+                    double d = Distance(from.Line, from.Line.Count - 1, to.Line, 0);
+                    if (d <= JoinReach)
+                    {
+                        candidates.Add((d, from, to));
+                    }
+                }
+            }
+
+            candidates.Sort((a, b) => a.Distance.CompareTo(b.Distance));
+            foreach ((double distance, Piece from, Piece to) in candidates)
+            {
+                if (from.Next != null || to.Previous != null || Reaches(to, from))
+                {
+                    continue;
+                }
+
+                from.Next = to;
+                to.Previous = from;
+                EaseStartOnto(to.Line, from.Line, from.Line.Count - 1);
+                report.CornersJoined++;
+            }
+
+            foreach (Piece run in leadRuns)
+            {
+                report.CornersCut += run.CornerEnd >= 0 && run.Next == null ? 1 : 0;
+            }
+        }
+
+        /// <summary>True when following the joins downstream from one piece reaches another (joining them back would make a loop).</summary>
+        private static bool Reaches(Piece from, Piece target)
+        {
+            for (Piece part = from; part != null; part = part.Next)
+            {
+                if (part == target)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private static bool Similar(double areaA, double areaB)
@@ -485,6 +579,12 @@ namespace RealisticRivers.Planner
             /// <summary>The band side a run continues into after its last point, or -1.</summary>
             public int OpenEnd = -1;
 
+            /// <summary>For a neighbour's run, the other band it comes from across a corner square's diagonal, or -1.</summary>
+            public int CornerStart = -1;
+
+            /// <summary>For a neighbour's run, the other band it runs into across a corner square's diagonal, or -1.</summary>
+            public int CornerEnd = -1;
+
             public Piece Previous;
             public Piece Next;
         }
@@ -621,9 +721,15 @@ namespace RealisticRivers.Planner
         /// <summary>Own tributaries whose end was moved onto a neighbour's river.</summary>
         public int Snapped;
 
+        /// <summary>Neighbours' rivers joined to each other across a corner square's diagonal.</summary>
+        public int CornersJoined;
+
+        /// <summary>Neighbours' rivers still ending at a corner square's diagonal with no river to join.</summary>
+        public int CornersCut;
+
         public override string ToString()
         {
-            return $"{Joined} rivers joined to the neighbours' plans (mean move {(Joined > 0 ? OffsetSum / Joined : 0):0} blocks), {Snapped} tributaries moved onto them, {UnjoinedOwn} own and {UnjoinedLead} neighbours' river ends left unjoined, {Trimmed} own rivers cut where they ran alongside a neighbour's";
+            return $"{Joined} rivers joined to the neighbours' plans (mean move {(Joined > 0 ? OffsetSum / Joined : 0):0} blocks), {Snapped} tributaries moved onto them, {UnjoinedOwn} own and {UnjoinedLead} neighbours' river ends left unjoined, {Trimmed} own rivers cut where they ran alongside a neighbour's, {CornersJoined} rivers joined across corner diagonals and {CornersCut} still ending there";
         }
     }
 }

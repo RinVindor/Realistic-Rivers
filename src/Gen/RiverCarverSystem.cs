@@ -127,6 +127,7 @@ namespace RealisticRivers.Gen
             List<SunkenColumn> sunken = null;
             int highestRain = mapChunk.YMax;
             bool debugTint = planner.Tint?.Debug ?? false;
+            int vanillaStill = planner.Vanilla?.On == true ? planner.Vanilla.StillId : 0;
             int[] climateCorners = RiverBed.ClimateCorners(mapChunk, request.ChunkX, request.ChunkZ, sapi.WorldManager.RegionSize);
             int seed = planner.Settings.Seed;
             bool pondBanks = planner.World.PondBanks;
@@ -154,7 +155,7 @@ namespace RealisticRivers.Gen
                         // Already under a pond: nothing to cut, but the water must survive vanilla's soil pass.
                         int pondTop = Math.Min(carve.WaterTop, topY);
                         bool pondFreezes = RiverBed.Freezes(climateCorners, localX, localZ, pondTop, seaLevel) && bed.IceBlockId != 0;
-                        int pondFluid = water.For(river, carve.StillWater, tile.Slope[river.Point], debugTint);
+                        int pondFluid = vanillaStill != 0 ? vanillaStill : water.For(river, carve.StillWater, tile.Slope[river.Point], debugTint);
                         int pondBed = groundY;
                         if (!carve.StillWater && pondTop > groundY)
                         {
@@ -186,7 +187,7 @@ namespace RealisticRivers.Gen
 
                     int solidTop = Math.Clamp(carve.SolidTop, 1, topY);
                     int waterTop = Math.Min(carve.WaterTop, topY);
-                    int fluid = water.For(river, carve.StillWater, tile.Slope[river.Point], debugTint);
+                    int fluid = vanillaStill != 0 ? vanillaStill : water.For(river, carve.StillWater, tile.Slope[river.Point], debugTint);
                     ApplyColumn(chunks, localX, localZ, groundY, solidTop, waterTop, fluid);
                     int topFluid = fluid;
                     int fallTop = waterTop;
@@ -195,7 +196,7 @@ namespace RealisticRivers.Gen
                         Dress(chunks, tile, river, baseX + localX, baseZ + localZ, localX, localZ, solidTop, waterTop, seed, fluid);
                         topFluid = RiverBed.Freezes(climateCorners, localX, localZ, waterTop, seaLevel) && bed.IceBlockId != 0 ? bed.IceBlockId : fluid;
                         SetTop(chunks, localX, localZ, waterTop, topFluid);
-                        if (waterfalls && river.InChannel && !river.InLake)
+                        if (waterfalls && vanillaStill == 0 && river.InChannel && !river.InLake)
                         {
                             fallTop = Waterfall(chunks, tile, baseX + localX, baseZ + localZ, localX, localZ, waterTop, topY, debugTint);
                         }
