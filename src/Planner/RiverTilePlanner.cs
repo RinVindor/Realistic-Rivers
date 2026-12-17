@@ -403,6 +403,7 @@ namespace RealisticRivers.Planner
                 totalLength += Distance(line[i - 1], line[i]);
             }
 
+            double wanderPhase = secondPhase * 3;
             for (int i = 0; i < count; i++)
             {
                 double width = Math.Max(1, RiverHydraulics.Width(RiverHydraulics.Discharge(line[i].AreaKm2)) * world.WidthScale);
@@ -439,7 +440,24 @@ namespace RealisticRivers.Planner
                 {
                     // Small streams wander on a short, irregular wavelength of their own.
                     double small = Math.Clamp((WobbleFadeWidth - width) / (WobbleFadeWidth - WobbleFullWidth), 0, 1);
-                    double wobble = (ValueNoise.Sample(seed + 3, travelled, phase0 * 7, WobbleWavelength) - 0.5) * 2 * WobbleWavelength * (world.MeanderWithinBends ? WobbleShareWide : WobbleShare);
+                    double wobble;
+                    if (world.StreamWander)
+                    {
+                        // A swing on a carrier wave, its size and length varied by slow noise along the stream.
+                        double wanderLength = WobbleWavelength * (1 - WanderLengthSpread + 2 * WanderLengthSpread * ValueNoise.Sample(seed + 4, travelled, phase0 * 5, WanderNoiseLength));
+                        if (i > 0)
+                        {
+                            wanderPhase += 2 * Math.PI * Distance(line[i - 1], line[i]) / wanderLength;
+                        }
+
+                        double wanderSwing = WanderSwingMin + (WanderSwingMax - WanderSwingMin) * ValueNoise.Sample(seed + 5, travelled, phase0 * 3, WanderNoiseLength);
+                        wobble = wanderSwing * Math.Sin(wanderPhase);
+                    }
+                    else
+                    {
+                        wobble = (ValueNoise.Sample(seed + 3, travelled, phase0 * 7, WobbleWavelength) - 0.5) * 2 * WobbleWavelength * (world.MeanderWithinBends ? WobbleShareWide : WobbleShare);
+                    }
+
                     offsets[i] += small * Math.Clamp(fade, 0, 1) * wobble;
                 }
             }
@@ -486,6 +504,20 @@ namespace RealisticRivers.Planner
         /// full swing, so 0.12 gave a sinuosity near 1.03 on small streams; 0.25 brings it to about 1.1 to 1.15.
         /// </summary>
         private const double WobbleShareWide = 0.25;
+
+        /// <summary>
+        /// Smallest and largest sideways swing, in blocks, of a small stream's wander on its carrier wave. Not in a source:
+        /// a swing of about 5.5 blocks on a 45-block wave gives the sinuosity of about 1.15 measured on small real
+        /// streams; the tightest bend, about 7 to 9 blocks, is eased to two widths like any other.
+        /// </summary>
+        private const double WanderSwingMin = 3.5;
+
+        private const double WanderSwingMax = 7;
+
+        /// <summary>Share by which a small stream's wander wavelength varies either way, and the length of the slow noise varying it, in blocks.</summary>
+        private const double WanderLengthSpread = 0.2;
+
+        private const double WanderNoiseLength = 180;
 
         /// <summary>Stream widths, in blocks, below which the small wander is full and above which it is gone.</summary>
         private const double WobbleFullWidth = 4;

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.22
+- Small streams wander as far as real ones. Their wander was plain noise, which measured a sinuosity of only about 1.04 even after 0.8.20; it is now a swing of 3.5 to 7 blocks on a wave about 45 blocks long (varied by slow noise), which gives about 1.15, as measured on small real streams.
+- Locked into each world (`StreamWander`); older worlds keep their courses.
+
 ## 0.8.21
 - Test run: the `network` target's CSV adds the plain and rain-weighted drainage of the routing cell carrying each point (`cellAreaKm2`, `cellWetAreaKm2`), so length against basin area can be measured on both. No change to generation.
 
