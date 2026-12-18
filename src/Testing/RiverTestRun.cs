@@ -646,6 +646,7 @@ namespace RealisticRivers.Testing
                             }
 
                             (columns.Flow[column], columns.Rapid[column]) = FlowOf(top);
+                            columns.Salt[column] = top != null && top.StartsWith("saltwater", StringComparison.Ordinal);
                         }
                         else
                         {
@@ -958,7 +959,7 @@ namespace RealisticRivers.Testing
 
             var stillSpots = new Spots();
             (int stillMeetsFlowing, int stillMeetsFlowingOutsideLakes) = StillMeetsFlowing(area, stillSpots);
-            summary.AppendLine($"Still water touching flowing river water: {stillMeetsFlowing} edges, {stillMeetsFlowingOutsideLakes} of them away from where the plan crosses a lake (ponds left open to the river).{stillSpots}");
+            summary.AppendLine($"Still water touching flowing river water: {stillMeetsFlowing} edges, {stillMeetsFlowingOutsideLakes} of them away from where the plan crosses a lake or meets the sea (ponds left open to the river).{stillSpots}");
 
             int shoreSides = shoreSteps[0] + shoreSteps[1] + shoreSteps[2];
             if (shoreSides > 0)
@@ -1458,8 +1459,9 @@ namespace RealisticRivers.Testing
                         all++;
                         RiverTile tile = planner.Tiles.GetForBlock(area.OriginX + nx, area.OriginZ + nz);
                         RiverColumn river = tile.Query(area.OriginX + nx, area.OriginZ + nz);
-                        if (!river.InLake)
+                        if (!river.InLake && !area.Salt[neighbour])
                         {
+                            // The sea where a river opens into it is not a pond left open to the river.
                             outside++;
                             spots.Add(area.OriginX + nx, area.WaterY[neighbour] + 3, area.OriginZ + nz, river.Found ? (river.InChannel ? "pond in the channel" : "pond beside the river") : "pond off the plan");
                         }
@@ -1532,6 +1534,7 @@ namespace RealisticRivers.Testing
                 GroundY = new int[side * side];
                 SurfaceY = new int[side * side];
                 GroundBlock = new int[side * side];
+                Salt = new bool[side * side];
                 AboveBlock = new int[side * side];
             }
 
@@ -1558,6 +1561,9 @@ namespace RealisticRivers.Testing
             public int[] WaterY { get; }
             public int[] GroundY { get; }
             public int[] SurfaceY { get; }
+
+            /// <summary>The water just under the surface is salt water (the sea).</summary>
+            public bool[] Salt { get; }
 
             /// <summary>Solid block id at the terrain height, kept for dry columns to name what fills a dry channel.</summary>
             public int[] GroundBlock { get; }
