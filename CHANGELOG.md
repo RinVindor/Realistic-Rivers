@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.9.13
+- River test report: the sea where a river opens into it no longer counts as a pond left open to the river. Generation unchanged from 0.9.12.
+
+## 0.9.12
+- River mouths open straight into the sea. Where a river's planned course ran on over salt water, its banks were built up out of the sea floor as two thin strips of land, like jetties, with the river running on between them; now nothing of the river (water, bed or banks) is laid in the sea, so the river meets the sea where the land ends. Worlds whose river settings were locked before 0.9.12 keep the strips.
+
+## 0.9.11
+- River test report: each dry spot in a planned channel names the block at the ground and the block above it, to find what fills those columns. Generation unchanged.
+
+## 0.9.10
+- Wavy coasts on the mod's own land: the game's ocean map is read at positions shifted by smooth noise (up to about 100 blocks), so shores wander in small bays and headlands instead of tracing the map's long, smooth outlines as straight lines (the own land is nearly level beside the sea, so those outlines showed). Rivers are planned on the same coasts. Own-terrain worlds made with 0.9.9 or earlier keep their coasts.
+
+## 0.9.9
+- Coasts on the mod's own land come from the game's ocean map alone: no more bays with shallow and deep parts split by straight edges, or wide shallow arms of the sea with straight sides. Land the fine sea map calls land is no longer left below sea level by the coarser one. Own-terrain worlds made with 0.9.8 or earlier keep their coasts.
+- Land building runs at lower thread priority, so the server and a game client on the same computer keep up while it works ("host not responding").
+- The land around spawn starts building while the server starts.
+
+## 0.9.8
+- Much faster land on the mod's own terrain. Each 16 km tile now takes about 3 s to simulate instead of 13 to 18 s, and each 98 km area about 5 s instead of 8 to 14 s; a full test world generates in about 40% of the time 0.9.7 needed. The drainage routing at the heart of the simulation uses a radix heap (same result, a fraction of the cost) and no longer throws away memory every step; new worlds simulate tiles in 3 times fewer, longer steps, which gives the same land to within a few blocks.
+- Everything a river plan needs is built side by side on several threads instead of one piece after another.
+- Built land is kept on disk for each world (data folder, RealisticRivers/Land, about 30 MB per explored world; safe to delete), so reopening a world or coming back to an area does not simulate it again.
+- Terrain test report: generation time, land build and cache counts, and river planner time.
+- Worlds whose river settings were locked before 0.9.8 keep their land exactly as before (built faster, the same blocks).
+
 ## 0.9.7
 - Ponds too far from a river to be filled whole, and lakes above the sea (which no river runs into), now have the part lying on a river's bank (up to 24 blocks from the channel, wandering further out) filled into a shore, so their still water no longer stands on the bank; the rest of the pond stays. 0.9.6's lake banking only reached lakes of the terrain step, which were not where the bank water came from.
 - Worlds whose river settings were locked before 0.9.7 keep that water.

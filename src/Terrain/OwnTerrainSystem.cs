@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading;
 using RealisticRivers.Core;
 using RealisticRivers.Planner;
+using RealisticRivers.Vanilla;
 using Vintagestory.API.Common;
 using Vintagestory.API.Datastructures;
 using Vintagestory.API.MathTools;
@@ -33,6 +34,7 @@ namespace RealisticRivers.Terrain
         private StoryAreas story;
         private int failuresLogged;
         private long chunksFilled;
+        private bool wavyCoasts;
 
         /// <summary>Whether the game's terrain step has been replaced in this world.</summary>
         public bool Active { get; private set; }
@@ -93,13 +95,49 @@ namespace RealisticRivers.Terrain
 
             blocks = GlobalConfig.GetInstance(sapi);
             story = new StoryAreas(sapi);
-            land = new SimulatedLand(planner.Settings);
+            land = new SimulatedLand(planner.Settings, world.LandPace, world.OceanCoasts);
+            land.World.Store = LandCache.For(sapi, planner.Settings.Seed, planner.Settings.LandformScale, world.LandPace, world.OceanCoasts);
             terrainPass[index] = OnChunkColumnGen;
 
-            // The river planner reads the same land, so rivers follow the simulated valleys.
+            // The river planner reads the same land, so rivers follow the simulated valleys; it builds the land it is
+            // about to read side by side first.
+            int threads = planner.Config.EffectiveThreads();
             planner.Sampler.OwnGround = (x, z, oceanBlocks) => land.HeightAt(x, z, oceanBlocks);
+            planner.Sampler.OwnWavyCoasts = world.WavyCoasts;
+            wavyCoasts = world.WavyCoasts;
+            planner.Sampler.OwnPrepare = (minX, minZ, maxX, maxZ) => land.World.Prepare(minX, minZ, maxX, maxZ, threads);
             Active = true;
             InactiveReason = null;
+
+            // Start building the land around spawn while the server is still starting, so the first chunks rarely wait.
+            int spawnX = planner.Settings.MapSizeX / 2;
+            int spawnZ = planner.Settings.MapSizeZ / 2;
+            try
+            {
+                Vintagestory.API.Common.Entities.EntityPos spawn = sapi.World.DefaultSpawnPosition;
+                if (spawn != null)
+                {
+                    spawnX = (int)spawn.X;
+                    spawnZ = (int)spawn.Z;
+                }
+            }
+            catch (NullReferenceException)
+            {
+                // The spawn point is not known yet this early in a new world; the map centre stands in.
+            }
+
+            int reach = world.TileSize / 2 + world.Halo;
+            System.Threading.Tasks.Task.Run(() =>
+            {
+                try
+                {
+                    land.World.Prepare(spawnX - reach, spawnZ - reach, spawnX + reach, spawnZ + reach, threads);
+                }
+                catch (Exception e)
+                {
+                    sapi.Logger.Warning("[realisticrivers] Building the land around spawn ahead of time failed: {0}", e.GetBaseException().Message);
+                }
+            });
             sapi.Logger.Notification("[realisticrivers] The mod's own terrain replaces the game's terrain step in this world.");
         }
 
@@ -189,7 +227,11 @@ namespace RealisticRivers.Terrain
                 float fz = localZ / (float)ChunkSize;
                 int x = chunkX * ChunkSize + localX;
                 int z = chunkZ * ChunkSize + localZ;
-                float oceanBlocks = ocean.At(fx, fz) * oceanBlocksPerUnit;
+                int regionSize = sapi.WorldManager.RegionSize;
+                float oceanValue = wavyCoasts
+                    ? OceanWarp.At(region.OceanMap, chunkX / chunksPerRegion * regionSize, chunkZ / chunksPerRegion * regionSize, regionSize, x, z, land.Seed)
+                    : ocean.At(fx, fz);
+                float oceanBlocks = oceanValue * oceanBlocksPerUnit;
                 (heights[i], lakeTops[i]) = land.Column(x, z, oceanBlocks);
                 if (storyAreas.Length > 0)
                 {

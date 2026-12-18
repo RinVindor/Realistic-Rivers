@@ -208,6 +208,10 @@ namespace RealisticRivers.Planner
             RiverTile[] neighbours = null;
             if (world.StitchTiles && world.CarveRivers && !TileStitcher.IsLead(tileX, tileZ))
             {
+                // On the mod's own land, build the land under all five plans side by side first; the plans themselves
+                // are made one at a time, and would otherwise meet the land's builds one after another.
+                int reach = world.TileSize + world.Halo;
+                sampler.OwnPrepare?.Invoke(tileX * world.TileSize - reach, tileZ * world.TileSize - reach, (tileX + 1) * world.TileSize + reach, (tileZ + 1) * world.TileSize + reach);
                 neighbours = new[]
                 {
                     Neighbour(tileX - 1, tileZ),

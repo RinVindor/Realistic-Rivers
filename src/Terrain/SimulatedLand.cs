@@ -32,7 +32,9 @@ namespace RealisticRivers.Terrain
         private readonly ThreadLocal<WorldgenNoiseSet> noiseSets;
 
         /// <param name="settings">The game's world generation settings, read by the river planner.</param>
-        public SimulatedLand(VanillaWorldgenSettings settings)
+        /// <param name="pace">Simulated time per tile step (see <see cref="Planner.WorldRiverSettings.LandPace"/>).</param>
+        /// <param name="oceanCoasts">Coasts and sea depth from the ocean map alone (see <see cref="Planner.WorldRiverSettings.OceanCoasts"/>).</param>
+        public SimulatedLand(VanillaWorldgenSettings settings, int pace, bool oceanCoasts)
         {
             Seed = settings.Seed;
             seaLevel = settings.SeaLevel;
@@ -42,11 +44,15 @@ namespace RealisticRivers.Terrain
             // The game scales its ocean value to blocks of depth by world height this way (integer division included).
             oceanBlocksPerUnit = mapSizeY / 256 * 0.33333f;
             noiseSets = new ThreadLocal<WorldgenNoiseSet>(() => new WorldgenNoiseSet(settings), false);
-            World = new LandscapeWorld(settings.Seed, settings.LandformScale, SeaMask);
+            World = new LandscapeWorld(settings.Seed, settings.LandformScale, SeaMask, pace, oceanCoasts);
+            Pace = pace;
         }
 
         /// <summary>World seed the land is made from.</summary>
         public int Seed { get; }
+
+        /// <summary>Simulated time per tile step.</summary>
+        public int Pace { get; }
 
         /// <summary>The simulated landscape.</summary>
         public LandscapeWorld World { get; }
@@ -68,7 +74,10 @@ namespace RealisticRivers.Terrain
         public (int Ground, int LakeTop) Column(int x, int z, double oceanBlocks)
         {
             (double ground, double lake) = World.At(x, z);
-            double fitted = Fit(ground);
+
+            // With coasts from the ocean map, the simulated sea floor (and the dip it leaves in the land beside it) is
+            // left out: the land meets sea level and the game's ocean value alone makes the coast and the depth.
+            double fitted = Fit(World.DryLand ? Math.Max(ground, 0) : ground);
             if (ground > 1)
             {
                 // Block-scale roughness on land, a little more on slopes' scale of hills, none near the water line.

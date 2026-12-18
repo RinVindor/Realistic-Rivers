@@ -15,7 +15,7 @@ namespace RealisticRivers.Planner
         public const string SaveKey = "realisticrivers:worldsettings";
 
         /// <summary>Layout version of the stored settings.</summary>
-        public const int CurrentVersion = 26;
+        public const int CurrentVersion = 30;
 
         public int Version { get; set; } = CurrentVersion;
 
@@ -172,6 +172,35 @@ namespace RealisticRivers.Planner
         public bool BankedPonds { get; set; } = true;
 
         /// <summary>
+        /// Simulated time per step of the own land's tile simulation (see <see cref="Landscape.LandscapeWorld"/>): 3
+        /// builds each 16 km tile in about a third of the steps, with the same land to within a few blocks. Worlds whose
+        /// settings were locked before this existed keep 1, so their land is unchanged.
+        /// </summary>
+        public int LandPace { get; set; } = 3;
+
+        /// <summary>
+        /// On the mod's own land, coasts and sea depth come from the game's ocean map alone (the simulation's land stops
+        /// at sea level), and land the fine sea map calls land is never left below sea level by the coarse one. Without
+        /// it, coasts followed the simulation's grid (stair steps) and some bays had shallow and deep parts with straight
+        /// edges. Worlds whose settings were locked before this existed keep the earlier coasts.
+        /// </summary>
+        public bool OceanCoasts { get; set; } = true;
+
+        /// <summary>
+        /// On the mod's own land, the ocean map is read at positions shifted by smooth noise (up to about 100 blocks), so
+        /// coasts wander in small bays and headlands instead of tracing the map's long, smooth outlines as straight
+        /// shores. Worlds whose settings were locked before this existed keep the earlier coasts.
+        /// </summary>
+        public bool WavyCoasts { get; set; } = true;
+
+        /// <summary>
+        /// Rivers leave the sea as it is: where a river's course runs out over salt water, no river water, bed or banks
+        /// are laid in the sea, so a mouth opens straight into it instead of running on between two thin strips of land.
+        /// Worlds whose settings were locked before this existed keep those strips.
+        /// </summary>
+        public bool OpenSeaMouths { get; set; } = true;
+
+        /// <summary>
         /// Ponds beside rivers are filled whole or not at all: a pond is filled when any part of it comes within a few
         /// blocks of a flowing river, with the soil, sand or gravel of its own shore, and stones and plants standing in
         /// it go with the water. Where a river steps down two or more blocks, falling water hangs over the step as a
@@ -277,6 +306,7 @@ namespace RealisticRivers.Planner
         {
             MinDrainageKm2 = Math.Clamp(MinDrainageKm2, 0.05, 1000);
             WidthScale = Math.Clamp(WidthScale, 0.1, 10);
+            LandPace = Math.Clamp(LandPace, 1, 5);
             CellSize = Math.Clamp(CellSize, 16, 256) / 16 * 16;
             TileSize = Math.Max(2048, TileSize / 2048 * 2048);
             Halo = Math.Clamp(Halo, 0, TileSize) / CellSize * CellSize;
@@ -341,6 +371,30 @@ namespace RealisticRivers.Planner
             {
                 // Locked before tiles were stitched: rivers there keep each tile's own plan at the edges.
                 settings.StitchTiles = false;
+            }
+
+            if (settings.Version < 27)
+            {
+                // Locked before the faster land simulation: land there keeps being built step by step as before.
+                settings.LandPace = 1;
+            }
+
+            if (settings.Version < 28)
+            {
+                // Locked before coasts came from the ocean map: coasts there keep following the simulation.
+                settings.OceanCoasts = false;
+            }
+
+            if (settings.Version < 29)
+            {
+                // Locked before coasts wandered: coasts there keep tracing the ocean map.
+                settings.WavyCoasts = false;
+            }
+
+            if (settings.Version < 30)
+            {
+                // Locked before river mouths were left open to the sea: banks there keep running out into it.
+                settings.OpenSeaMouths = false;
             }
 
             if (settings.Version < 26)
@@ -466,7 +520,7 @@ namespace RealisticRivers.Planner
 
         public override string ToString()
         {
-            return $"{(OwnTerrain ? "own terrain, " : string.Empty)}rivers {(CarveRivers ? "on" : "off")}, from {MinDrainageKm2:0.##} km² of drainage{(HillStreams ? " (less on steep ground)" : string.Empty)}, width x{WidthScale:0.##}, tiles {TileSize} blocks with {Halo}-block margin, {CellSize}-block routing cells, erosion x{ErosionStrength:0.##} (cuts up to {MaxCutDepth} blocks), deltas {(Deltas ? $"from {DeltaMinAreaKm2:0.##} km²" : "off")}, lakes {(LakesDrain ? "drain to the sea" : "end rivers")}, channels {(FollowLand ? "follow low ground" : "keep the planned course")}, tiles {(StitchTiles ? "stitched at their edges" : "planned on their own")}, ponds beside rivers {(FillPonds ? (FillRaisedPonds ? (SmallLakesFlow ? "filled in, raised ones too, rivers flow through small lakes" : "filled in, raised ones too") : "filled in at sea level") : PondBanks ? "banked off" : "open")}, bends {(LimitBends ? "at least 2 widths" : "not limited")}, deltas {(DeltasIntoFirstLake ? "into the first large lake or sea" : "at the last land")}, hill streams {(HillStreams ? (HollowHeads ? "on, from hollows" : "on") : "off")}, ponds {(WholePonds ? "filled whole near rivers, with waterfalls" : "filled by band")}, rivers {(RiversJoinLakes ? "join lakes and leave at their outlets" : "cross small lakes on filled land")}{(EndAtShore ? ", end at the shore" : string.Empty)}, meanders {(SlopeMeanders ? "wide on lowland, small streams wander" : "narrow")}{(MeanderWithinBends ? " within the course's bends" : string.Empty)}{(StreamWander ? ", small streams wander as far as real ones" : string.Empty)}{(EndAtShore && ReachShore ? ", rivers cut on to the real shore" : string.Empty)}{(StitchTiles && JoinCorners ? ", rivers joined across tile corners" : string.Empty)}{(EndAtShore && MarshFlow ? ", rivers run on through marsh pools" : string.Empty)}{(OwnTerrain && BankedLakes ? ", lakes banked off beside rivers" : string.Empty)}{(BankedPonds ? ", pond edges on banks filled" : string.Empty)}";
+            return $"{(OwnTerrain ? "own terrain, " : string.Empty)}rivers {(CarveRivers ? "on" : "off")}, from {MinDrainageKm2:0.##} km² of drainage{(HillStreams ? " (less on steep ground)" : string.Empty)}, width x{WidthScale:0.##}, tiles {TileSize} blocks with {Halo}-block margin, {CellSize}-block routing cells, erosion x{ErosionStrength:0.##} (cuts up to {MaxCutDepth} blocks), deltas {(Deltas ? $"from {DeltaMinAreaKm2:0.##} km²" : "off")}, lakes {(LakesDrain ? "drain to the sea" : "end rivers")}, channels {(FollowLand ? "follow low ground" : "keep the planned course")}, tiles {(StitchTiles ? "stitched at their edges" : "planned on their own")}, ponds beside rivers {(FillPonds ? (FillRaisedPonds ? (SmallLakesFlow ? "filled in, raised ones too, rivers flow through small lakes" : "filled in, raised ones too") : "filled in at sea level") : PondBanks ? "banked off" : "open")}, bends {(LimitBends ? "at least 2 widths" : "not limited")}, deltas {(DeltasIntoFirstLake ? "into the first large lake or sea" : "at the last land")}, hill streams {(HillStreams ? (HollowHeads ? "on, from hollows" : "on") : "off")}, ponds {(WholePonds ? "filled whole near rivers, with waterfalls" : "filled by band")}, rivers {(RiversJoinLakes ? "join lakes and leave at their outlets" : "cross small lakes on filled land")}{(EndAtShore ? ", end at the shore" : string.Empty)}, meanders {(SlopeMeanders ? "wide on lowland, small streams wander" : "narrow")}{(MeanderWithinBends ? " within the course's bends" : string.Empty)}{(StreamWander ? ", small streams wander as far as real ones" : string.Empty)}{(EndAtShore && ReachShore ? ", rivers cut on to the real shore" : string.Empty)}{(StitchTiles && JoinCorners ? ", rivers joined across tile corners" : string.Empty)}{(EndAtShore && MarshFlow ? ", rivers run on through marsh pools" : string.Empty)}{(OwnTerrain && BankedLakes ? ", lakes banked off beside rivers" : string.Empty)}{(BankedPonds ? ", pond edges on banks filled" : string.Empty)}{(OwnTerrain && LandPace > 1 ? $", land simulated {LandPace} times faster" : string.Empty)}{(OwnTerrain && OceanCoasts ? ", coasts from the ocean map" : string.Empty)}{(OwnTerrain && WavyCoasts ? ", wavy coasts" : string.Empty)}{(OpenSeaMouths ? ", mouths open into the sea" : string.Empty)}";
         }
     }
 }

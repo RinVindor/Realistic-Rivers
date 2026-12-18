@@ -16,3 +16,4 @@ River science and algorithms the mod's numbers and methods come from:
 - Syvitski, J. P. M. and Saito, Y. (2007). Morphodynamics of deltas under the influence of humans. *Global and Planetary Change* 57(3-4), 261-282. Used for where deltas form (large rivers on low coasts).
 - Edmonds, D. A. and Slingerland, R. L. (2007). Mechanics of river mouth bar formation: Implications for the morphodynamics of delta distributary networks. *Journal of Geophysical Research* 112, F02034. Used for how deltas split into distributaries.
 - Coffey, T. S. and Shaw, J. B. (2017). Congruent bifurcation angles in river delta and tributary channel networks. *Geophysical Research Letters* 44. Used for the angle at which delta channels split.
+- Radix heap for the drainage routing queue: Ahuja, Mehlhorn, Orlin and Tarjan (1990), "Faster algorithms for the shortest path problem", Journal of the ACM 37(2).

@@ -32,6 +32,8 @@ namespace RealisticRivers.Landscape
         /// <summary>Distance, in blocks, that slopes in the incision rate are measured over.</summary>
         public const double SlopeLength = 64;
 
+        private static readonly double Sqrt2 = Math.Sqrt(2);
+
         public LandscapeSimulation(int width, int height, double cellBlocks)
         {
             Width = width;
@@ -107,15 +109,16 @@ namespace RealisticRivers.Landscape
             double slopeCells = CellBlocks / SlopeLength;
             diffusion = Math.Clamp(diffusion / (CellBlocks * CellBlocks), 0, 0.2);
             var laplace = new float[count];
-            float[] filled = null;
-            int[] receivers = null;
-            int[] order = null;
-            double[] area = null;
+            var filled = new float[count];
+            var receivers = new int[count];
+            var order = new int[count];
+            var area = new double[count];
+            var buffers = new FlowRouting.RoutingBuffers();
             for (int step = 0; step < steps; step++)
             {
-                FlowRouting.Route(Width, Height, Heights, outlet, false, null, out filled, out receivers, out order);
+                FlowRouting.Route(Width, Height, Heights, outlet, false, null, filled, receivers, order, buffers);
                 ScatterReceivers(step, outlet, filled, receivers);
-                area = FlowRouting.Accumulate(receivers, order, ownArea);
+                FlowRouting.Accumulate(receivers, order, ownArea, area);
 
                 for (int i = 0; i < count; i++)
                 {
@@ -156,8 +159,8 @@ namespace RealisticRivers.Landscape
                     }
 
                     bool diagonal = cell % Width != receiver % Width && cell / Width != receiver / Width;
-                    double distance = diagonal ? Math.Sqrt(2) : 1.0;
-                    double factor = incision * Erodibility[cell] * Math.Pow(Math.Max(area[cell], ChannelHeadKm2), AreaExponent) / (distance * slopeCells);
+                    double distance = diagonal ? Sqrt2 : 1.0;
+                    double factor = incision * Erodibility[cell] * AreaPower(Math.Max(area[cell], ChannelHeadKm2)) / (distance * slopeCells);
                     Heights[cell] = (float)((Heights[cell] + factor * below) / (1 + factor));
                 }
 
@@ -167,10 +170,16 @@ namespace RealisticRivers.Landscape
                 }
             }
 
-            FlowRouting.Route(Width, Height, Heights, outlet, false, null, out filled, out receivers, out order);
+            FlowRouting.Route(Width, Height, Heights, outlet, false, null, filled, receivers, order, buffers);
             Filled = filled;
             Receivers = receivers;
-            DrainageKm2 = FlowRouting.Accumulate(receivers, order, ownArea);
+            DrainageKm2 = FlowRouting.Accumulate(receivers, order, ownArea, area);
+        }
+
+        /// <summary>Drainage area raised to <see cref="AreaExponent"/>; a square root for the usual m = 0.5, which is far cheaper than a general power.</summary>
+        private static double AreaPower(double area)
+        {
+            return AreaExponent == 0.5 ? Math.Sqrt(area) : Math.Pow(area, AreaExponent);
         }
 
         /// <summary>
@@ -212,7 +221,7 @@ namespace RealisticRivers.Landscape
                             continue;
                         }
 
-                        double slope = drop / (dx != 0 && dz != 0 ? Math.Sqrt(2) : 1.0);
+                        double slope = drop / (dx != 0 && dz != 0 ? Sqrt2 : 1.0);
                         candidates[found] = neighbour;
                         odds[found] = slope * slope;
                         total += odds[found];
