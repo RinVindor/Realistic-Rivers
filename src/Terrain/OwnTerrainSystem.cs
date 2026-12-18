@@ -104,6 +104,36 @@ namespace RealisticRivers.Terrain
             planner.Sampler.OwnPrepare = (minX, minZ, maxX, maxZ) => land.World.Prepare(minX, minZ, maxX, maxZ, threads);
             Active = true;
             InactiveReason = null;
+
+            // Start building the land around spawn while the server is still starting, so the first chunks rarely wait.
+            int spawnX = planner.Settings.MapSizeX / 2;
+            int spawnZ = planner.Settings.MapSizeZ / 2;
+            try
+            {
+                Vintagestory.API.Common.Entities.EntityPos spawn = sapi.World.DefaultSpawnPosition;
+                if (spawn != null)
+                {
+                    spawnX = (int)spawn.X;
+                    spawnZ = (int)spawn.Z;
+                }
+            }
+            catch (NullReferenceException)
+            {
+                // The spawn point is not known yet this early in a new world; the map centre stands in.
+            }
+
+            int reach = world.TileSize / 2 + world.Halo;
+            System.Threading.Tasks.Task.Run(() =>
+            {
+                try
+                {
+                    land.World.Prepare(spawnX - reach, spawnZ - reach, spawnX + reach, spawnZ + reach, threads);
+                }
+                catch (Exception e)
+                {
+                    sapi.Logger.Warning("[realisticrivers] Building the land around spawn ahead of time failed: {0}", e.GetBaseException().Message);
+                }
+            });
             sapi.Logger.Notification("[realisticrivers] The mod's own terrain replaces the game's terrain step in this world.");
         }
 
