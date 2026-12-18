@@ -354,10 +354,10 @@ namespace RealisticRivers.Testing
         /// each height, how many cells drain enough to carry a river, and the largest drainage reached. Tells apart
         /// "no high land", "high land that never gathers enough water" and "rivers lost after the grid".
         /// </summary>
-        private static string GridHeightSummary(RiverTile tile, double minDrainageKm2, bool hillStreams)
+        private static string GridHeightSummary(RiverTile tile, double minDrainageKm2, bool hillStreams, bool hollowHeads)
         {
             PlanningGrid grid = tile.Grid;
-            bool[] heads = hillStreams && grid.Receivers != null ? ChannelHeads.Find(grid.Width, grid.Heights, grid.Receivers, grid.WetDrainageKm2, grid.Outlets, grid.CellSize) : null;
+            bool[] heads = hillStreams && grid.Receivers != null ? ChannelHeads.Find(grid.Width, grid.Heights, grid.Receivers, grid.WetDrainageKm2, grid.Outlets, grid.CellSize, hollowHeads) : null;
             int[] bands = { 0, 10, 20, 40, 80 };
             var land = new int[bands.Length];
             var rivers = new int[bands.Length];
@@ -958,7 +958,7 @@ namespace RealisticRivers.Testing
 
             RiverTile heightTile = planner.Tiles.GetForBlock(centreX, centreZ);
             summary.AppendLine(HeightSummary(heightTile));
-            summary.AppendLine(GridHeightSummary(heightTile, planner.World.MinDrainageKm2, planner.World.HillStreams));
+            summary.AppendLine(GridHeightSummary(heightTile, planner.World.MinDrainageKm2, planner.World.HillStreams, planner.World.HollowHeads));
             DrawGrid(heightTile, planner.World.MinDrainageKm2, Path.Combine(folder, name + "_grid.png"));
             summary.AppendLine($"Planning grid of the tile: {Path.Combine(folder, name + "_grid.png")} (grey = land by height, white at 160 blocks up; dark blue = sea and lakes; cyan = grid cells draining at least {planner.World.MinDrainageKm2:0.##} km², where rivers start; red = planned river points).");
             if (targetTile != null && targetPoint >= 0)
