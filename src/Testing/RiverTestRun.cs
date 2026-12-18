@@ -647,6 +647,13 @@ namespace RealisticRivers.Testing
 
                             (columns.Flow[column], columns.Rapid[column]) = FlowOf(top);
                         }
+                        else
+                        {
+                            pos.Y = columns.GroundY[column];
+                            columns.GroundBlock[column] = blocks.GetBlock(pos, BlockLayersAccess.Solid)?.BlockId ?? 0;
+                            pos.Y++;
+                            columns.AboveBlock[column] = blocks.GetBlock(pos, BlockLayersAccess.Solid)?.BlockId ?? 0;
+                        }
                     }
                 }
             }
@@ -658,6 +665,9 @@ namespace RealisticRivers.Testing
                 Finish();
             });
         }
+
+        /// <summary>Code of a block by id, for test spot labels.</summary>
+        private string BlockName(int id) => api.World.GetBlock(id)?.Code?.ToShortString() ?? "air";
 
         /// <summary>
         /// Highest water block in a column, looking down from the rain height through leaves, plants and air (so a
@@ -846,7 +856,7 @@ namespace RealisticRivers.Testing
                         }
                         else
                         {
-                            levelSpots.Add(x, Math.Max(area.GroundY[column], river.WaterY) + 3, z, $"dry, planned water at {river.WaterY}");
+                            levelSpots.Add(x, Math.Max(area.GroundY[column], river.WaterY) + 3, z, $"dry, planned water at {river.WaterY}, ground {area.GroundY[column]} {BlockName(area.GroundBlock[column])} under {BlockName(area.AboveBlock[column])}");
                         }
 
                         colour = water ? ((byte)40, (byte)110, (byte)255) : ((byte)230, (byte)30, (byte)30);
@@ -1521,6 +1531,8 @@ namespace RealisticRivers.Testing
                 Rapid = new bool[side * side];
                 GroundY = new int[side * side];
                 SurfaceY = new int[side * side];
+                GroundBlock = new int[side * side];
+                AboveBlock = new int[side * side];
             }
 
             public int OriginX { get; }
@@ -1546,6 +1558,12 @@ namespace RealisticRivers.Testing
             public int[] WaterY { get; }
             public int[] GroundY { get; }
             public int[] SurfaceY { get; }
+
+            /// <summary>Solid block id at the terrain height, kept for dry columns to name what fills a dry channel.</summary>
+            public int[] GroundBlock { get; }
+
+            /// <summary>Solid block id one above the terrain height, kept for dry columns.</summary>
+            public int[] AboveBlock { get; }
         }
     }
 }

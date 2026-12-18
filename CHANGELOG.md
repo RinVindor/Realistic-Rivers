@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.9.11
+- River test report: each dry spot in a planned channel names the block at the ground and the block above it, to find what fills those columns. Generation unchanged.
+
 ## 0.9.10
 - Wavy coasts on the mod's own land: the game's ocean map is read at positions shifted by smooth noise (up to about 100 blocks), so shores wander in small bays and headlands instead of tracing the map's long, smooth outlines as straight lines (the own land is nearly level beside the sea, so those outlines showed). Rivers are planned on the same coasts. Own-terrain worlds made with 0.9.9 or earlier keep their coasts.
 
