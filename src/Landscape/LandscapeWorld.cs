@@ -318,7 +318,21 @@ namespace RealisticRivers.Landscape
                 }
             }
 
-            Grid grid = build();
+            // Builds run for seconds on several threads at once; below normal priority they leave the server's own threads
+            // (and a game client on the same computer) room to keep up, so the client does not lose the server meanwhile.
+            Thread thread = Thread.CurrentThread;
+            ThreadPriority priority = thread.Priority;
+            thread.Priority = ThreadPriority.BelowNormal;
+            Grid grid;
+            try
+            {
+                grid = build();
+            }
+            finally
+            {
+                thread.Priority = priority;
+            }
+
             store?.Save(key, grid.Filled == null ? new[] { grid.Heights } : new[] { grid.Heights, grid.Filled });
             return grid;
         }

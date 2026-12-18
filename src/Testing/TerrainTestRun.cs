@@ -198,21 +198,21 @@ namespace RealisticRivers.Testing
             long first = Interlocked.Read(ref firstLoadedTicks);
             double firstSeconds = first == 0 ? double.NaN : (new DateTime(first, DateTimeKind.Utc) - startedAt).TotalSeconds;
             double allSeconds = (lastProgress - startedAt).TotalSeconds;
-            var text = new StringBuilder();
-            text.AppendLine($"Generation time: first chunk column after {firstSeconds:0.0} s, {loaded} of {expected} columns after {allSeconds:0.0} s.");
+            var timings = new StringBuilder();
+            timings.AppendLine($"Generation time: first chunk column after {firstSeconds:0.0} s, {loaded} of {expected} columns after {allSeconds:0.0} s.");
             if (own?.Land != null)
             {
                 Landscape.LandscapeWorld world = own.Land.World;
-                text.AppendLine($"Land timings: {world.WindowsBuilt} wide windows built (mean {world.MeanWindowMilliseconds / 1000.0:0.0} s), {world.TilesBuilt} tiles built (mean {world.MeanTileMilliseconds / 1000.0:0.0} s), {world.GridsLoaded} read back from the land cache; tile pace {own.Land.Pace}.");
+                timings.AppendLine($"Land timings: {world.WindowsBuilt} wide windows built (mean {world.MeanWindowMilliseconds / 1000.0:0.0} s), {world.TilesBuilt} tiles built (mean {world.MeanTileMilliseconds / 1000.0:0.0} s), {world.GridsLoaded} read back from the land cache; tile pace {own.Land.Pace}.");
             }
 
             TileCache tiles = planner.Tiles;
             if (tiles != null && tiles.TilesBuilt > 0)
             {
-                text.AppendLine($"River planner: {tiles.TilesBuilt} tiles planned (mean {tiles.TotalBuildSeconds / tiles.TilesBuilt:0.0} s each, land builds included).");
+                timings.AppendLine($"River planner: {tiles.TilesBuilt} tiles planned (mean {tiles.TotalBuildSeconds / tiles.TilesBuilt:0.0} s each, land builds included).");
             }
 
-            return text.ToString();
+            return timings.ToString();
         }
 
         private static Cover CoverAt(IBlockAccessor blocks, BlockPos pos, int groundY, int rainY)

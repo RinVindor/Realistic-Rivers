@@ -219,7 +219,8 @@ namespace RealisticRivers.Core
 
             return accumulated;
         }
-            /// <summary>Working memory for <see cref="Route(int, int, float[], bool[], bool, float[], float[], int[], int[], RoutingBuffers)"/>; one per thread.</summary>
+
+        /// <summary>Working memory for <see cref="Route(int, int, float[], bool[], bool, float[], float[], int[], int[], RoutingBuffers)"/>; one per thread.</summary>
         public sealed class RoutingBuffers
         {
             private bool[] visited = Array.Empty<bool>();
@@ -347,7 +348,8 @@ namespace RealisticRivers.Core
                 }
             }
         }
-            /// <summary>
+
+        /// <summary>
         /// Radix heap (Ahuja, Mehlhorn, Orlin and Tarjan 1990, "Faster algorithms for the shortest path problem",
         /// Journal of the ACM 37(2)) over heights. Valid only while no height added is below the last one taken out,
         /// which <see cref="RouteRising"/> guarantees. Each bucket keeps the order cells were added in, and equal heights
