@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.9.12
+- River mouths open straight into the sea. Where a river's planned course ran on over salt water, its banks were built up out of the sea floor as two thin strips of land, like jetties, with the river running on between them; now nothing of the river (water, bed or banks) is laid in the sea, so the river meets the sea where the land ends. Worlds whose river settings were locked before 0.9.12 keep the strips.
+
 ## 0.9.11
 - River test report: each dry spot in a planned channel names the block at the ground and the block above it, to find what fills those columns. Generation unchanged.
 

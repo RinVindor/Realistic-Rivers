@@ -20,6 +20,7 @@ namespace RealisticRivers.Gen
         private ICoreServerAPI sapi;
         private RiverPlannerSystem planner;
         private int waterBlockId;
+        private int saltWaterBlockId;
         private RiverWater water;
         private RiverBed bed;
         private int failuresLogged;
@@ -63,6 +64,7 @@ namespace RealisticRivers.Gen
         {
             Block stillWater = sapi.World.GetBlock(new AssetLocation("game:water-still-7"));
             waterBlockId = stillWater?.BlockId ?? 0;
+            saltWaterBlockId = sapi.World.GetBlock(new AssetLocation("game:saltwater-still-7"))?.BlockId ?? 0;
             planner ??= sapi.ModLoader.GetModSystem<RiverPlannerSystem>();
             water = new RiverWater(sapi.World, planner?.Config.RiverCurrent ?? true);
             bed = new RiverBed(sapi);
@@ -136,6 +138,7 @@ namespace RealisticRivers.Gen
             bool feathered = planner.World.FillRaisedPonds;
             bool marshFlow = planner.World.MarshFlow;
             bool bankedLakes = planner.World.OwnTerrain && planner.World.BankedLakes;
+            bool openSeaMouths = planner.World.OpenSeaMouths && saltWaterBlockId != 0;
 
             for (int localZ = 0; localZ < ChunkSize; localZ++)
             {
@@ -143,6 +146,12 @@ namespace RealisticRivers.Gen
                 {
                     int column = localZ * ChunkSize + localX;
                     int groundY = terrainHeight[column];
+                    if (openSeaMouths && groundY < seaLevel - 1 && IsSea(chunks, localX, localZ, seaLevel - 1))
+                    {
+                        // The sea: the river has reached it, and nothing of the river (water, bed or banks) goes into it.
+                        continue;
+                    }
+
                     bool fillHere = fillPonds && groundY < seaLevel - 1 && !PondFill.InKeptLake(tile, seed, baseX + localX, baseZ + localZ, feathered);
                     double fillReach = fillHere ? PondFill.ReachAt(seed, baseX + localX, baseZ + localZ, feathered) : 0;
                     RiverColumn river = tile.Query(baseX + localX, baseZ + localZ, fillHere ? fillReach : ChannelShape.BankReach);
@@ -239,6 +248,12 @@ namespace RealisticRivers.Gen
             }
 
             return changed;
+        }
+
+        /// <summary>Salt water stands at this height in the column (the sea, as the terrain step left it).</summary>
+        private bool IsSea(IServerChunk[] chunks, int localX, int localZ, int y)
+        {
+            return chunks[y / ChunkSize].Data.GetFluid(ChunkIndex3d(localX, y % ChunkSize, localZ)) == saltWaterBlockId;
         }
 
         /// <summary>Clears solid blocks above the new top, fills gaps below it with the ground's own block, then adds water.</summary>
