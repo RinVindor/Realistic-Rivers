@@ -1,10 +1,14 @@
 # Changelog
 
+## 0.9.9
+- Coasts on the mod's own land come from the game's ocean map alone: no more bays with shallow and deep parts split by straight edges, or wide shallow arms of the sea with straight sides. Land the fine sea map calls land is no longer left below sea level by the coarser one. Own-terrain worlds made with 0.9.8 or earlier keep their coasts.
+- Land building runs at lower thread priority, so the server and a game client on the same computer keep up while it works ("host not responding").
+- The land around spawn starts building while the server starts.
+
 ## 0.9.8
 - Much faster land on the mod's own terrain. Each 16 km tile now takes about 3 s to simulate instead of 13 to 18 s, and each 98 km area about 5 s instead of 8 to 14 s; a full test world generates in about 40% of the time 0.9.7 needed. The drainage routing at the heart of the simulation uses a radix heap (same result, a fraction of the cost) and no longer throws away memory every step; new worlds simulate tiles in 3 times fewer, longer steps, which gives the same land to within a few blocks.
-- Everything a river plan needs is built side by side on several threads instead of one piece after another, and building runs at lower thread priority, so the server and a game client on the same computer keep up while it works ("host not responding").
-- Built land is kept on disk for each world (data folder, RealisticRivers/Land, about 30 MB per explored world; safe to delete), so reopening a world or coming back to an area does not simulate it again. The land around spawn starts building while the server starts.
-- Coasts on the mod's own land come from the game's ocean map alone: no more stair-stepped shores along the simulation grid, or bays with shallow and deep parts split by straight edges. Land the fine sea map calls land is no longer left below sea level by the coarse one.
+- Everything a river plan needs is built side by side on several threads instead of one piece after another.
+- Built land is kept on disk for each world (data folder, RealisticRivers/Land, about 30 MB per explored world; safe to delete), so reopening a world or coming back to an area does not simulate it again.
 - Terrain test report: generation time, land build and cache counts, and river planner time.
 - Worlds whose river settings were locked before 0.9.8 keep their land exactly as before (built faster, the same blocks).
 

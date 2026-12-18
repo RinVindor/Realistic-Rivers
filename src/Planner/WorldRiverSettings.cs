@@ -15,7 +15,7 @@ namespace RealisticRivers.Planner
         public const string SaveKey = "realisticrivers:worldsettings";
 
         /// <summary>Layout version of the stored settings.</summary>
-        public const int CurrentVersion = 27;
+        public const int CurrentVersion = 28;
 
         public int Version { get; set; } = CurrentVersion;
 
@@ -363,6 +363,11 @@ namespace RealisticRivers.Planner
             {
                 // Locked before the faster land simulation: land there keeps being built step by step as before.
                 settings.LandPace = 1;
+            }
+
+            if (settings.Version < 28)
+            {
+                // Locked before coasts came from the ocean map: coasts there keep following the simulation.
                 settings.OceanCoasts = false;
             }
 
