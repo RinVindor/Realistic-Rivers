@@ -74,6 +74,21 @@ namespace RealisticRivers.Landscape
         /// <summary>Lowest start height, in blocks above sea level, of tile land under the wide layer's sea (see <c>dryLand</c>).</summary>
         public const float DryLandFloor = 1;
 
+        /// <summary>Farthest the tile land is read away from a position when valleys are shaped, in blocks.</summary>
+        public const double WarpBlocks = 110;
+
+        /// <summary>
+        /// Length scale of that shift, in blocks. The shift changes by at most about 4 x amplitude / wavelength per block
+        /// (0.37 here, 0.4 for the finer shift; under 1 together), so the land is bent but never folded over.
+        /// </summary>
+        public const double WarpWavelength = 1200;
+
+        /// <summary>A finer shift on top, in blocks, so bends come at several sizes.</summary>
+        public const double FineWarpBlocks = 30;
+
+        /// <summary>Length scale of the finer shift, in blocks.</summary>
+        public const double FineWarpWavelength = 300;
+
         /// <summary>Wide windows and tiles kept in memory.</summary>
         private const int WindowCapacity = 12;
 
@@ -107,9 +122,14 @@ namespace RealisticRivers.Landscape
         /// are still growing when it stops, and longer steps there would make them shallower. 1 gives the land of worlds
         /// made before 0.9.8.
         /// </param>
-        public LandscapeWorld(int seed, double landformScale, SeaMask seaMask, int pace = 1, bool dryLand = false)
+        /// <param name="valleys">
+        /// Tile land gets valley floors and side slopes shaped by distance to its streams (see <see cref="ValleyNetwork"/>).
+        /// False gives the land of worlds made before 0.9.14.
+        /// </param>
+        public LandscapeWorld(int seed, double landformScale, SeaMask seaMask, int pace = 1, bool dryLand = false, bool valleys = false)
         {
             this.seed = seed;
+            Valleys = valleys;
             this.pace = Math.Max(1, pace);
             DryLand = dryLand;
             plates = new Plates(seed, landformScale);
@@ -130,6 +150,9 @@ namespace RealisticRivers.Landscape
 
         /// <summary>Windows and tiles read back from <see cref="Store"/> instead of being built.</summary>
         public long GridsLoaded => Interlocked.Read(ref gridsLoaded);
+
+        /// <summary>Whether tile land gets shaped valley floors (see the constructor).</summary>
+        public bool Valleys { get; }
 
         /// <summary>Whether tile land under the wide layer's sea is raised above sea level (see the constructor).</summary>
         public bool DryLand { get; }
@@ -152,6 +175,29 @@ namespace RealisticRivers.Landscape
         /// </summary>
         public (double Ground, double Lake) At(double x, double z)
         {
+            (double ground, double lake, _) = Shaped(x, z);
+            return (ground, lake);
+        }
+
+        /// <summary>
+        /// Ground height, lake surface and relief at a block position: relief is the ground's height above the floor of
+        /// the valley that shaped it, in blocks, or <see cref="ValleyNetwork.OpenRelief"/> away from any valley or when
+        /// valleys are not shaped.
+        /// </summary>
+        public (double Ground, double Lake, double Relief) Shaped(double x, double z)
+        {
+            if (Valleys)
+            {
+                // The grid's valleys and ridges run straight along its rows and diagonals for many cells; reading it at
+                // gently shifted positions bends them, the same way everywhere, so tiles still agree.
+                double shiftX = WarpBlocks * 2 * (ValueNoise.Sample(seed + 941, x, z, WarpWavelength) - 0.5)
+                    + FineWarpBlocks * 2 * (ValueNoise.Sample(seed + 943, x, z, FineWarpWavelength) - 0.5);
+                double shiftZ = WarpBlocks * 2 * (ValueNoise.Sample(seed + 942, x, z, WarpWavelength) - 0.5)
+                    + FineWarpBlocks * 2 * (ValueNoise.Sample(seed + 944, x, z, FineWarpWavelength) - 0.5);
+                x += shiftX;
+                z += shiftZ;
+            }
+
             return Blend(x, z, TileCell, TileCore, TileBlend, TileAt, (gx, gz) => Ready(tiles, gx, gz), true);
         }
 
@@ -212,8 +258,9 @@ namespace RealisticRivers.Landscape
             return Blend(x, z, WideCell, WideCore, WideBlend, WindowAt, (gx, gz) => Ready(windows, gx, gz), false).Ground;
         }
 
-        private (double Ground, double Lake) Blend(double x, double z, int cell, int core, int blend, Func<int, int, Grid> grid, Func<int, int, bool> ready, bool smooth)
+        private (double Ground, double Lake, double Relief) Blend(double x, double z, int cell, int core, int blend, Func<int, int, Grid> grid, Func<int, int, bool> ready, bool smooth)
         {
+            double relief = 0;
             double span = (double)cell * core;
             double half = cell * blend / 2.0;
             int gx = (int)Math.Floor(x / span);
@@ -242,14 +289,25 @@ namespace RealisticRivers.Landscape
                     double lx = (x - g.OriginX) / cell;
                     double lz = (z - g.OriginZ) / cell;
                     double h = smooth ? g.Smooth(g.Heights, lx, lz) : g.Linear(g.Heights, lx, lz);
+                    double r = ValleyNetwork.OpenRelief;
                     double f = g.Filled == null ? h : Math.Max(h, g.Linear(g.Filled, lx, lz));
+                    if (smooth && Valleys)
+                    {
+                        // Lakes are where the unshaped ground lies under the filled level; a valley floor cut below the
+                        // straight line between two corners' filled levels is not a lake.
+                        bool lakeHere = f > h + 0.75;
+                        (h, r) = g.Valleys.Shape(lx, lz, h);
+                        f = lakeHere ? Math.Max(h, f) : h;
+                    }
+
                     ground += wx * wz * h;
                     lake += wx * wz * f;
+                    relief += wx * wz * r;
                     total += wx * wz;
                 }
             }
 
-            return (ground / total, lake / total);
+            return (ground / total, lake / total, relief / total);
         }
 
         /// <summary>
@@ -326,7 +384,7 @@ namespace RealisticRivers.Landscape
                     int core = kind == "w" ? WideCore : TileCore;
                     int halo = kind == "w" ? WideHalo : TileHalo;
                     int cell = kind == "w" ? WideCell : TileCell;
-                    return new Grid(size, ((double)gx * core - halo) * cell, ((double)gz * core - halo) * cell, stored[0], stored.Length == 2 ? stored[1] : null);
+                    return new Grid(size, ((double)gx * core - halo) * cell, ((double)gz * core - halo) * cell, stored[0], stored.Length == 2 ? stored[1] : null, seed);
                 }
             }
 
@@ -409,7 +467,7 @@ namespace RealisticRivers.Landscape
             Run(sim, WideSteps, WideDiffusion, 0.05, 1);
             Interlocked.Increment(ref windowsBuilt);
             Interlocked.Add(ref windowMilliseconds, clock.ElapsedMilliseconds);
-            return new Grid(n, originX, originZ, sim.Heights, null);
+            return new Grid(n, originX, originZ, sim.Heights, null, seed);
         }
 
         private Grid BuildTile(int tx, int tz)
@@ -478,7 +536,7 @@ namespace RealisticRivers.Landscape
             Run(sim, SettleSteps, TileDiffusion, 0.3, pace);
             Interlocked.Increment(ref tilesBuilt);
             Interlocked.Add(ref tileMilliseconds, clock.ElapsedMilliseconds);
-            return new Grid(n, originX, originZ, sim.Heights, sim.Filled);
+            return new Grid(n, originX, originZ, sim.Heights, sim.Filled, seed);
         }
 
         /// <summary>Runs a simulation for the given number of original steps, at this world's pace.</summary>
@@ -550,14 +608,20 @@ namespace RealisticRivers.Landscape
         /// <summary>One simulated square: heights (and lake surfaces) at cell corners, read with smooth interpolation.</summary>
         private sealed class Grid
         {
-            public Grid(int size, double originX, double originZ, float[] heights, float[] filled)
+            private readonly Lazy<ValleyNetwork> valleys;
+
+            public Grid(int size, double originX, double originZ, float[] heights, float[] filled, int seed)
             {
                 Size = size;
                 OriginX = originX;
                 OriginZ = originZ;
                 Heights = heights;
                 Filled = filled;
+                valleys = new Lazy<ValleyNetwork>(() => ValleyNetwork.Build(size, TileCell, heights, filled, SeaFloor, (x, z) => Smooth(heights, x, z), originX, originZ, seed), LazyThreadSafetyMode.ExecutionAndPublication);
             }
+
+            /// <summary>The square's streams, traced on first use (tiles only: wide windows are never shaped).</summary>
+            public ValleyNetwork Valleys => valleys.Value;
 
             public int Size { get; }
 

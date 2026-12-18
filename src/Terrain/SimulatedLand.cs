@@ -25,6 +25,12 @@ namespace RealisticRivers.Terrain
         /// <summary>Deepest sea floor, as a share of the sea level's height above the world's floor.</summary>
         private const double DeepestFloorShare = 0.4;
 
+        /// <summary>Height above a valley floor, in blocks, from which the land has its full block-scale roughness.</summary>
+        private const double ReliefForFullDetail = 4;
+
+        /// <summary>Height of the ridge detail on high ground well above valley floors, in blocks.</summary>
+        private const double RidgeDetail = 3;
+
         private readonly int seaLevel;
         private readonly int mapSizeY;
         private readonly double verticalScale;
@@ -34,7 +40,8 @@ namespace RealisticRivers.Terrain
         /// <param name="settings">The game's world generation settings, read by the river planner.</param>
         /// <param name="pace">Simulated time per tile step (see <see cref="Planner.WorldRiverSettings.LandPace"/>).</param>
         /// <param name="oceanCoasts">Coasts and sea depth from the ocean map alone (see <see cref="Planner.WorldRiverSettings.OceanCoasts"/>).</param>
-        public SimulatedLand(VanillaWorldgenSettings settings, int pace, bool oceanCoasts)
+        /// <param name="valleyFloors">Valleys shaped with floors (see <see cref="Planner.WorldRiverSettings.ValleyFloors"/>).</param>
+        public SimulatedLand(VanillaWorldgenSettings settings, int pace, bool oceanCoasts, bool valleyFloors = false)
         {
             Seed = settings.Seed;
             seaLevel = settings.SeaLevel;
@@ -44,7 +51,7 @@ namespace RealisticRivers.Terrain
             // The game scales its ocean value to blocks of depth by world height this way (integer division included).
             oceanBlocksPerUnit = mapSizeY / 256 * 0.33333f;
             noiseSets = new ThreadLocal<WorldgenNoiseSet>(() => new WorldgenNoiseSet(settings), false);
-            World = new LandscapeWorld(settings.Seed, settings.LandformScale, SeaMask, pace, oceanCoasts);
+            World = new LandscapeWorld(settings.Seed, settings.LandformScale, SeaMask, pace, oceanCoasts, valleyFloors);
             Pace = pace;
         }
 
@@ -73,7 +80,7 @@ namespace RealisticRivers.Terrain
         /// </summary>
         public (int Ground, int LakeTop) Column(int x, int z, double oceanBlocks)
         {
-            (double ground, double lake) = World.At(x, z);
+            (double ground, double lake, double relief) = World.Shaped(x, z);
 
             // With coasts from the ocean map, the simulated sea floor (and the dip it leaves in the land beside it) is
             // left out: the land meets sea level and the game's ocean value alone makes the coast and the depth.
@@ -82,7 +89,16 @@ namespace RealisticRivers.Terrain
             {
                 // Block-scale roughness on land, a little more on slopes' scale of hills, none near the water line.
                 double bumps = 1.6 * (ValueNoise.Sample(Seed + 611, x, z, 28) - 0.5) + 0.8 * (ValueNoise.Sample(Seed + 612, x, z, 11) - 0.5);
-                fitted += bumps * Math.Min(1, (ground - 1) / 4);
+                double share = Math.Min(1, (ground - 1) / 4);
+                if (World.Valleys)
+                {
+                    // Valley floors stay smooth; the roughness, and a little ridge detail, grow with height above the floor.
+                    share = Math.Min(share, relief / ReliefForFullDetail);
+                    double ridge = 1 - Math.Abs(2 * ValueNoise.Sample(Seed + 613, x, z, 52) - 1);
+                    bumps += RidgeDetail * (ridge - 0.5) * Math.Min(1, relief / (4 * ReliefForFullDetail));
+                }
+
+                fitted += bumps * Math.Max(0, share);
             }
 
             // Near and under the sea the game's ocean map deepens the floor, as in the game's own terrain.

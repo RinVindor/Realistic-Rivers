@@ -34,6 +34,7 @@ All need the `controlserver` privilege.
 | Setting | Default | Meaning |
 |---|---|---|
 | `OwnTerrain` | false | Experimental. New worlds get the mod's own land in place of the game's terrain shape; the game's rock layers, soil, climate, caves, ores, plants and story locations still generate on it, and story locations get level ground. In this version the land comes from a landscape simulation (plates raise ranges, rivers carve valleys; sea where the game's ocean map has it), new areas take a few seconds to simulate before their first chunks appear (built land is kept in the data folder under RealisticRivers/Land, about 30 MB per explored world, and can be deleted safely), and rivers are planned and cut along its valleys. Locked into each world; existing worlds keep the game's terrain. Other terrain mods do not work with it. |
+| `OwnLandPondFixes` | true | For testing, with `OwnTerrain`. On, new worlds fill in the game's small ponds next to rivers and build banks where still water meets a river. Off leaves them as the game makes them. Locked into each world. |
 | `CarveRivers` | true | Whether new worlds get rivers. Locked into each world. |
 | `RiverMinDrainageKm2` | 0.5 | Smallest rain-weighted drainage area, in km², that becomes a river. Lower gives more, smaller streams. Locked into each world. |
 | `RiverWidthScale` | 1.0 | Multiplies every river's width. Locked into each world. |
