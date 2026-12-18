@@ -93,8 +93,8 @@ namespace RealisticRivers.Terrain
 
             blocks = GlobalConfig.GetInstance(sapi);
             story = new StoryAreas(sapi);
-            land = new SimulatedLand(planner.Settings, world.LandPace);
-            land.World.Store = LandCache.For(sapi, planner.Settings.Seed, planner.Settings.LandformScale, world.LandPace);
+            land = new SimulatedLand(planner.Settings, world.LandPace, world.OceanCoasts);
+            land.World.Store = LandCache.For(sapi, planner.Settings.Seed, planner.Settings.LandformScale, world.LandPace, world.OceanCoasts);
             terrainPass[index] = OnChunkColumnGen;
 
             // The river planner reads the same land, so rivers follow the simulated valleys; it builds the land it is

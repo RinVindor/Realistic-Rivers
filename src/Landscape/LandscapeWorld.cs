@@ -71,6 +71,9 @@ namespace RealisticRivers.Landscape
         /// <summary>Tile-layer cells: detail finer than this many cells (about 1 km) comes from the tile layer, the rest from the wide layer.</summary>
         public const int DetailCells = 16;
 
+        /// <summary>Lowest start height, in blocks above sea level, of tile land under the wide layer's sea (see <c>dryLand</c>).</summary>
+        public const float DryLandFloor = 1;
+
         /// <summary>Wide windows and tiles kept in memory.</summary>
         private const int WindowCapacity = 12;
 
@@ -91,6 +94,11 @@ namespace RealisticRivers.Landscape
         /// <param name="seed">World seed.</param>
         /// <param name="landformScale">The world's landform scale setting: plates and ranges grow wider with it.</param>
         /// <param name="seaMask">Where the open sea is; must be safe to call from several threads.</param>
+        /// <param name="dryLand">
+        /// Tiles keep land the tile's own (finer) sea map calls land at least <see cref="DryLandFloor"/> above sea level,
+        /// where the wide layer's coarser sea map put sea there: without this, such places stay below sea level and come
+        /// out as shallow water with straight edges. False gives the land of worlds made before 0.9.8.
+        /// </param>
         /// <param name="pace">
         /// Simulated time per tile step, as a multiple of the original step: tiles run this many times fewer steps, each
         /// this many times longer. The implicit stream power update is stable at any step length and has the same balance
@@ -99,10 +107,11 @@ namespace RealisticRivers.Landscape
         /// are still growing when it stops, and longer steps there would make them shallower. 1 gives the land of worlds
         /// made before 0.9.8.
         /// </param>
-        public LandscapeWorld(int seed, double landformScale, SeaMask seaMask, int pace = 1)
+        public LandscapeWorld(int seed, double landformScale, SeaMask seaMask, int pace = 1, bool dryLand = false)
         {
             this.seed = seed;
             this.pace = Math.Max(1, pace);
+            DryLand = dryLand;
             plates = new Plates(seed, landformScale);
             this.seaMask = seaMask;
         }
@@ -121,6 +130,9 @@ namespace RealisticRivers.Landscape
 
         /// <summary>Windows and tiles read back from <see cref="Store"/> instead of being built.</summary>
         public long GridsLoaded => Interlocked.Read(ref gridsLoaded);
+
+        /// <summary>Whether tile land under the wide layer's sea is raised above sea level (see the constructor).</summary>
+        public bool DryLand { get; }
 
         /// <summary>Wide windows built so far.</summary>
         public long WindowsBuilt => Interlocked.Read(ref windowsBuilt);
@@ -420,6 +432,10 @@ namespace RealisticRivers.Landscape
                     sim.IsSea[i] = sea[i];
                     sim.Uplift[i] = (float)(UpliftPerStep * plates.UpliftAt(bx, bz));
                     sim.Erodibility[i] = Erodibility(bx, bz);
+                    if (DryLand && !sea[i])
+                    {
+                        wide[i] = Math.Max(wide[i], DryLandFloor);
+                    }
                 }
             }
 
