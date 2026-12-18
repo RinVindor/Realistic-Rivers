@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.9.10
+- Wavy coasts on the mod's own land: the game's ocean map is read at positions shifted by smooth noise (up to about 100 blocks), so shores wander in small bays and headlands instead of tracing the map's long, smooth outlines as straight lines (the own land is nearly level beside the sea, so those outlines showed). Rivers are planned on the same coasts. Own-terrain worlds made with 0.9.9 or earlier keep their coasts.
+
 ## 0.9.9
 - Coasts on the mod's own land come from the game's ocean map alone: no more bays with shallow and deep parts split by straight edges, or wide shallow arms of the sea with straight sides. Land the fine sea map calls land is no longer left below sea level by the coarser one. Own-terrain worlds made with 0.9.8 or earlier keep their coasts.
 - Land building runs at lower thread priority, so the server and a game client on the same computer keep up while it works ("host not responding").

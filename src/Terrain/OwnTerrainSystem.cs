@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading;
 using RealisticRivers.Core;
 using RealisticRivers.Planner;
+using RealisticRivers.Vanilla;
 using Vintagestory.API.Common;
 using Vintagestory.API.Datastructures;
 using Vintagestory.API.MathTools;
@@ -33,6 +34,7 @@ namespace RealisticRivers.Terrain
         private StoryAreas story;
         private int failuresLogged;
         private long chunksFilled;
+        private bool wavyCoasts;
 
         /// <summary>Whether the game's terrain step has been replaced in this world.</summary>
         public bool Active { get; private set; }
@@ -101,6 +103,8 @@ namespace RealisticRivers.Terrain
             // about to read side by side first.
             int threads = planner.Config.EffectiveThreads();
             planner.Sampler.OwnGround = (x, z, oceanBlocks) => land.HeightAt(x, z, oceanBlocks);
+            planner.Sampler.OwnWavyCoasts = world.WavyCoasts;
+            wavyCoasts = world.WavyCoasts;
             planner.Sampler.OwnPrepare = (minX, minZ, maxX, maxZ) => land.World.Prepare(minX, minZ, maxX, maxZ, threads);
             Active = true;
             InactiveReason = null;
@@ -223,7 +227,11 @@ namespace RealisticRivers.Terrain
                 float fz = localZ / (float)ChunkSize;
                 int x = chunkX * ChunkSize + localX;
                 int z = chunkZ * ChunkSize + localZ;
-                float oceanBlocks = ocean.At(fx, fz) * oceanBlocksPerUnit;
+                int regionSize = sapi.WorldManager.RegionSize;
+                float oceanValue = wavyCoasts
+                    ? OceanWarp.At(region.OceanMap, chunkX / chunksPerRegion * regionSize, chunkZ / chunksPerRegion * regionSize, regionSize, x, z, land.Seed)
+                    : ocean.At(fx, fz);
+                float oceanBlocks = oceanValue * oceanBlocksPerUnit;
                 (heights[i], lakeTops[i]) = land.Column(x, z, oceanBlocks);
                 if (storyAreas.Length > 0)
                 {

@@ -43,6 +43,9 @@ namespace RealisticRivers.Vanilla
         /// </summary>
         public Action<int, int, int, int> OwnPrepare { get; set; }
 
+        /// <summary>In worlds with the mod's own land and wavy coasts: ocean values are read through <see cref="OceanWarp"/>.</summary>
+        public bool OwnWavyCoasts { get; set; }
+
         public TerrainSampler(VanillaWorldgenSettings settings)
         {
             Settings = settings;
@@ -85,6 +88,11 @@ namespace RealisticRivers.Vanilla
             Func<int, int, float, int> ownGround = OwnGround;
             if (ownGround != null)
             {
+                if (OwnWavyCoasts)
+                {
+                    oceanValue = OceanWarp.At(region.OceanMap, chunkX / regionChunks * Settings.RegionSize, chunkZ / regionChunks * Settings.RegionSize, Settings.RegionSize, worldX, worldZ, Settings.Seed);
+                }
+
                 float oceanBlocks = oceanValue * (Settings.MapSizeY / 256 * 0.33333f);
                 return new ColumnEstimate
                 {
