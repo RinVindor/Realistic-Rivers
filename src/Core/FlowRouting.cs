@@ -37,9 +37,26 @@ namespace RealisticRivers.Core
             filledHeights = new float[count];
             receivers = new int[count];
             order = new int[count];
-            var visited = new bool[count];
-            var open = new PriorityQueue<int, (float, float, int)>();
-            int sequence = 0;
+            Route(width, height, heights, isOutlet, edgesAreOutlets, flatPreference, filledHeights, receivers, order, new RoutingBuffers());
+        }
+
+        /// <summary>
+        /// As the other overload, writing into arrays the caller owns (each the grid's size) and reusing
+        /// <paramref name="buffers"/>, so a simulation that routes every step does not allocate every step.
+        /// </summary>
+        public static void Route(int width, int height, float[] heights, bool[] isOutlet, bool edgesAreOutlets, float[] flatPreference, float[] filledHeights, int[] receivers, int[] order, RoutingBuffers buffers)
+        {
+            int count = width * height;
+            bool[] visited = buffers.Visited(count);
+            if (flatPreference == null)
+            {
+                RouteRising(width, height, heights, isOutlet, edgesAreOutlets, filledHeights, receivers, order, visited, buffers.Rising);
+                return;
+            }
+
+            CellQueue open = buffers.Queue;
+            open.Clear();
+            uint sequence = 0;
             int orderCount = 0;
 
             for (int i = 0; i < count; i++)
@@ -52,7 +69,7 @@ namespace RealisticRivers.Core
                     visited[i] = true;
                     receivers[i] = NoReceiver;
                     filledHeights[i] = heights[i];
-                    open.Enqueue(i, (heights[i], 0f, sequence++));
+                    open.Enqueue(i, heights[i], 0f, sequence++);
                 }
             }
 
@@ -83,19 +100,19 @@ namespace RealisticRivers.Core
                     if (heights[neighbour] > cellHeight)
                     {
                         filledHeights[neighbour] = heights[neighbour];
-                        open.Enqueue(neighbour, (heights[neighbour], 0f, sequence++));
+                        open.Enqueue(neighbour, heights[neighbour], 0f, sequence++);
                     }
                     else if (flatPreference != null)
                     {
                         // Flat or filled: same level as the cell it drains into, ordered by preference.
                         filledHeights[neighbour] = cellHeight;
-                        open.Enqueue(neighbour, (cellHeight, flatPreference[neighbour], sequence++));
+                        open.Enqueue(neighbour, cellHeight, flatPreference[neighbour], sequence++);
                     }
                     else
                     {
                         // A tiny rise keeps water running away from the spill point.
                         filledHeights[neighbour] = MathF.BitIncrement(cellHeight);
-                        open.Enqueue(neighbour, (filledHeights[neighbour], 0f, sequence++));
+                        open.Enqueue(neighbour, filledHeights[neighbour], 0f, sequence++);
                     }
                 }
             }
@@ -112,10 +129,84 @@ namespace RealisticRivers.Core
             }
         }
 
+        /// <summary>
+        /// <see cref="Route(int, int, float[], bool[], bool, float[], float[], int[], int[], RoutingBuffers)"/> without a
+        /// flat preference. Here every cell is queued strictly higher than the cell it is reached from, so the queue only
+        /// ever rises and a radix heap can hold it: the same cells in the same order (height, then the order added), at
+        /// a fraction of a general heap's cost.
+        /// </summary>
+        private static void RouteRising(int width, int height, float[] heights, bool[] isOutlet, bool edgesAreOutlets, float[] filledHeights, int[] receivers, int[] order, bool[] visited, RisingQueue open)
+        {
+            int count = width * height;
+            open.Clear();
+            int orderCount = 0;
+            for (int i = 0; i < count; i++)
+            {
+                int x = i % width;
+                int z = i / width;
+                bool edge = x == 0 || z == 0 || x == width - 1 || z == height - 1;
+                if ((isOutlet != null && isOutlet[i]) || (edgesAreOutlets && edge))
+                {
+                    visited[i] = true;
+                    receivers[i] = NoReceiver;
+                    filledHeights[i] = heights[i];
+                    open.Enqueue(i, heights[i]);
+                }
+            }
+
+            while (open.Count > 0)
+            {
+                int cell = open.Dequeue();
+                order[orderCount++] = cell;
+                int cellX = cell % width;
+                int cellZ = cell / width;
+                float cellHeight = filledHeights[cell];
+                for (int direction = 0; direction < NeighbourX.Length; direction++)
+                {
+                    int nx = cellX + NeighbourX[direction];
+                    int nz = cellZ + NeighbourZ[direction];
+                    if (nx < 0 || nz < 0 || nx >= width || nz >= height)
+                    {
+                        continue;
+                    }
+
+                    int neighbour = nz * width + nx;
+                    if (visited[neighbour])
+                    {
+                        continue;
+                    }
+
+                    visited[neighbour] = true;
+                    receivers[neighbour] = cell;
+
+                    // Higher ground keeps its height; lower ground is filled to just above this cell, so water runs away from the spill point.
+                    float level = heights[neighbour] > cellHeight ? heights[neighbour] : MathF.BitIncrement(cellHeight);
+                    filledHeights[neighbour] = level;
+                    open.Enqueue(neighbour, level);
+                }
+            }
+
+            for (int i = 0; i < count; i++)
+            {
+                if (!visited[i])
+                {
+                    receivers[i] = NoReceiver;
+                    filledHeights[i] = heights[i];
+                    order[orderCount++] = i;
+                }
+            }
+        }
+
         /// <summary>Sums each cell's own contribution into every cell downstream of it.</summary>
         public static double[] Accumulate(int[] receivers, int[] order, double[] contribution)
         {
-            var accumulated = (double[])contribution.Clone();
+            return Accumulate(receivers, order, contribution, new double[contribution.Length]);
+        }
+
+        /// <summary>As the other overload, writing into <paramref name="accumulated"/> (the grid's size), which it returns.</summary>
+        public static double[] Accumulate(int[] receivers, int[] order, double[] contribution, double[] accumulated)
+        {
+            Array.Copy(contribution, accumulated, contribution.Length);
             for (int i = order.Length - 1; i >= 0; i--)
             {
                 int cell = order[i];
@@ -127,6 +218,234 @@ namespace RealisticRivers.Core
             }
 
             return accumulated;
+        }
+            /// <summary>Working memory for <see cref="Route(int, int, float[], bool[], bool, float[], float[], int[], int[], RoutingBuffers)"/>; one per thread.</summary>
+        public sealed class RoutingBuffers
+        {
+            private bool[] visited = Array.Empty<bool>();
+
+            internal CellQueue Queue { get; } = new CellQueue();
+
+            internal RisingQueue Rising { get; } = new RisingQueue();
+
+            internal bool[] Visited(int count)
+            {
+                if (visited.Length != count)
+                {
+                    visited = new bool[count];
+                }
+                else
+                {
+                    Array.Clear(visited);
+                }
+
+                return visited;
+            }
+        }
+
+        /// <summary>
+        /// Binary min-heap of cells ordered by height, then flat preference, then the order they were added. Every key
+        /// is unique (the order added breaks ties), so cells come out in exactly the order a general priority queue
+        /// with the same keys gives, at a fraction of the cost: the keys are packed into two integers.
+        /// </summary>
+        internal sealed class CellQueue
+        {
+            private Entry[] entries = new Entry[1024];
+
+            public int Count { get; private set; }
+
+            public void Clear()
+            {
+                Count = 0;
+            }
+
+            public void Enqueue(int cell, float height, float preference, uint sequence)
+            {
+                if (Count == entries.Length)
+                {
+                    Array.Resize(ref entries, entries.Length * 2);
+                }
+
+                var entry = new Entry(((ulong)Sortable(height) << 32) | Sortable(preference), sequence, cell);
+                int at = Count++;
+                while (at > 0)
+                {
+                    int parent = (at - 1) >> 1;
+                    if (!entry.Before(entries[parent]))
+                    {
+                        break;
+                    }
+
+                    entries[at] = entries[parent];
+                    at = parent;
+                }
+
+                entries[at] = entry;
+            }
+
+            public int Dequeue()
+            {
+                int cell = entries[0].Cell;
+                Entry last = entries[--Count];
+                int at = 0;
+                int count = Count;
+                while (true)
+                {
+                    int child = 2 * at + 1;
+                    if (child >= count)
+                    {
+                        break;
+                    }
+
+                    if (child + 1 < count && entries[child + 1].Before(entries[child]))
+                    {
+                        child++;
+                    }
+
+                    if (!entries[child].Before(last))
+                    {
+                        break;
+                    }
+
+                    entries[at] = entries[child];
+                    at = child;
+                }
+
+                if (count > 0)
+                {
+                    entries[at] = last;
+                }
+
+                return cell;
+            }
+
+            /// <summary>A float's bits turned so unsigned order is numeric order; 0 and -0 compare equal, as floats do.</summary>
+            internal static uint Sortable(float value)
+            {
+                uint bits = BitConverter.SingleToUInt32Bits(value == 0f ? 0f : value);
+                return (bits & 0x80000000u) != 0 ? ~bits : bits | 0x80000000u;
+            }
+
+            private readonly struct Entry
+            {
+                public Entry(ulong key, uint sequence, int cell)
+                {
+                    Key = key;
+                    Sequence = sequence;
+                    Cell = cell;
+                }
+
+                public ulong Key { get; }
+
+                public uint Sequence { get; }
+
+                public int Cell { get; }
+
+                public bool Before(Entry other)
+                {
+                    return Key < other.Key || (Key == other.Key && Sequence < other.Sequence);
+                }
+            }
+        }
+            /// <summary>
+        /// Radix heap (Ahuja, Mehlhorn, Orlin and Tarjan 1990, "Faster algorithms for the shortest path problem",
+        /// Journal of the ACM 37(2)) over heights. Valid only while no height added is below the last one taken out,
+        /// which <see cref="RouteRising"/> guarantees. Each bucket keeps the order cells were added in, and equal heights
+        /// share a bucket, so cells of equal height come out in the order they were added, as with a general queue keyed
+        /// on height and then the order added.
+        /// </summary>
+        internal sealed class RisingQueue
+        {
+            private const int Buckets = 33;
+
+            private readonly uint[][] keys = new uint[Buckets][];
+            private readonly int[][] cells = new int[Buckets][];
+            private readonly int[] sizes = new int[Buckets];
+            private int head;
+            private uint last;
+
+            public RisingQueue()
+            {
+                for (int b = 0; b < Buckets; b++)
+                {
+                    keys[b] = new uint[64];
+                    cells[b] = new int[64];
+                }
+            }
+
+            public int Count { get; private set; }
+
+            public void Clear()
+            {
+                Array.Clear(sizes);
+                Count = 0;
+                head = 0;
+                last = 0;
+            }
+
+            public void Enqueue(int cell, float height)
+            {
+                uint key = CellQueue.Sortable(height);
+                Add(Bucket(key), key, cell);
+                Count++;
+            }
+
+            public int Dequeue()
+            {
+                if (head == sizes[0])
+                {
+                    sizes[0] = 0;
+                    head = 0;
+                    int b = 1;
+                    while (sizes[b] == 0)
+                    {
+                        b++;
+                    }
+
+                    uint[] bucketKeys = keys[b];
+                    int[] bucketCells = cells[b];
+                    int size = sizes[b];
+                    uint lowest = bucketKeys[0];
+                    for (int k = 1; k < size; k++)
+                    {
+                        if (bucketKeys[k] < lowest)
+                        {
+                            lowest = bucketKeys[k];
+                        }
+                    }
+
+                    last = lowest;
+                    sizes[b] = 0;
+                    for (int k = 0; k < size; k++)
+                    {
+                        Add(Bucket(bucketKeys[k]), bucketKeys[k], bucketCells[k]);
+                    }
+                }
+
+                // Bucket 0 holds the cells at exactly the last height, oldest first.
+                Count--;
+                return cells[0][head++];
+            }
+
+            private int Bucket(uint key)
+            {
+                uint differ = key ^ last;
+                return differ == 0 ? 0 : 32 - System.Numerics.BitOperations.LeadingZeroCount(differ);
+            }
+
+            private void Add(int bucket, uint key, int cell)
+            {
+                int size = sizes[bucket];
+                if (size == keys[bucket].Length)
+                {
+                    Array.Resize(ref keys[bucket], size * 2);
+                    Array.Resize(ref cells[bucket], size * 2);
+                }
+
+                keys[bucket][size] = key;
+                cells[bucket][size] = cell;
+                sizes[bucket] = size + 1;
+            }
         }
     }
 }

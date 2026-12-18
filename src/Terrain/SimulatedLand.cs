@@ -32,7 +32,8 @@ namespace RealisticRivers.Terrain
         private readonly ThreadLocal<WorldgenNoiseSet> noiseSets;
 
         /// <param name="settings">The game's world generation settings, read by the river planner.</param>
-        public SimulatedLand(VanillaWorldgenSettings settings)
+        /// <param name="pace">Simulated time per tile step (see <see cref="Planner.WorldRiverSettings.LandPace"/>).</param>
+        public SimulatedLand(VanillaWorldgenSettings settings, int pace)
         {
             Seed = settings.Seed;
             seaLevel = settings.SeaLevel;
@@ -42,11 +43,15 @@ namespace RealisticRivers.Terrain
             // The game scales its ocean value to blocks of depth by world height this way (integer division included).
             oceanBlocksPerUnit = mapSizeY / 256 * 0.33333f;
             noiseSets = new ThreadLocal<WorldgenNoiseSet>(() => new WorldgenNoiseSet(settings), false);
-            World = new LandscapeWorld(settings.Seed, settings.LandformScale, SeaMask);
+            World = new LandscapeWorld(settings.Seed, settings.LandformScale, SeaMask, pace);
+            Pace = pace;
         }
 
         /// <summary>World seed the land is made from.</summary>
         public int Seed { get; }
+
+        /// <summary>Simulated time per tile step.</summary>
+        public int Pace { get; }
 
         /// <summary>The simulated landscape.</summary>
         public LandscapeWorld World { get; }

@@ -73,6 +73,7 @@ namespace RealisticRivers.Planner
             int width = Math.Max(2, (endX - originX) / cell);
             int height = Math.Max(2, (endZ - originZ) / cell);
 
+            sampler.OwnPrepare?.Invoke(originX, originZ, endX, endZ);
             var grid = new PlanningGrid(originX, originZ, cell, width, height);
             // The mod's own land is already worn by its landscape simulation, so only the game's terrain gets the erosion pass.
             grid.Sample(sampler, threads, cancel, world.ErosionStrength > 0 && !world.OwnTerrain);

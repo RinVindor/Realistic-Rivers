@@ -39,6 +39,8 @@ namespace RealisticRivers.Testing
         private int loaded;
         private long watchdog;
         private DateTime lastProgress;
+        private DateTime startedAt;
+        private long firstLoadedTicks;
         private bool finished;
 
         public TerrainTestRun(RiverPlannerSystem planner, ICoreServerAPI api, int radiusChunks, Action<string> report, Action onFinished)
@@ -57,6 +59,7 @@ namespace RealisticRivers.Testing
             int side = 2 * radiusChunks + 1;
             expected = side * side;
             lastProgress = DateTime.UtcNow;
+            startedAt = lastProgress;
             report($"Terrain test: generating {expected} chunk columns around x {x}, z {z}.");
             for (int dz = -radiusChunks; dz <= radiusChunks; dz++)
             {
@@ -73,6 +76,7 @@ namespace RealisticRivers.Testing
         private void OnColumnLoaded()
         {
             lastProgress = DateTime.UtcNow;
+            Interlocked.CompareExchange(ref firstLoadedTicks, lastProgress.Ticks, 0);
             if (Interlocked.Increment(ref loaded) == expected)
             {
                 api.Event.EnqueueMainThreadTask(Collect, "realisticrivers-terraintest");
@@ -181,11 +185,34 @@ namespace RealisticRivers.Testing
             string folder = api.GetOrCreateDataPath(RiversCommands.DataFolder);
             OwnTerrainSystem own = api.ModLoader.GetModSystem<OwnTerrainSystem>();
             string name = $"terraintest_{planner.Settings.Seed}_{centreChunkX * ChunkSize}_{centreChunkZ * ChunkSize}";
-            string summary = Describe(own, side, originX, originZ, seaLevel, columns, ground, cover, rocks, deepRocks, ores, deepBlocks, caveAir);
+            string summary = Timings(own) + Describe(own, side, originX, originZ, seaLevel, columns, ground, cover, rocks, deepRocks, ores, deepBlocks, caveAir);
             DrawMap(Path.Combine(folder, name + ".png"), side, seaLevel, ground, cover);
             File.WriteAllText(Path.Combine(folder, name + ".txt"), summary);
             report(summary.TrimEnd() + $"\nMap and report: {Path.Combine(folder, name)}.png/.txt");
             onFinished?.Invoke();
+        }
+
+        /// <summary>How long generating the test area took, and what the land and the river planner spent on it.</summary>
+        private string Timings(OwnTerrainSystem own)
+        {
+            long first = Interlocked.Read(ref firstLoadedTicks);
+            double firstSeconds = first == 0 ? double.NaN : (new DateTime(first, DateTimeKind.Utc) - startedAt).TotalSeconds;
+            double allSeconds = (lastProgress - startedAt).TotalSeconds;
+            var text = new StringBuilder();
+            text.AppendLine($"Generation time: first chunk column after {firstSeconds:0.0} s, {loaded} of {expected} columns after {allSeconds:0.0} s.");
+            if (own?.Land != null)
+            {
+                Landscape.LandscapeWorld world = own.Land.World;
+                text.AppendLine($"Land timings: {world.WindowsBuilt} wide windows built (mean {world.MeanWindowMilliseconds / 1000.0:0.0} s), {world.TilesBuilt} tiles built (mean {world.MeanTileMilliseconds / 1000.0:0.0} s), {world.GridsLoaded} read back from the land cache; tile pace {own.Land.Pace}.");
+            }
+
+            TileCache tiles = planner.Tiles;
+            if (tiles != null && tiles.TilesBuilt > 0)
+            {
+                text.AppendLine($"River planner: {tiles.TilesBuilt} tiles planned (mean {tiles.TotalBuildSeconds / tiles.TilesBuilt:0.0} s each, land builds included).");
+            }
+
+            return text.ToString();
         }
 
         private static Cover CoverAt(IBlockAccessor blocks, BlockPos pos, int groundY, int rainY)

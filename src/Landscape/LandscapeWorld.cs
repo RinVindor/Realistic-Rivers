@@ -77,10 +77,12 @@ namespace RealisticRivers.Landscape
         private const int TileCapacity = 48;
 
         private readonly int seed;
+        private readonly int pace;
         private readonly Plates plates;
         private readonly SeaMask seaMask;
         private readonly ConcurrentDictionary<long, Lazy<Grid>> windows = new ConcurrentDictionary<long, Lazy<Grid>>();
         private readonly ConcurrentDictionary<long, Lazy<Grid>> tiles = new ConcurrentDictionary<long, Lazy<Grid>>();
+        private long gridsLoaded;
         private long windowsBuilt;
         private long tilesBuilt;
         private long windowMilliseconds;
@@ -89,9 +91,18 @@ namespace RealisticRivers.Landscape
         /// <param name="seed">World seed.</param>
         /// <param name="landformScale">The world's landform scale setting: plates and ranges grow wider with it.</param>
         /// <param name="seaMask">Where the open sea is; must be safe to call from several threads.</param>
-        public LandscapeWorld(int seed, double landformScale, SeaMask seaMask)
+        /// <param name="pace">
+        /// Simulated time per tile step, as a multiple of the original step: tiles run this many times fewer steps, each
+        /// this many times longer. The implicit stream power update is stable at any step length and has the same balance
+        /// of rising and wearing, and tiles only add detail finer than about 1 km to the wide layer, so the land stays
+        /// within a few blocks of the step-by-step result. The wide layer keeps its original steps: its larger valleys
+        /// are still growing when it stops, and longer steps there would make them shallower. 1 gives the land of worlds
+        /// made before 0.9.8.
+        /// </param>
+        public LandscapeWorld(int seed, double landformScale, SeaMask seaMask, int pace = 1)
         {
             this.seed = seed;
+            this.pace = Math.Max(1, pace);
             plates = new Plates(seed, landformScale);
             this.seaMask = seaMask;
         }
@@ -101,6 +112,15 @@ namespace RealisticRivers.Landscape
         /// the result is indexed z * size + x.
         /// </summary>
         public delegate bool[] SeaMask(double originX, double originZ, int step, int size);
+
+        /// <summary>
+        /// Keeps built windows and tiles between sessions, or null to keep them only in memory. A stored grid must be
+        /// exactly the one a build would give, so the store is only ever handed grids of this world's land.
+        /// </summary>
+        public IGridStore Store { get; set; }
+
+        /// <summary>Windows and tiles read back from <see cref="Store"/> instead of being built.</summary>
+        public long GridsLoaded => Interlocked.Read(ref gridsLoaded);
 
         /// <summary>Wide windows built so far.</summary>
         public long WindowsBuilt => Interlocked.Read(ref windowsBuilt);
@@ -121,6 +141,57 @@ namespace RealisticRivers.Landscape
         public (double Ground, double Lake) At(double x, double z)
         {
             return Blend(x, z, TileCell, TileCore, TileBlend, TileAt, (gx, gz) => Ready(tiles, gx, gz), true);
+        }
+
+        /// <summary>
+        /// Builds, side by side on up to <paramref name="threads"/> threads, every wide window and tile the land in a
+        /// block rectangle depends on, so a caller about to read the whole rectangle waits for one round of builds
+        /// instead of meeting them one after another. The land is the same either way.
+        /// </summary>
+        public void Prepare(double minX, double minZ, double maxX, double maxZ, int threads)
+        {
+            var tileKeys = new System.Collections.Generic.List<(int X, int Z)>();
+            Covering(minX, minZ, maxX, maxZ, TileCell, TileCore, TileBlend, tileKeys);
+
+            // Every tile reads the wide layer over its whole simulated square, halo included.
+            var windowKeys = new System.Collections.Generic.List<(int X, int Z)>();
+            foreach ((int tx, int tz) in tileKeys)
+            {
+                if (Ready(tiles, tx, tz))
+                {
+                    continue;
+                }
+
+                double originX = ((double)tx * TileCore - TileHalo) * TileCell;
+                double originZ = ((double)tz * TileCore - TileHalo) * TileCell;
+                double size = (TileCore + 2 * TileHalo - 1) * (double)TileCell;
+                Covering(originX, originZ, originX + size, originZ + size, WideCell, WideCore, WideBlend, windowKeys);
+            }
+
+            var options = new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, threads) };
+            System.Threading.Tasks.Parallel.ForEach(windowKeys, options, key => WindowAt(key.X, key.Z));
+            System.Threading.Tasks.Parallel.ForEach(tileKeys, options, key => TileAt(key.X, key.Z));
+        }
+
+        /// <summary>Adds the grids (not already listed) whose share is above 0 anywhere in a block rectangle.</summary>
+        private static void Covering(double minX, double minZ, double maxX, double maxZ, int cell, int core, int blend, System.Collections.Generic.List<(int X, int Z)> keys)
+        {
+            double span = (double)cell * core;
+            double half = cell * blend / 2.0;
+            int fromX = (int)Math.Floor((minX - half) / span);
+            int toX = (int)Math.Floor((maxX + half) / span);
+            int fromZ = (int)Math.Floor((minZ - half) / span);
+            int toZ = (int)Math.Floor((maxZ + half) / span);
+            for (int gz = fromZ; gz <= toZ; gz++)
+            {
+                for (int gx = fromX; gx <= toX; gx++)
+                {
+                    if (!keys.Contains((gx, gz)))
+                    {
+                        keys.Add((gx, gz));
+                    }
+                }
+            }
         }
 
         /// <summary>The wide layer's ground height at a block position, in blocks above sea level.</summary>
@@ -222,12 +293,34 @@ namespace RealisticRivers.Landscape
 
         private Grid WindowAt(int wx, int wz)
         {
-            return Get(windows, wx, wz, WindowCapacity, () => BuildWindow(wx, wz));
+            return Get(windows, wx, wz, WindowCapacity, () => LoadOrBuild("w", wx, wz, WideCore + 2 * WideHalo, () => BuildWindow(wx, wz)));
         }
 
         private Grid TileAt(int tx, int tz)
         {
-            return Get(tiles, tx, tz, TileCapacity, () => BuildTile(tx, tz));
+            return Get(tiles, tx, tz, TileCapacity, () => LoadOrBuild("t", tx, tz, TileCore + 2 * TileHalo, () => BuildTile(tx, tz)));
+        }
+
+        private Grid LoadOrBuild(string kind, int gx, int gz, int size, Func<Grid> build)
+        {
+            IGridStore store = Store;
+            string key = $"{kind}{gx}_{gz}";
+            if (store != null)
+            {
+                float[][] stored = store.Load(key, size * size);
+                if (stored != null && (stored.Length == 1 || stored.Length == 2))
+                {
+                    Interlocked.Increment(ref gridsLoaded);
+                    int core = kind == "w" ? WideCore : TileCore;
+                    int halo = kind == "w" ? WideHalo : TileHalo;
+                    int cell = kind == "w" ? WideCell : TileCell;
+                    return new Grid(size, ((double)gx * core - halo) * cell, ((double)gz * core - halo) * cell, stored[0], stored.Length == 2 ? stored[1] : null);
+                }
+            }
+
+            Grid grid = build();
+            store?.Save(key, grid.Filled == null ? new[] { grid.Heights } : new[] { grid.Heights, grid.Filled });
+            return grid;
         }
 
         private static Grid Get(ConcurrentDictionary<long, Lazy<Grid>> cache, int gx, int gz, int capacity, Func<Grid> build)
@@ -287,7 +380,7 @@ namespace RealisticRivers.Landscape
                 }
             }
 
-            sim.Run(WideSteps, Incision, WideDiffusion, 0.05, SeaFloor);
+            Run(sim, WideSteps, WideDiffusion, 0.05, 1);
             Interlocked.Increment(ref windowsBuilt);
             Interlocked.Add(ref windowMilliseconds, clock.ElapsedMilliseconds);
             return new Grid(n, originX, originZ, sim.Heights, null);
@@ -339,7 +432,7 @@ namespace RealisticRivers.Landscape
                 }
             }
 
-            sim.Run(TileSteps, Incision, TileDiffusion, 0.05, SeaFloor);
+            Run(sim, TileSteps, TileDiffusion, 0.05, pace);
 
             // Keep the wide layer's shape and take only the finer detail from the tile run, so tiles agree with each other.
             float[] coarse = BoxBlur(sim.Heights, n, DetailCells);
@@ -352,10 +445,26 @@ namespace RealisticRivers.Landscape
             }
 
             Array.Clear(sim.Uplift);
-            sim.Run(SettleSteps, Incision, TileDiffusion, 0.3, SeaFloor);
+            Run(sim, SettleSteps, TileDiffusion, 0.3, pace);
             Interlocked.Increment(ref tilesBuilt);
             Interlocked.Add(ref tileMilliseconds, clock.ElapsedMilliseconds);
             return new Grid(n, originX, originZ, sim.Heights, sim.Filled);
+        }
+
+        /// <summary>Runs a simulation for the given number of original steps, at this world's pace.</summary>
+        private static void Run(LandscapeSimulation sim, int steps, double diffusion, double silting, int pace)
+        {
+            if (pace > 1)
+            {
+                for (int i = 0; i < sim.Uplift.Length; i++)
+                {
+                    sim.Uplift[i] *= pace;
+                }
+
+                silting = 1 - Math.Pow(1 - silting, pace);
+            }
+
+            sim.Run((steps + pace - 1) / pace, Incision * pace, diffusion * pace, silting, SeaFloor);
         }
 
         private float Erodibility(double x, double z)
@@ -396,6 +505,16 @@ namespace RealisticRivers.Landscape
             }
 
             return result;
+        }
+
+        /// <summary>Somewhere built grids are kept between sessions; both calls may come from several threads at once.</summary>
+        public interface IGridStore
+        {
+            /// <summary>The arrays saved under a key, each of the given length, or null if there are none (or they are unreadable).</summary>
+            float[][] Load(string key, int length);
+
+            /// <summary>Saves arrays under a key; failures are the store's to report, never the caller's.</summary>
+            void Save(string key, float[][] arrays);
         }
 
         /// <summary>One simulated square: heights (and lake surfaces) at cell corners, read with smooth interpolation.</summary>

@@ -37,6 +37,12 @@ namespace RealisticRivers.Vanilla
         /// </summary>
         public Func<int, int, float, int> OwnGround { get; set; }
 
+        /// <summary>
+        /// In worlds with the mod's own land: builds the land a block rectangle (min x, min z, max x, max z) depends on,
+        /// side by side, before a caller reads all of it. Null otherwise.
+        /// </summary>
+        public Action<int, int, int, int> OwnPrepare { get; set; }
+
         public TerrainSampler(VanillaWorldgenSettings settings)
         {
             Settings = settings;

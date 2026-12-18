@@ -93,11 +93,15 @@ namespace RealisticRivers.Terrain
 
             blocks = GlobalConfig.GetInstance(sapi);
             story = new StoryAreas(sapi);
-            land = new SimulatedLand(planner.Settings);
+            land = new SimulatedLand(planner.Settings, world.LandPace);
+            land.World.Store = LandCache.For(sapi, planner.Settings.Seed, planner.Settings.LandformScale, world.LandPace);
             terrainPass[index] = OnChunkColumnGen;
 
-            // The river planner reads the same land, so rivers follow the simulated valleys.
+            // The river planner reads the same land, so rivers follow the simulated valleys; it builds the land it is
+            // about to read side by side first.
+            int threads = planner.Config.EffectiveThreads();
             planner.Sampler.OwnGround = (x, z, oceanBlocks) => land.HeightAt(x, z, oceanBlocks);
+            planner.Sampler.OwnPrepare = (minX, minZ, maxX, maxZ) => land.World.Prepare(minX, minZ, maxX, maxZ, threads);
             Active = true;
             InactiveReason = null;
             sapi.Logger.Notification("[realisticrivers] The mod's own terrain replaces the game's terrain step in this world.");
