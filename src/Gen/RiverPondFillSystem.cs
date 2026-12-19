@@ -254,10 +254,11 @@ namespace RealisticRivers.Gen
                 if (!TouchesRiver(tiles, pond, tiles.World.RiversJoinLakes))
                 {
                     Interlocked.Increment(ref pondsTooFar);
-                    if (tiles.World.BankedPonds)
+                    if (tiles.World.BankedPonds && (!tiles.World.OpenIntoWater || surface >= planner.Settings.SeaLevel))
                     {
                         // Too far to fill whole, but its edge may still lie on the river's bank: that strip is filled
-                        // into a shore, leaving the rest of the pond beyond it.
+                        // into a shore, leaving the rest of the pond beyond it. Where rivers open into water, only ponds
+                        // above the sea are, whose water would otherwise stand above the cut bank.
                         long bankFilled = FillPond(LakeShore(tiles, pond, true), surface, pos);
                         Interlocked.Add(ref lakeShoreColumns, bankFilled);
                         filled += bankFilled;
