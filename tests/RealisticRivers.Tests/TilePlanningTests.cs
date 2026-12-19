@@ -21,7 +21,7 @@ namespace RealisticRivers.Tests
         /// z = <see cref="ValleyZ"/> that every slope drains into. A little position-seeded roughness keeps flats from
         /// being perfectly level.
         /// </summary>
-        private sealed class CoastValley : IGround
+        internal sealed class CoastValley : IGround
         {
             public CoastValley(bool erodible = false)
             {
@@ -74,7 +74,7 @@ namespace RealisticRivers.Tests
             return world;
         }
 
-        private static RiverTile Plan(IGround ground, WorldRiverSettings world = null)
+        internal static RiverTile Plan(IGround ground, WorldRiverSettings world = null)
         {
             return RiverTilePlanner.Build(ground, world ?? Settings(), Seed, 0, 0, 2, CancellationToken.None);
         }

@@ -55,17 +55,19 @@ namespace RealisticRivers.Gen
         /// <summary>Whether the mod's river water blocks loaded; if not, rivers fall back to vanilla still water.</summary>
         public bool Found { get; }
 
-        /// <summary>The water block for a channel column, from the river's direction and the slope of its water surface.</summary>
-        public int For(RiverColumn river, bool stillWater, double slope, bool debugTint)
+        /// <summary>
+        /// The water block for a column of river water of the given kind (<see cref="WaterKind.Calm"/>,
+        /// <see cref="WaterKind.Rapid"/> or <see cref="WaterKind.Still"/>), turned to the river's downstream direction.
+        /// </summary>
+        public int For(WaterKind kind, RiverColumn river, bool debugTint)
         {
             int tint = debugTint ? 1 : 0;
-            if (stillWater || (river.FlowX == 0 && river.FlowZ == 0))
+            if (kind == WaterKind.Still)
             {
                 return still[tint];
             }
 
-            int step = StepIndex(river.FlowX, river.FlowZ);
-            return flowing[tint][slope >= RiverBed.RapidsSlope ? 1 : 0][step];
+            return flowing[tint][kind == WaterKind.Rapid ? 1 : 0][StepIndex(river.FlowX, river.FlowZ)];
         }
 
         /// <summary>The nearest of the river water's flow directions to a horizontal direction, in steps clockwise from north (-Z).</summary>

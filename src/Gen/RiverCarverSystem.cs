@@ -115,6 +115,10 @@ namespace RealisticRivers.Gen
             }
         }
 
+        /// <summary>
+        /// Writes the rivers into a chunk column: for each block column, reads what is there, asks the column outcome
+        /// what the river does to it, and sets the blocks and height maps to match.
+        /// </summary>
         private bool Carve(IChunkColumnGenerateRequest request, RiverTile tile)
         {
             IServerChunk[] chunks = request.Chunks;
@@ -122,7 +126,6 @@ namespace RealisticRivers.Gen
             ushort[] terrainHeight = mapChunk.WorldGenTerrainHeightMap;
             ushort[] rainHeight = mapChunk.RainHeightMap;
             int seaLevel = sapi.World.SeaLevel;
-            int topY = chunks.Length * ChunkSize - 2;
             int baseX = request.ChunkX * ChunkSize;
             int baseZ = request.ChunkZ * ChunkSize;
             bool changed = false;
@@ -131,113 +134,92 @@ namespace RealisticRivers.Gen
             bool debugTint = planner.Tint?.Debug ?? false;
             int vanillaStill = planner.Vanilla?.On == true ? planner.Vanilla.StillId : 0;
             int[] climateCorners = RiverBed.ClimateCorners(mapChunk, request.ChunkX, request.ChunkZ, sapi.WorldManager.RegionSize);
-            int seed = planner.Settings.Seed;
-            bool pondBanks = planner.World.PondBanks;
-            bool fillPonds = planner.World.FillPonds && !planner.World.WholePonds;
-            bool waterfalls = planner.World.WholePonds;
-            bool feathered = planner.World.FillRaisedPonds;
-            bool marshFlow = planner.World.MarshFlow;
-            bool bankedLakes = planner.World.OwnTerrain && planner.World.BankedLakes;
-            bool openSeaMouths = planner.World.OpenSeaMouths && saltWaterBlockId != 0;
-
-            for (int localZ = 0; localZ < ChunkSize; localZ++)
+            var rules = new ColumnRules
             {
-                for (int localX = 0; localX < ChunkSize; localX++)
+                SeaLevel = seaLevel,
+                TopY = chunks.Length * ChunkSize - 2,
+                Seed = planner.Settings.Seed,
+                PondBanks = planner.World.PondBanks,
+                FillPonds = planner.World.FillPonds && !planner.World.WholePonds,
+                FeatheredFill = planner.World.FillRaisedPonds,
+                Waterfalls = planner.World.WholePonds,
+                MarshFlow = planner.World.MarshFlow,
+                BankedLakes = planner.World.OwnTerrain && planner.World.BankedLakes,
+                OpenSeaMouths = planner.World.OpenSeaMouths && saltWaterBlockId != 0,
+                VanillaWater = vanillaStill != 0,
+                HillStreams = planner.World.HillStreams,
+            };
+
+            // The column being read: the freezing test reads the climate at its place in the chunk.
+            int localX = 0;
+            int localZ = 0;
+            System.Func<int, bool> freezesAt = y => bed.IceBlockId != 0 && RiverBed.Freezes(climateCorners, localX, localZ, y, seaLevel);
+            for (localZ = 0; localZ < ChunkSize; localZ++)
+            {
+                for (localX = 0; localX < ChunkSize; localX++)
                 {
                     int column = localZ * ChunkSize + localX;
-                    int groundY = terrainHeight[column];
-                    if (openSeaMouths && groundY < seaLevel - 1 && IsSea(chunks, localX, localZ, seaLevel - 1))
+                    var read = new ColumnRead
                     {
-                        // The sea: the river has reached it, and nothing of the river (water, bed or banks) goes into it.
+                        X = baseX + localX,
+                        Z = baseZ + localZ,
+                        GroundY = terrainHeight[column],
+                        RainY = rainHeight[column],
+                        FreezesAt = freezesAt,
+                    };
+                    read.SaltAtSeaLevel = ColumnOutcome.NeedsSeaCheck(read.GroundY, rules) && IsSea(chunks, localX, localZ, seaLevel - 1);
+                    ColumnOutcome outcome = ColumnOutcome.At(tile, read, rules);
+                    if (outcome.Change == ColumnChange.None)
+                    {
                         continue;
                     }
 
-                    bool fillHere = fillPonds && groundY < seaLevel - 1 && !PondFill.InKeptLake(tile, seed, baseX + localX, baseZ + localZ, feathered);
-                    double fillReach = fillHere ? PondFill.ReachAt(seed, baseX + localX, baseZ + localZ, feathered) : 0;
-                    RiverColumn river = tile.Query(baseX + localX, baseZ + localZ, fillHere ? fillReach : ChannelShape.BankReach);
-                    if (fillHere && river.Found && river.DistanceFromEdge > fillReach)
+                    int fluid = outcome.Water switch
                     {
-                        fillHere = false;
-                    }
-
-                    ColumnCarve carve = ColumnCarve.Decide(river, groundY, seaLevel, pondBanks, fillHere, marshFlow);
-                    int lakeTop = rainHeight[column];
-                    if (bankedLakes && lakeTop > groundY && groundY >= seaLevel - 1 && river.Found && !river.InChannel && !river.InLake)
+                        WaterKind.None => 0,
+                        WaterKind.VanillaStill => vanillaStill,
+                        _ => water.For(outcome.Water, outcome.River, debugTint),
+                    };
+                    int topFluid = outcome.IceOnTop ? bed.IceBlockId : fluid;
+                    if (outcome.Reshape)
                     {
-                        // A lake of the mod's own land beside the river, above the sea: the planner does not see it, so
-                        // its edge would stand on the river's bank. Ground fills it up to its surface there, a bank that
-                        // holds the rest of the lake back from the river.
-                        int filledTop = Math.Min(Math.Max(carve.SolidTop, lakeTop), topY);
-                        ApplyColumn(chunks, localX, localZ, groundY, filledTop, -1, 0);
-                        terrainHeight[column] = (ushort)filledTop;
-                        rainHeight[column] = (ushort)filledTop;
+                        ApplyColumn(chunks, localX, localZ, read.GroundY, outcome.SolidTop, outcome.WaterTop, fluid);
+                        terrainHeight[column] = (ushort)outcome.SolidTop;
                         changed = true;
-                        continue;
                     }
 
-                    if (carve.KeepUnderwater)
+                    if (outcome.DressBed)
                     {
-                        // Already under a pond: nothing to cut, but the water must survive vanilla's soil pass.
-                        int pondTop = Math.Min(carve.WaterTop, topY);
-                        bool pondFreezes = RiverBed.Freezes(climateCorners, localX, localZ, pondTop, seaLevel) && bed.IceBlockId != 0;
-                        int pondFluid = vanillaStill != 0 ? vanillaStill : water.For(river, carve.StillWater, tile.Slope[river.Point], debugTint);
-                        int pondBed = groundY;
-                        if (!carve.StillWater && pondTop > groundY)
-                        {
-                            // A pond on the river's course: cut its floor to the channel and give it the river's own
-                            // loose bed, instead of vanilla's bare lake floor.
-                            pondBed = Math.Clamp(carve.SolidTop, 1, groundY);
-                            ApplyColumn(chunks, localX, localZ, groundY, pondBed, pondTop, pondFluid);
-                            Dress(chunks, tile, river, baseX + localX, baseZ + localZ, localX, localZ, pondBed, pondTop, seed, pondFluid);
-                            terrainHeight[column] = (ushort)pondBed;
-                            changed = true;
-                        }
-
-                        sunken ??= new List<SunkenColumn>();
-                        sunken.Add(new SunkenColumn
-                        {
-                            Column = column,
-                            BedTop = pondBed,
-                            WaterTop = pondTop,
-                            Fluid = pondFluid,
-                            TopFluid = pondFreezes ? bed.IceBlockId : pondFluid,
-                        });
-                        continue;
+                        Dress(chunks, tile, outcome, localX, localZ, fluid);
                     }
 
-                    if (!carve.Changes(groundY))
+                    if (outcome.LayTop)
                     {
-                        continue;
+                        SetTop(chunks, localX, localZ, outcome.WaterTop, topFluid);
                     }
 
-                    int solidTop = Math.Clamp(carve.SolidTop, 1, topY);
-                    int waterTop = Math.Min(carve.WaterTop, topY);
-                    int fluid = vanillaStill != 0 ? vanillaStill : water.For(river, carve.StillWater, tile.Slope[river.Point], debugTint);
-                    ApplyColumn(chunks, localX, localZ, groundY, solidTop, waterTop, fluid);
-                    int topFluid = fluid;
-                    int fallTop = waterTop;
-                    if (waterTop > solidTop)
+                    int fallTop = outcome.WaterTop;
+                    if (outcome.FallTo > outcome.WaterTop)
                     {
-                        Dress(chunks, tile, river, baseX + localX, baseZ + localZ, localX, localZ, solidTop, waterTop, seed, fluid);
-                        topFluid = RiverBed.Freezes(climateCorners, localX, localZ, waterTop, seaLevel) && bed.IceBlockId != 0 ? bed.IceBlockId : fluid;
-                        SetTop(chunks, localX, localZ, waterTop, topFluid);
-                        if (waterfalls && vanillaStill == 0 && river.InChannel && !river.InLake)
-                        {
-                            fallTop = Waterfall(chunks, tile, baseX + localX, baseZ + localZ, localX, localZ, waterTop, topY, debugTint);
-                        }
+                        fallTop = Waterfall(chunks, localX, localZ, outcome.WaterTop, outcome.FallTo, debugTint);
                     }
 
-                    if (waterTop > solidTop && solidTop < seaLevel)
+                    if (outcome.Sunken)
                     {
                         sunken ??= new List<SunkenColumn>();
-                        sunken.Add(new SunkenColumn { Column = column, BedTop = solidTop, WaterTop = waterTop, Fluid = fluid, TopFluid = topFluid });
+                        sunken.Add(new SunkenColumn { Column = column, BedTop = outcome.SolidTop, WaterTop = outcome.WaterTop, Fluid = fluid, TopFluid = topFluid });
                     }
 
-                    terrainHeight[column] = (ushort)solidTop;
-                    int rainTop = Math.Max(solidTop, fallTop);
-                    rainHeight[column] = (ushort)rainTop;
-                    highestRain = Math.Max(highestRain, rainTop);
-                    changed = true;
+                    if (outcome.Change == ColumnChange.LakeBank)
+                    {
+                        rainHeight[column] = (ushort)outcome.SolidTop;
+                    }
+                    else if (outcome.Change == ColumnChange.Carve)
+                    {
+                        int rainTop = Math.Max(outcome.SolidTop, fallTop);
+                        rainHeight[column] = (ushort)rainTop;
+                        highestRain = Math.Max(highestRain, rainTop);
+                    }
                 }
             }
 
@@ -295,14 +277,14 @@ namespace RealisticRivers.Gen
 
         /// <summary>
         /// Loose bed and boulders for a channel column: the top bed blocks become gravel or sand of their own rock,
-        /// chosen by the flow speed, and steep reaches get scattered boulders standing in the water. With hill streams,
-        /// a boulder needs water at least two blocks deep, so it never takes the whole of a shallow stream's water.
+        /// chosen by the flow speed, and a boulder of that rock stands on the bed where the outcome puts one.
         /// </summary>
-        private void Dress(IServerChunk[] chunks, RiverTile tile, RiverColumn river, int x, int z, int localX, int localZ, int bedTop, int waterTop, int seed, int fluid)
+        private void Dress(IServerChunk[] chunks, RiverTile tile, ColumnOutcome outcome, int localX, int localZ, int fluid)
         {
+            int bedTop = outcome.SolidTop;
             int rockId = chunks[bedTop / ChunkSize].Data[ChunkIndex3d(localX, bedTop % ChunkSize, localZ)];
             (int gravel, int sand) = bed.LooseFor(rockId);
-            int loose = tile.Velocity[river.Point] >= RiverBed.GravelVelocity ? gravel : sand;
+            int loose = tile.Velocity[outcome.River.Point] >= RiverBed.GravelVelocity ? gravel : sand;
             if (loose != 0)
             {
                 for (int y = bedTop; y > bedTop - RiverBed.BedLayers && y > 0; y--)
@@ -316,21 +298,20 @@ namespace RealisticRivers.Gen
                 }
             }
 
-            if (bed.LooseFor(rockId).Gravel != 0 && bedTop + (planner.World.HillStreams ? 2 : 1) <= waterTop && RiverBed.HasBoulder(seed, x, z, tile.Slope[river.Point]))
+            if (outcome.BoulderSpot && gravel != 0)
             {
                 IChunkBlocks data = chunks[(bedTop + 1) / ChunkSize].Data;
                 int index = ChunkIndex3d(localX, (bedTop + 1) % ChunkSize, localZ);
-                data.SetFluid(index, bedTop + 1 == waterTop ? 0 : fluid);
+                data.SetFluid(index, bedTop + 1 == outcome.WaterTop ? 0 : fluid);
                 data[index] = rockId;
             }
         }
 
         /// <summary>
-        /// Where a neighbouring channel column holds water two or more blocks higher (the lip of a step), hangs falling
-        /// water over this column's water up to the lip's level, so the stream pours over the step. Returns the top
-        /// of the falling water, or the water top when there is none.
+        /// Hangs falling water over a column's water, up to the height the outcome gives or the first block in the way.
+        /// Returns the top of the falling water, or the water top when there is none.
         /// </summary>
-        private int Waterfall(IServerChunk[] chunks, RiverTile tile, int x, int z, int localX, int localZ, int waterTop, int topY, bool debugTint)
+        private int Waterfall(IServerChunk[] chunks, int localX, int localZ, int waterTop, int fallTo, bool debugTint)
         {
             int fallingId = water.Falling(debugTint);
             if (fallingId == 0)
@@ -338,24 +319,8 @@ namespace RealisticRivers.Gen
                 return waterTop;
             }
 
-            int lip = waterTop;
-            (int Dx, int Dz)[] sides = { (1, 0), (-1, 0), (0, 1), (0, -1) };
-            foreach ((int dx, int dz) in sides)
-            {
-                RiverColumn next = tile.Query(x + dx, z + dz);
-                if (next.InChannel && !next.InLake)
-                {
-                    lip = Math.Max(lip, next.WaterY);
-                }
-            }
-
-            if (lip - waterTop < 2)
-            {
-                return waterTop;
-            }
-
             int top = waterTop;
-            for (int y = waterTop + 1; y <= Math.Min(lip, topY); y++)
+            for (int y = waterTop + 1; y <= fallTo; y++)
             {
                 IChunkBlocks data = chunks[y / ChunkSize].Data;
                 int index = ChunkIndex3d(localX, y % ChunkSize, localZ);

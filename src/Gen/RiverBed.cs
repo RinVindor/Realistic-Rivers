@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using RealisticRivers.Core;
 using Vintagestory.API.Common;
 using Vintagestory.API.Datastructures;
 using Vintagestory.API.MathTools;
@@ -10,7 +9,8 @@ namespace RealisticRivers.Gen
 {
     /// <summary>
     /// What lies in and on a river: the loose bed it leaves behind (gravel where it runs fast, sand where it runs
-    /// slowly, both of the local rock), boulders in steep reaches, and ice on cold rivers.
+    /// slowly, both of the local rock), and ice on cold rivers. Where boulders stand and which reaches are rapids is
+    /// part of the column outcome (<see cref="ColumnOutcome"/>).
     /// </summary>
     public sealed class RiverBed
     {
@@ -21,16 +21,6 @@ namespace RealisticRivers.Gen
         /// The value 0.6 between the two is not in the source; it leaves sandy beds only in slow lowland reaches.
         /// </summary>
         public const double GravelVelocity = 0.6;
-
-        /// <summary>
-        /// Water surface slope from which a reach counts as rapids. Source: Montgomery and Buffington (1997),
-        /// "Channel-reach morphology in mountain drainage basins", GSA Bulletin 109(5): step-pool and cascade reaches
-        /// have slopes above about 3%.
-        /// </summary>
-        public const double RapidsSlope = 0.03;
-
-        /// <summary>Share of channel columns in rapids that get a boulder. Not in the source; chosen to read as broken water.</summary>
-        public const double BoulderChance = 0.08;
 
         /// <summary>Loose bed thickness in blocks.</summary>
         public const int BedLayers = 2;
@@ -62,12 +52,6 @@ namespace RealisticRivers.Gen
                 int sand = api.World.GetBlock(new AssetLocation("game:sand-" + rockType))?.BlockId ?? 0;
                 return (gravel, sand);
             });
-        }
-
-        /// <summary>Whether a boulder sits in this column of a rapid reach; fixed by position so it never depends on generation order.</summary>
-        public static bool HasBoulder(int seed, int x, int z, double slope)
-        {
-            return slope >= RapidsSlope && ValueNoise.Hash(seed + 31, x, z) < BoulderChance;
         }
 
         public int IceBlockId => iceBlockId;
