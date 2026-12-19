@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.17
+- Code tidying, no change to generation. Everything the river carver decides about one block column (the sea where a mouth opens, filling small ponds, banking own-land lakes, keeping or cutting ponds on the river's course, the channel and its banks, the kind of water, ice, where the bed is dressed and boulders and waterfalls go, and which columns are put back after the soil pass) is one column outcome (`ColumnOutcome`, see GLOSSARY.md), which names no blocks. The carver reads each column, asks for its outcome and writes it into the chunk. `ColumnCarve` is folded into it.
+- Unit tests cover the column outcome, including every channel column below sea level of a planned tile holding water and nothing being laid over salt water. A side-by-side run of the old and new carver on about 7 million generated columns, across random world settings, gave identical blocks, height maps and refill records.
+
 ## 0.9.16
 - Code tidying, no change to generation. Rivers are planned on the world's ground (see GLOSSARY.md): one interface (`IGround`, height, salt water and rain at a column) with two adapters, the prediction of the game's terrain (`VanillaGround`) and the mod's own land (`OwnLandGround`). The planner chooses it when it locks the world's settings, and the own-terrain filler builds from the same land, instead of the filler patching its land into the vanilla prediction at start-up. Only the game's terrain offers its rock, so only it is eroded, as before.
 - The `/realisticrivers` spot report, the river test run's terrain check and the other-terrain-mod check compare against the world's ground (as they already did on own land); the spot report says "predicted ground" instead of "predicted vanilla surface".
