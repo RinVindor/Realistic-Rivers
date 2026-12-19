@@ -283,6 +283,10 @@ namespace RealisticRivers.Commands
             report.AppendLine(actualSurface >= 0 ? $", actual y {actualSurface} (after rivers)." : " (chunk not loaded).");
             string landform = planner.Settings.Landforms.LandFormsByIndex[planner.Sampler.ExactColumn(noise, pos.X, pos.Z).LandformIndex].Code;
             report.AppendLine($"Landform: {landform}. Rain: {predicted.Rain}/255. Salt water: {(predicted.SaltWater ? "yes" : "no")}.");
+            if (planner.Ground is RealisticRivers.Terrain.OwnLandGround own && own.Land.World.Bedrock != null)
+            {
+                report.AppendLine($"Bedrock the land was shaped on: {own.Land.World.Bedrock.Describe(pos.X, pos.Z)}.");
+            }
 
             int[] rocks = planner.Rocks.RockColumn(noise, pos.X, pos.Z, eroded);
             int rockY = actualRockY >= 0 && actualRockY < rocks.Length ? actualRockY : eroded;
