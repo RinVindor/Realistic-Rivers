@@ -202,7 +202,7 @@ namespace RealisticRivers.Commands
             int originX = Math.Max(0, (int)position.X - half);
             int originZ = Math.Max(0, (int)position.Z - half);
             var grid = new PlanningGrid(originX, originZ, DetailCellSize, cells, cells);
-            grid.Sample(planner.Sampler, planner.Config.EffectiveThreads(), default);
+            grid.Sample(planner.Ground, planner.Config.EffectiveThreads(), default);
             grid.Route(true, RiverTilePlanner.OutletKm2(planner.World), planner.Settings.Seed);
 
             int pixelsPerCell = Math.Max(1, 1024 / cells);
@@ -265,11 +265,11 @@ namespace RealisticRivers.Commands
             }
 
             var noise = new WorldgenNoiseSet(planner.Settings);
-            ColumnEstimate predicted = planner.Sampler.ExactColumn(noise, pos.X, pos.Z);
-            int eroded = planner.ErodedSurface(predicted.SurfaceY, pos.X, pos.Z);
-            report.Append($"Predicted vanilla surface y {predicted.SurfaceY}, after erosion y {eroded} ({planner.Tiles.CutAt(pos.X, pos.Z):0.#} blocks cut)");
+            GroundColumn predicted = planner.Ground.At(pos.X, pos.Z);
+            int eroded = planner.ErodedSurface(predicted.Height, pos.X, pos.Z);
+            report.Append($"Predicted ground y {predicted.Height}, after erosion y {eroded} ({planner.Tiles.CutAt(pos.X, pos.Z):0.#} blocks cut)");
             report.AppendLine(actualSurface >= 0 ? $", actual y {actualSurface} (after rivers)." : " (chunk not loaded).");
-            string landform = planner.Settings.Landforms.LandFormsByIndex[predicted.LandformIndex].Code;
+            string landform = planner.Settings.Landforms.LandFormsByIndex[planner.Sampler.ExactColumn(noise, pos.X, pos.Z).LandformIndex].Code;
             report.AppendLine($"Landform: {landform}. Rain: {predicted.Rain}/255. Salt water: {(predicted.SaltWater ? "yes" : "no")}.");
 
             int[] rocks = planner.Rocks.RockColumn(noise, pos.X, pos.Z, eroded);
@@ -536,8 +536,7 @@ namespace RealisticRivers.Commands
             int worstError = -1;
             foreach (VerifySample sample in samples)
             {
-                ColumnEstimate column = planner.Sampler.ExactColumn(noise, sample.X, sample.Z);
-                int predictedY = planner.ErodedSurface(column.SurfaceY, sample.X, sample.Z);
+                int predictedY = planner.ErodedSurface(planner.Ground.At(sample.X, sample.Z).Height, sample.X, sample.Z);
                 int error = Math.Abs(predictedY - sample.ActualY);
                 totalError += error;
                 if (error == 0)

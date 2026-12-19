@@ -30,22 +30,6 @@ namespace RealisticRivers.Vanilla
 
         public VanillaWorldgenSettings Settings { get; }
 
-        /// <summary>
-        /// In worlds with the mod's own land: ground height (top solid block) of a column from its block x, z and the
-        /// game's ocean value there in blocks. When set, columns take their height from it instead of from the game's
-        /// terrain, and keep the game's rain and ocean.
-        /// </summary>
-        public Func<int, int, float, int> OwnGround { get; set; }
-
-        /// <summary>
-        /// In worlds with the mod's own land: builds the land a block rectangle (min x, min z, max x, max z) depends on,
-        /// side by side, before a caller reads all of it. Null otherwise.
-        /// </summary>
-        public Action<int, int, int, int> OwnPrepare { get; set; }
-
-        /// <summary>In worlds with the mod's own land and wavy coasts: ocean values are read through <see cref="OceanWarp"/>.</summary>
-        public bool OwnWavyCoasts { get; set; }
-
         public TerrainSampler(VanillaWorldgenSettings settings)
         {
             Settings = settings;
@@ -68,6 +52,29 @@ namespace RealisticRivers.Vanilla
             return regions.GetOrAdd(key, maps);
         }
 
+        /// <summary>
+        /// The game's ocean value at a column, scaled to blocks of depth the way GenTerra scales it, and the column's rain,
+        /// both read from the region maps as GenTerra reads them. With <paramref name="wavyCoasts"/> the ocean value is read
+        /// through <see cref="OceanWarp"/>. The mod's own land takes its sea and rain from here.
+        /// </summary>
+        public (float OceanBlocks, int Rain) SeaAndRain(WorldgenNoiseSet noise, int worldX, int worldZ, bool wavyCoasts)
+        {
+            int regionChunks = Settings.RegionSize / ChunkSize;
+            int chunkX = worldX / ChunkSize;
+            int chunkZ = worldZ / ChunkSize;
+            int localX = worldX - chunkX * ChunkSize;
+            int localZ = worldZ - chunkZ * ChunkSize;
+            int chunkInRegionX = chunkX % regionChunks;
+            int chunkInRegionZ = chunkZ % regionChunks;
+            RegionMaps region = GetRegion(noise, chunkX / regionChunks, chunkZ / regionChunks);
+            float oceanValue = wavyCoasts
+                ? OceanWarp.At(region.OceanMap, chunkX / regionChunks * Settings.RegionSize, chunkZ / regionChunks * Settings.RegionSize, Settings.RegionSize, worldX, worldZ, Settings.Seed)
+                : CornerLerp(region.OceanMap, chunkInRegionX, chunkInRegionZ, regionChunks, localX * (1f / 32f), localZ * (1f / 32f));
+            float oceanBlocks = oceanValue * (Settings.MapSizeY / 256 * 0.33333f);
+            int rain = (ClimateAt(region, chunkInRegionX, chunkInRegionZ, regionChunks, localX, localZ) >> 8) & 0xFF;
+            return (oceanBlocks, rain);
+        }
+
         /// <summary>Column as GenTerra generates it.</summary>
         public ColumnEstimate ExactColumn(WorldgenNoiseSet noise, int worldX, int worldZ)
         {
@@ -84,24 +91,6 @@ namespace RealisticRivers.Vanilla
             float lerpZ = localZ * (1f / 32f);
             float upheavalStrength = CornerLerp(region.UpheavalMap, chunkInRegionX, chunkInRegionZ, regionChunks, lerpX, lerpZ);
             float oceanValue = CornerLerp(region.OceanMap, chunkInRegionX, chunkInRegionZ, regionChunks, lerpX, lerpZ);
-
-            Func<int, int, float, int> ownGround = OwnGround;
-            if (ownGround != null)
-            {
-                if (OwnWavyCoasts)
-                {
-                    oceanValue = OceanWarp.At(region.OceanMap, chunkX / regionChunks * Settings.RegionSize, chunkZ / regionChunks * Settings.RegionSize, Settings.RegionSize, worldX, worldZ, Settings.Seed);
-                }
-
-                float oceanBlocks = oceanValue * (Settings.MapSizeY / 256 * 0.33333f);
-                return new ColumnEstimate
-                {
-                    SurfaceY = ownGround(worldX, worldZ, oceanBlocks),
-                    SaltWater = oceanBlocks > 1f,
-                    Rain = (ClimateAt(region, chunkInRegionX, chunkInRegionZ, regionChunks, localX, localZ) >> 8) & 0xFF,
-                    LandformIndex = 0,
-                };
-            }
 
             LandformVariant[] landforms = Settings.Landforms.LandFormsByIndex;
             float landformStep = region.LandformMap.InnerSize / regionChunks;
@@ -279,17 +268,6 @@ namespace RealisticRivers.Vanilla
             double factor = normalised * normalised * ((maximum - threshold) / maximum);
             outX = distX * factor;
             outZ = distZ * factor;
-        }
-
-        public static int FloorDiv(int value, int divisor)
-        {
-            int quotient = value / divisor;
-            if ((value % divisor != 0) && ((value < 0) != (divisor < 0)))
-            {
-                quotient--;
-            }
-
-            return quotient;
         }
     }
 }

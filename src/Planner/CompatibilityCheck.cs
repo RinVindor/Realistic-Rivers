@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
-using RealisticRivers.Vanilla;
 using Vintagestory.API.Server;
 
 namespace RealisticRivers.Planner
@@ -12,7 +11,7 @@ namespace RealisticRivers.Planner
     /// match the prediction once chunks generate. Rivers planned on the wrong land float, end in walls or are cut by
     /// strips of land, so the server log and <c>/realisticrivers status</c> say so plainly.
     /// </summary>
-    public sealed class CompatibilityCheck : IDisposable
+    public sealed class CompatibilityCheck
     {
         /// <summary>Mods known to replace vanilla terrain generation or carve rivers of their own, with why that matters.</summary>
         private static readonly (string ModId, string Reason)[] KnownConflicts =
@@ -34,17 +33,17 @@ namespace RealisticRivers.Planner
 
         private readonly ICoreServerAPI api;
         private readonly List<string> conflicts = new List<string>();
-        private readonly ThreadLocal<WorldgenNoiseSet> noiseSets;
-        private readonly TerrainSampler sampler;
+        private readonly IGround ground;
         private int samples;
         private int close;
         private int judged;
 
-        public CompatibilityCheck(ICoreServerAPI api, TerrainSampler sampler)
+        /// <param name="api">The server.</param>
+        /// <param name="ground">The world's ground, which the generated land should match.</param>
+        public CompatibilityCheck(ICoreServerAPI api, IGround ground)
         {
             this.api = api;
-            this.sampler = sampler;
-            noiseSets = new ThreadLocal<WorldgenNoiseSet>(() => new WorldgenNoiseSet(sampler.Settings));
+            this.ground = ground;
             foreach ((string modId, string reason) in KnownConflicts)
             {
                 if (api.ModLoader.IsModEnabled(modId))
@@ -73,7 +72,7 @@ namespace RealisticRivers.Planner
                 return;
             }
 
-            int predicted = sampler.ExactColumn(noiseSets.Value, blockX, blockZ).SurfaceY;
+            int predicted = ground.At(blockX, blockZ).Height;
             bool isClose = Math.Abs(predicted - generatedHeight) <= 2;
             if (isClose)
             {
@@ -93,11 +92,6 @@ namespace RealisticRivers.Planner
                     api.Logger.Notification("[realisticrivers] Terrain check: {0:0}% of the first {1} generated columns match the prediction within 2 blocks.", share * 100, SamplesNeeded);
                 }
             }
-        }
-
-        public void Dispose()
-        {
-            noiseSets.Dispose();
         }
 
         /// <summary>One line per problem found, empty when none.</summary>

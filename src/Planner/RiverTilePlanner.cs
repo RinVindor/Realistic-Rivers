@@ -4,7 +4,6 @@ using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
 using RealisticRivers.Core;
-using RealisticRivers.Vanilla;
 
 namespace RealisticRivers.Planner
 {
@@ -53,32 +52,31 @@ namespace RealisticRivers.Planner
             return world.LakesDrain ? MinOceanKm2 : MinOutletLakeKm2;
         }
 
-        public static RiverTile Build(TerrainSampler sampler, WorldRiverSettings world, int tileX, int tileZ, int threads, CancellationToken cancel)
+        public static RiverTile Build(IGround ground, WorldRiverSettings world, int seed, int tileX, int tileZ, int threads, CancellationToken cancel)
         {
             var watch = Stopwatch.StartNew();
-            VanillaWorldgenSettings settings = sampler.Settings;
             int tileSize = world.TileSize;
             int cell = world.CellSize;
             int originX = Math.Max(0, tileX * tileSize - world.Halo);
             int originZ = Math.Max(0, tileZ * tileSize - world.Halo);
-            int endX = Math.Min(settings.MapSizeX, (tileX + 1) * tileSize + world.Halo);
-            int endZ = Math.Min(settings.MapSizeZ, (tileZ + 1) * tileSize + world.Halo);
+            int endX = Math.Min(ground.MapSizeX, (tileX + 1) * tileSize + world.Halo);
+            int endZ = Math.Min(ground.MapSizeZ, (tileZ + 1) * tileSize + world.Halo);
             int width = Math.Max(2, (endX - originX) / cell);
             int height = Math.Max(2, (endZ - originZ) / cell);
 
-            sampler.OwnPrepare?.Invoke(originX, originZ, endX, endZ);
+            ground.Prepare(originX, originZ, endX, endZ);
             var grid = new PlanningGrid(originX, originZ, cell, width, height);
-            // The mod's own land is already worn by its landscape simulation, so only the game's terrain gets the erosion pass.
-            grid.Sample(sampler, threads, cancel, world.ErosionStrength > 0 && !world.OwnTerrain);
-            grid.Erode(world.ErosionStrength, world.MaxCutDepth, settings.SeaLevel, MinOutletLakeKm2, settings.Seed);
+            // Only ground that offers its rock is eroded: the mod's own land is already worn by its landscape simulation.
+            grid.Sample(ground, threads, cancel, world.ErosionStrength > 0);
+            grid.Erode(world.ErosionStrength, world.MaxCutDepth, ground.SeaLevel, MinOutletLakeKm2, seed);
             cancel.ThrowIfCancellationRequested();
-            grid.Route(true, OutletKm2(world), settings.Seed);
+            grid.Route(true, OutletKm2(world), seed);
             cancel.ThrowIfCancellationRequested();
 
             var points = new RiverTileBuilder();
             if (world.CarveRivers)
             {
-                PlanRivers(sampler, world, grid, tileX * tileSize, tileZ * tileSize, tileSize, points, threads, cancel);
+                PlanRivers(ground, world, seed, grid, tileX * tileSize, tileZ * tileSize, tileSize, points, threads, cancel);
             }
 
             var tile = new RiverTile(tileX, tileZ, tileSize, grid, points);
@@ -86,7 +84,7 @@ namespace RealisticRivers.Planner
             return tile;
         }
 
-        private static void PlanRivers(TerrainSampler sampler, WorldRiverSettings world, PlanningGrid grid, int tileOriginX, int tileOriginZ, int tileSize, RiverTileBuilder points, int threads, CancellationToken cancel)
+        private static void PlanRivers(IGround ground, WorldRiverSettings world, int seed, PlanningGrid grid, int tileOriginX, int tileOriginZ, int tileSize, RiverTileBuilder points, int threads, CancellationToken cancel)
         {
             bool[] heads = world.HillStreams ? ChannelHeads.Find(grid.Width, grid.Heights, grid.Receivers, grid.WetDrainageKm2, grid.Outlets, grid.CellSize, world.HollowHeads) : null;
             List<RiverChain> chains = RiverNetwork.ExtractChains(grid.Receivers, grid.Outlets, grid.WetDrainageKm2, world.MinDrainageKm2, heads);
@@ -127,18 +125,17 @@ namespace RealisticRivers.Planner
                 }
 
                 List<PathPoint> resampled = smooth.Count >= 2 ? Polyline.Resample(smooth, world.SampleSpacing) : smooth;
-                lines[i] = EaseBends(Meander(resampled, world, sampler.Settings.Seed, chain.Parent >= 0, grid), world);
+                lines[i] = EaseBends(Meander(resampled, world, seed, chain.Parent >= 0, grid), world);
             }
 
-            int seaLevel = sampler.Settings.SeaLevel;
+            int seaLevel = ground.SeaLevel;
             if (world.LakesDrain)
             {
-                var noise = new WorldgenNoiseSet(sampler.Settings);
                 for (int i = 0; i < chains.Count; i++)
                 {
                     if (lines[i] != null && lines[i].Count >= 2 && chains[i].Parent < 0 && chains[i].EndsInWater)
                     {
-                        ExtendMouth(lines[i], sampler, noise, grid, seaLevel, world.SampleSpacing, world.FollowLand);
+                        ExtendMouth(lines[i], ground, grid, seaLevel, world.SampleSpacing, world.FollowLand);
                     }
                 }
             }
@@ -157,22 +154,22 @@ namespace RealisticRivers.Planner
                     }
 
                     var mouth = new DeltaPlanner.MouthReport();
-                    List<DeltaPlanner.Distributary> branches = DeltaPlanner.Plan(lines[i], grid, seaLevel, world.SampleSpacing, world.WidthScale, sampler.Settings.Seed + i, world.DeltaMinAreaKm2, mouth, world.DeltasIntoFirstLake, world.SeawardDeltas);
+                    List<DeltaPlanner.Distributary> branches = DeltaPlanner.Plan(lines[i], grid, seaLevel, world.SampleSpacing, world.WidthScale, seed + i, world.DeltaMinAreaKm2, mouth, world.DeltasIntoFirstLake, world.SeawardDeltas);
                     points.Mouths.Add(mouth);
                     for (int b = 0; b < branches.Count; b++)
                     {
-                        allLines.Add(EaseBends(Meander(branches[b].Line, world, sampler.Settings.Seed + 977 * (b + 1), false, grid), world));
+                        allLines.Add(EaseBends(Meander(branches[b].Line, world, seed + 977 * (b + 1), false, grid), world));
                         deltaParent.Add(i);
                         deltaApex.Add(branches[b].ApexIndex);
                     }
                 }
             }
 
-            int[][] ground = PredictGround(sampler, grid, allLines.ToArray(), threads, cancel);
+            int[][] groundY = PredictGround(ground, grid, allLines.ToArray(), threads, cancel);
             double[][] shifts = null;
             if (world.FollowLand)
             {
-                ground = SettleOnLowGround(sampler, world, grid, chains, lines, allLines, deltaParent, deltaApex, ground, threads, cancel, out shifts);
+                groundY = SettleOnLowGround(ground, world, grid, chains, lines, allLines, deltaParent, deltaApex, groundY, threads, cancel, out shifts);
             }
 
             points.SeaLevel = seaLevel;
@@ -206,7 +203,7 @@ namespace RealisticRivers.Planner
                     floor = Math.Max(floor, junctionWater[chain.Parent][t < 0.5 ? segment : segment + 1]);
                 }
 
-                WaterProfile.Compute(ground[i], depths, floor, out int[] waterY, out _);
+                WaterProfile.Compute(groundY[i], depths, floor, out int[] waterY, out _);
                 if (distributary)
                 {
                     // A distributary leaves the main river at its level and never stands above it.
@@ -234,7 +231,7 @@ namespace RealisticRivers.Planner
                         HalfWidth = halfWidths[p],
                         Depth = depths[p],
                         WaterY = waterY[p],
-                        GroundY = ground[i][p],
+                        GroundY = groundY[i][p],
                         AreaKm2 = (float)line[p].AreaKm2,
                         Slope = slopes[p],
                         Velocity = (float)RiverHydraulics.Velocity(depths[p], slopes[p]),
@@ -250,9 +247,9 @@ namespace RealisticRivers.Planner
         /// a distributary's head to its river's moved apex, easing the last few points with them. Returns the ground
         /// predicted along the moved lines.
         /// </summary>
-        private static int[][] SettleOnLowGround(TerrainSampler sampler, WorldRiverSettings world, PlanningGrid grid, List<RiverChain> chains, List<PathPoint>[] lines, List<List<PathPoint>> allLines, List<int> deltaParent, List<int> deltaApex, int[][] ground, int threads, CancellationToken cancel, out double[][] moves)
+        private static int[][] SettleOnLowGround(IGround ground, WorldRiverSettings world, PlanningGrid grid, List<RiverChain> chains, List<PathPoint>[] lines, List<List<PathPoint>> allLines, List<int> deltaParent, List<int> deltaApex, int[][] groundY, int threads, CancellationToken cancel, out double[][] moves)
         {
-            int seaLevel = sampler.Settings.SeaLevel;
+            int seaLevel = ground.SeaLevel;
             var estimate = new int[allLines.Count][];
             for (int i = 0; i < allLines.Count; i++)
             {
@@ -267,11 +264,11 @@ namespace RealisticRivers.Planner
                     depths[p] = Math.Max(1, (int)Math.Round(RiverHydraulics.Depth(RiverHydraulics.Discharge(allLines[i][p].AreaKm2))));
                 }
 
-                WaterProfile.Compute(ground[i], depths, seaLevel - 1, out estimate[i], out _);
+                WaterProfile.Compute(groundY[i], depths, seaLevel - 1, out estimate[i], out _);
             }
 
             List<PathPoint>[] all = allLines.ToArray();
-            moves = ChannelSettler.Plan(all, ground, estimate, sampler, grid, threads, cancel);
+            moves = ChannelSettler.Plan(all, groundY, estimate, ground, grid, threads, cancel);
             bool anyMoved = false;
             for (int i = 0; i < all.Length; i++)
             {
@@ -284,7 +281,7 @@ namespace RealisticRivers.Planner
 
             if (!anyMoved)
             {
-                return ground;
+                return groundY;
             }
 
             // Junctions, parents first (chains are ordered parents first; distributaries come after all chains).
@@ -321,7 +318,7 @@ namespace RealisticRivers.Planner
                 }
             }
 
-            return PredictGround(sampler, grid, all, threads, cancel);
+            return PredictGround(ground, grid, all, threads, cancel);
         }
 
         /// <summary>Moves one end of a line onto a target point, easing the move out over the points next to it.</summary>
@@ -587,7 +584,7 @@ namespace RealisticRivers.Planner
         /// either side) using the exact predicted ground until it has crossed land and reached a stretch of open
         /// water; the shortest such path is added. Lines that already end in open water are left alone.
         /// </summary>
-        private static void ExtendMouth(List<PathPoint> line, TerrainSampler sampler, WorldgenNoiseSet noise, PlanningGrid grid, int seaLevel, double spacing, bool dryShores)
+        private static void ExtendMouth(List<PathPoint> line, IGround ground, PlanningGrid grid, int seaLevel, double spacing, bool dryShores)
         {
             PathPoint end = line[line.Count - 1];
             PathPoint before = line[Math.Max(0, line.Count - 5)];
@@ -595,7 +592,7 @@ namespace RealisticRivers.Planner
             List<PathPoint> best = null;
             foreach (double turn in MouthTurns)
             {
-                List<PathPoint> path = TraceToOpenWater(end, heading + turn, sampler, noise, grid, seaLevel, spacing, dryShores);
+                List<PathPoint> path = TraceToOpenWater(end, heading + turn, ground, grid, seaLevel, spacing, dryShores);
                 if (path != null && (best == null || path.Count < best.Count))
                 {
                     best = path;
@@ -680,7 +677,7 @@ namespace RealisticRivers.Planner
         /// Points from a mouth in one direction to open water, or null if it never gets there or crosses no land. With
         /// <paramref name="dryShores"/>, shallow water that vanilla fills in dry climates counts as land.
         /// </summary>
-        private static List<PathPoint> TraceToOpenWater(PathPoint start, double heading, TerrainSampler sampler, WorldgenNoiseSet noise, PlanningGrid grid, int seaLevel, double spacing, bool dryShores)
+        private static List<PathPoint> TraceToOpenWater(PathPoint start, double heading, IGround ground, PlanningGrid grid, int seaLevel, double spacing, bool dryShores)
         {
             var path = new List<PathPoint>();
             double stepX = Math.Cos(heading) * spacing;
@@ -698,10 +695,10 @@ namespace RealisticRivers.Planner
 
                 int blockX = (int)Math.Floor(x);
                 int blockZ = (int)Math.Floor(z);
-                ColumnEstimate column = sampler.ExactColumn(noise, blockX, blockZ);
-                int ground = ErosionShift.NewSurface(column.SurfaceY, grid.CutAt(x, z), seaLevel);
+                GroundColumn column = ground.At(blockX, blockZ);
+                int groundY = ErosionShift.NewSurface(column.Height, grid.CutAt(x, z), seaLevel);
                 path.Add(new PathPoint(x, z, start.AreaKm2));
-                bool wet = dryShores ? DryShore.StaysWet(ground, column.Rain, seaLevel) : ground < seaLevel - 1;
+                bool wet = dryShores ? ground.StaysWet(groundY, column.Rain) : groundY < seaLevel - 1;
                 crossedLand |= !wet;
                 water = wet ? water + 1 : 0;
                 if (water >= OpenWaterPoints)
@@ -769,12 +766,12 @@ namespace RealisticRivers.Planner
         }
 
         /// <summary>
-        /// Exact predicted ground height at every point, computed in parallel: vanilla's height lowered by this tile's
+        /// Exact predicted ground height at every point, computed in parallel: the ground's height lowered by this tile's
         /// erosion cut.
         /// </summary>
-        private static int[][] PredictGround(TerrainSampler sampler, PlanningGrid grid, List<PathPoint>[] lines, int threads, CancellationToken cancel)
+        private static int[][] PredictGround(IGround ground, PlanningGrid grid, List<PathPoint>[] lines, int threads, CancellationToken cancel)
         {
-            var ground = new int[lines.Length][];
+            var heights = new int[lines.Length][];
             var work = new List<(int Line, int Point)>();
             for (int i = 0; i < lines.Length; i++)
             {
@@ -783,32 +780,31 @@ namespace RealisticRivers.Planner
                     continue;
                 }
 
-                ground[i] = new int[lines[i].Count];
+                heights[i] = new int[lines[i].Count];
                 for (int p = 0; p < lines[i].Count; p++)
                 {
                     work.Add((i, p));
                 }
             }
 
-            using var noiseSets = new ThreadLocal<WorldgenNoiseSet>(() => new WorldgenNoiseSet(sampler.Settings));
             var options = new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, threads), CancellationToken = cancel };
             Parallel.For(0, work.Count, options, index =>
             {
                 (int line, int point) = work[index];
                 PathPoint position = lines[line][point];
-                ground[line][point] = PredictedGround(sampler, grid, noiseSets.Value, position.X, position.Z);
+                heights[line][point] = PredictedGround(ground, grid, position.X, position.Z);
             });
 
-            return ground;
+            return heights;
         }
 
-        /// <summary>Predicted ground of the block column at a position: vanilla's height lowered by this tile's erosion.</summary>
-        internal static int PredictedGround(TerrainSampler sampler, PlanningGrid grid, WorldgenNoiseSet noise, double x, double z)
+        /// <summary>Predicted ground of the block column at a position: the ground's height lowered by this tile's erosion.</summary>
+        internal static int PredictedGround(IGround ground, PlanningGrid grid, double x, double z)
         {
             int blockX = (int)Math.Floor(x);
             int blockZ = (int)Math.Floor(z);
-            int vanilla = sampler.ExactColumn(noise, blockX, blockZ).SurfaceY;
-            return ErosionShift.NewSurface(vanilla, grid.CutAt(blockX + 0.5, blockZ + 0.5), sampler.Settings.SeaLevel);
+            int height = ground.At(blockX, blockZ).Height;
+            return ErosionShift.NewSurface(height, grid.CutAt(blockX + 0.5, blockZ + 0.5), ground.SeaLevel);
         }
     }
 }

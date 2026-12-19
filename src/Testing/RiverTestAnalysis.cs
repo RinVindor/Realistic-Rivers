@@ -50,7 +50,6 @@ namespace RealisticRivers.Testing
         {
             int side = area.Side;
             int seaLevel = planner.Settings.SeaLevel;
-            var noise = new WorldgenNoiseSet(planner.Settings);
             var rgb = new byte[side * side * 3];
             int generated = 0;
             int channelColumns = 0;
@@ -166,7 +165,7 @@ namespace RealisticRivers.Testing
 
                     if (!river.Found && localX % PredictionStep == 0 && localZ % PredictionStep == 0)
                     {
-                        int vanilla = planner.Sampler.ExactColumn(noise, x, z).SurfaceY;
+                        int vanilla = planner.Ground.At(x, z).Height;
                         int predicted = planner.ErodedSurface(vanilla, x, z);
                         int error = Math.Abs(predicted - area.GroundY[column]);
                         int cut = vanilla - predicted;

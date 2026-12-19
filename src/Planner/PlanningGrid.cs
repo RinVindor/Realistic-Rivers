@@ -3,13 +3,11 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using RealisticRivers.Core;
-using RealisticRivers.Vanilla;
-using Vintagestory.API.Common;
 
 namespace RealisticRivers.Planner
 {
     /// <summary>
-    /// A square-celled grid laid over the world, sampled from predicted vanilla terrain, with flow routed to the
+    /// A square-celled grid laid over the world, sampled from the world's ground (<see cref="IGround"/>), with flow routed to the
     /// sea and drainage area summed downstream.
     /// </summary>
     public sealed class PlanningGrid
@@ -85,56 +83,31 @@ namespace RealisticRivers.Planner
         }
 
         /// <summary>
-        /// Samples every cell, in parallel; each thread uses its own set of vanilla generators. With
-        /// <paramref name="withRock"/> it also predicts the rock layers under each cell for erosion.
+        /// Samples every cell from the ground, in parallel. With <paramref name="withRock"/>, on ground that offers its
+        /// rock (<see cref="IGround.Erodible"/>), it also reads how easily each cell's rock erodes, for <see cref="Erode"/>.
         /// </summary>
-        public void Sample(TerrainSampler sampler, int threads, CancellationToken cancel, bool withRock = false)
+        public void Sample(IGround ground, int threads, CancellationToken cancel, bool withRock = false)
         {
-            RockSampler rocks = withRock ? new RockSampler(sampler) : null;
-            Dictionary<int, float> rockErodibility = withRock ? ErodibilityByBlock(sampler.Settings) : null;
-            Erodibility = withRock ? new float[Width * Height * StreamPowerErosion.Layers] : null;
-            using var noiseSets = new ThreadLocal<WorldgenNoiseSet>(() => new WorldgenNoiseSet(sampler.Settings));
-            int seaLevel = sampler.Settings.SeaLevel;
+            bool rock = withRock && ground.Erodible;
+            Erodibility = rock ? new float[Width * Height * StreamPowerErosion.Layers] : null;
+            int seaLevel = ground.SeaLevel;
             var options = new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, threads), CancellationToken = cancel };
             Parallel.For(0, Height, options, cellZ =>
             {
-                WorldgenNoiseSet noise = noiseSets.Value;
                 for (int cellX = 0; cellX < Width; cellX++)
                 {
                     (int x, int z) = SamplePoint(cellX, cellZ);
-                    ColumnEstimate column = sampler.ExactColumn(noise, x, z);
+                    GroundColumn column = ground.At(x, z);
                     int cell = cellZ * Width + cellX;
-                    Heights[cell] = column.SurfaceY;
-                    Sea[cell] = column.SurfaceY < seaLevel - 1;
+                    Heights[cell] = column.Height;
+                    Sea[cell] = column.Height < seaLevel - 1;
                     Rain[cell] = (byte)Math.Clamp(column.Rain, 0, 255);
-                    if (rocks != null)
+                    if (rock)
                     {
-                        FillErodibility(rocks.RockColumn(noise, x, z, column.SurfaceY), column.SurfaceY, cell, rockErodibility);
+                        ground.FillErodibility(x, z, column.Height, Erodibility.AsSpan(cell * StreamPowerErosion.Layers, StreamPowerErosion.Layers));
                     }
                 }
             });
-        }
-
-        private void FillErodibility(int[] rockByY, int surfaceY, int cell, Dictionary<int, float> rockErodibility)
-        {
-            for (int layer = 0; layer < StreamPowerErosion.Layers; layer++)
-            {
-                int y = surfaceY - layer * StreamPowerErosion.LayerThickness - StreamPowerErosion.LayerThickness / 2;
-                int rock = rockByY[Math.Clamp(y, 0, rockByY.Length - 1)];
-                Erodibility[cell * StreamPowerErosion.Layers + layer] = rockErodibility.TryGetValue(rock, out float value) ? value : RockErodibility.Unknown;
-            }
-        }
-
-        /// <summary>Erodibility of every rock block vanilla's strata can place; the filler rock counts as granite.</summary>
-        private static Dictionary<int, float> ErodibilityByBlock(VanillaWorldgenSettings settings)
-        {
-            var result = new Dictionary<int, float> { [settings.DefaultRockId] = RockErodibility.For("granite") };
-            foreach (RockStratum stratum in settings.Strata?.Variants ?? Array.Empty<RockStratum>())
-            {
-                result[stratum.BlockId] = RockErodibility.For(stratum.BlockCode?.Path);
-            }
-
-            return result;
         }
 
         /// <summary>
