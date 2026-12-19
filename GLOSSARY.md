@@ -20,6 +20,10 @@ _Avoid_: simulated terrain, custom terrain, own terrain heights
 Valleys cut into the **vanilla prediction** before rivers are planned. **Own land** has its valleys already and is not eroded.
 _Avoid_: reshaping, cut (for the whole process)
 
+**Bedrock**:
+How hard the rock under **own land** is, from the plates (`Landscape/Bedrock.cs`): an erodibility the landscape simulation wears the land by, so streams cut deep into soft rock and leave hard rock standing. Not the rock blocks the game places, which still come from the game's rock layers.
+_Avoid_: rock strata, rock layers (those are the game's)
+
 ## Rivers
 
 **Tile**:

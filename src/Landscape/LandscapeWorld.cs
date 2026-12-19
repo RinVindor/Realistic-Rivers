@@ -131,9 +131,14 @@ namespace RealisticRivers.Landscape
         /// The sea from the plates, on worlds that use it (see <see cref="Continents"/>): the land then rises at its
         /// rate, slower deep inside continents (<see cref="Continents.UpliftShareAt"/>). Null gives the plates' rate everywhere, as on worlds made before 0.9.21.
         /// </param>
-        public LandscapeWorld(int seed, double landformScale, SeaMask seaMask, int pace = 1, bool dryLand = false, bool valleys = false, Continents continents = null)
+        /// <param name="bedrock">
+        /// How hard the rock is, from the plates (see <see cref="Landscape.Bedrock"/>), so streams cut deep into soft rock
+        /// and leave hard rock standing. Null gives the rock of worlds made before 0.9.22: hardness from plain noise.
+        /// </param>
+        public LandscapeWorld(int seed, double landformScale, SeaMask seaMask, int pace = 1, bool dryLand = false, bool valleys = false, Continents continents = null, Bedrock bedrock = null)
         {
             this.continents = continents;
+            Bedrock = bedrock;
             this.seed = seed;
             Valleys = valleys;
             this.pace = Math.Max(1, pace);
@@ -156,6 +161,9 @@ namespace RealisticRivers.Landscape
 
         /// <summary>Windows and tiles read back from <see cref="Store"/> instead of being built.</summary>
         public long GridsLoaded => Interlocked.Read(ref gridsLoaded);
+
+        /// <summary>How hard the rock is, or null where it comes from plain noise (see the constructor).</summary>
+        public Bedrock Bedrock { get; }
 
         /// <summary>Whether tile land gets shaped valley floors (see the constructor).</summary>
         public bool Valleys { get; }
@@ -458,7 +466,7 @@ namespace RealisticRivers.Landscape
                     double bz = originZ + z * WideCell;
                     sim.IsSea[i] = sea[i];
                     sim.Uplift[i] = (float)(UpliftPerStep * plates.UpliftAt(bx, bz) * (continents?.UpliftShareAt(bx, bz) ?? 1));
-                    sim.Erodibility[i] = Erodibility(bx, bz);
+                    sim.Erodibility[i] = Erodibility(bx, bz, false);
                     double rough = ValueNoise.Sample(seed + 5, bx, bz, WideCell * 4) + 0.5 * ValueNoise.Sample(seed + 8, bx, bz, WideCell * 1.7);
                     // Inland, where the land rises slowly, the start is lower too: the little wear there would leave it standing.
                     sim.Heights[i] = sim.IsSea[i] ? SeaFloor : (float)(2 + 40 * rough * (continents?.UpliftShareAt(bx, bz) ?? 1));
@@ -496,7 +504,7 @@ namespace RealisticRivers.Landscape
                     wide[i] = (float)WideAt(bx, bz);
                     sim.IsSea[i] = sea[i];
                     sim.Uplift[i] = (float)(UpliftPerStep * plates.UpliftAt(bx, bz) * (continents?.UpliftShareAt(bx, bz) ?? 1));
-                    sim.Erodibility[i] = Erodibility(bx, bz);
+                    sim.Erodibility[i] = Erodibility(bx, bz, true);
                     if (DryLand && !sea[i])
                     {
                         wide[i] = Math.Max(wide[i], DryLandFloor);
@@ -562,8 +570,14 @@ namespace RealisticRivers.Landscape
             sim.Run((steps + pace - 1) / pace, Incision * pace, diffusion * pace, silting, SeaFloor);
         }
 
-        private float Erodibility(double x, double z)
+        /// <summary>The rock's erodibility at a block position; <paramref name="fine"/> on grids fine enough to resolve fold bands.</summary>
+        private float Erodibility(double x, double z, bool fine)
         {
+            if (Bedrock != null)
+            {
+                return Bedrock.ErodibilityAt(x, z, fine);
+            }
+
             return (float)(0.6 + 0.8 * ValueNoise.Sample(seed + 77, x, z, 6000));
         }
 
