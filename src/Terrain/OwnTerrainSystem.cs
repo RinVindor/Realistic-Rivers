@@ -83,10 +83,9 @@ namespace RealisticRivers.Terrain
                 return;
             }
 
-            IWorldGenHandler handlers = sapi.Event.GetRegisteredWorldGenHandlers("standard");
-            List<ChunkColumnGenerationDelegate> terrainPass = handlers?.OnChunkColumnGen[(int)EnumWorldGenPass.Terrain];
-            int index = terrainPass?.FindIndex(handler => handler.Target?.GetType().Name == VanillaTerrainStep) ?? -1;
-            if (index < 0)
+            // The planner chose the world's ground: the mod's own land only where the game's terrain step can be replaced.
+            int index = TerrainStepIndex(sapi, out List<ChunkColumnGenerationDelegate> terrainPass);
+            if (index < 0 || planner.Ground is not OwnLandGround ground)
             {
                 InactiveReason = "the game's terrain step was not found (another mod may replace it)";
                 sapi.Logger.Error("[realisticrivers] This world is set to use the mod's own terrain, but the game's terrain step was not found; the world keeps the terrain it has.");
@@ -95,17 +94,9 @@ namespace RealisticRivers.Terrain
 
             blocks = GlobalConfig.GetInstance(sapi);
             story = new StoryAreas(sapi);
-            land = new SimulatedLand(planner.Settings, world.LandPace, world.OceanCoasts, world.ValleyFloors);
-            land.World.Store = LandCache.For(sapi, planner.Settings.Seed, planner.Settings.LandformScale, world.LandPace, world.OceanCoasts);
+            land = ground.Land;
+            wavyCoasts = ground.WavyCoasts;
             terrainPass[index] = OnChunkColumnGen;
-
-            // The river planner reads the same land, so rivers follow the simulated valleys; it builds the land it is
-            // about to read side by side first.
-            int threads = planner.Config.EffectiveThreads();
-            planner.Sampler.OwnGround = (x, z, oceanBlocks) => land.HeightAt(x, z, oceanBlocks);
-            planner.Sampler.OwnWavyCoasts = world.WavyCoasts;
-            wavyCoasts = world.WavyCoasts;
-            planner.Sampler.OwnPrepare = (minX, minZ, maxX, maxZ) => land.World.Prepare(minX, minZ, maxX, maxZ, threads);
             Active = true;
             InactiveReason = null;
 
@@ -131,7 +122,7 @@ namespace RealisticRivers.Terrain
             {
                 try
                 {
-                    land.World.Prepare(spawnX - reach, spawnZ - reach, spawnX + reach, spawnZ + reach, threads);
+                    ground.Prepare(spawnX - reach, spawnZ - reach, spawnX + reach, spawnZ + reach);
                 }
                 catch (Exception e)
                 {
@@ -141,10 +132,15 @@ namespace RealisticRivers.Terrain
             sapi.Logger.Notification("[realisticrivers] The mod's own terrain replaces the game's terrain step in this world.");
         }
 
-        public override void Dispose()
+        /// <summary>
+        /// Where the game's terrain step sits in the terrain pass of standard worlds, or -1 if it is not there (another
+        /// mod may have replaced it). Only then can the mod's own land take its place.
+        /// </summary>
+        public static int TerrainStepIndex(ICoreServerAPI api, out List<ChunkColumnGenerationDelegate> terrainPass)
         {
-            land?.Dispose();
-            base.Dispose();
+            IWorldGenHandler handlers = api.Event.GetRegisteredWorldGenHandlers("standard");
+            terrainPass = handlers?.OnChunkColumnGen[(int)EnumWorldGenPass.Terrain];
+            return terrainPass?.FindIndex(handler => handler.Target?.GetType().Name == VanillaTerrainStep) ?? -1;
         }
 
         private void OnChunkColumnGen(IChunkColumnGenerateRequest request)

@@ -58,7 +58,7 @@ For a test server only: a file `ModConfig/realisticrivers-autotest.json` contain
 3. `dotnet build -c Release`. The mod is packaged to `%APPDATA%\VintagestoryData\Mods\realisticrivers_<version>.zip`, and older zips of this mod there are removed.
 
 ## Unit tests
-`dotnet test tests/RealisticRivers.Tests` runs the unit tests for `src/Core` and `src/Landscape`. They need no game install and are not part of the mod build.
+`dotnet test tests/RealisticRivers.Tests` runs the unit tests for `src/Core`, `src/Landscape` and the river planner in `src/Planner`. They need no game install and are not part of the mod build.
 
 ## Rules for changes
 Read [standards.md](standards.md) and run `python3 tools/check_standards.py` before every build that will be shared. Every change bumps the version in `resources/modinfo.json` and adds a `CHANGELOG.md` entry.

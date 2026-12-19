@@ -1,7 +1,4 @@
 using System;
-using System.Text;
-using Newtonsoft.Json;
-using Vintagestory.API.Server;
 
 namespace RealisticRivers.Planner
 {
@@ -334,33 +331,12 @@ namespace RealisticRivers.Planner
             DeltaMinAreaKm2 = Math.Clamp(DeltaMinAreaKm2, 1, 100000);
         }
 
-        /// <summary>The settings stored in the save, or the mod config's values stored there now if the save has none.</summary>
-        public static WorldRiverSettings LoadOrLock(ICoreServerAPI api, RiversConfig config, out bool newlyLocked)
+        /// <summary>
+        /// Brings settings stored by an older version of the mod up to date: every behaviour added since they were
+        /// locked keeps the value those worlds were built with, so new chunks still meet old ones.
+        /// </summary>
+        public static void Migrate(WorldRiverSettings settings)
         {
-            newlyLocked = false;
-            WorldRiverSettings settings = null;
-            byte[] data = api.WorldManager.SaveGame.GetData(SaveKey);
-            if (data != null)
-            {
-                try
-                {
-                    settings = JsonConvert.DeserializeObject<WorldRiverSettings>(Encoding.UTF8.GetString(data));
-                }
-                catch (JsonException e)
-                {
-                    api.Logger.Error("[realisticrivers] Stored river settings could not be read, using the mod config: {0}", e.Message);
-                }
-            }
-
-            if (settings == null)
-            {
-                settings = FromConfig(config);
-                settings.Validate();
-                api.WorldManager.SaveGame.StoreData(SaveKey, Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(settings)));
-                newlyLocked = true;
-                return settings;
-            }
-
             if (settings.Version < 2)
             {
                 // Locked before erosion existed: chunks already generated there were not eroded.
@@ -539,7 +515,6 @@ namespace RealisticRivers.Planner
             }
 
             settings.Validate();
-            return settings;
         }
 
         public override string ToString()

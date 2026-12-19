@@ -1,0 +1,69 @@
+using System;
+
+namespace RealisticRivers.Planner
+{
+    /// <summary>What the ground is at one block column: its height, whether salt water stands there, and its rain.</summary>
+    public readonly struct GroundColumn
+    {
+        public GroundColumn(int height, bool saltWater, int rain)
+        {
+            Height = height;
+            SaltWater = saltWater;
+            Rain = rain;
+        }
+
+        /// <summary>Y of the highest solid block, before erosion.</summary>
+        public int Height { get; }
+
+        /// <summary>True where the column is open ocean.</summary>
+        public bool SaltWater { get; }
+
+        /// <summary>Rain at the column, 0 to 255 as the game's climate map holds it.</summary>
+        public int Rain { get; }
+    }
+
+    /// <summary>
+    /// The land rivers are planned on and chunks are filled from (see GLOSSARY.md). A world has one, chosen when its
+    /// river settings are locked: the prediction of the game's own terrain, or the mod's own land. Every member may be
+    /// called from any thread, and the same column always gives the same answer, whatever order columns are read in.
+    /// </summary>
+    public interface IGround
+    {
+        /// <summary>Y of the sea surface.</summary>
+        int SeaLevel { get; }
+
+        /// <summary>Width of the world along x, in blocks.</summary>
+        int MapSizeX { get; }
+
+        /// <summary>Width of the world along z, in blocks.</summary>
+        int MapSizeZ { get; }
+
+        /// <summary>
+        /// Whether this ground offers the rock under it (see <see cref="FillErodibility"/>), so the planner cuts valleys
+        /// into it before planning rivers. Land that already has its valleys offers none.
+        /// </summary>
+        bool Erodible { get; }
+
+        /// <summary>The ground at a block column.</summary>
+        GroundColumn At(int x, int z);
+
+        /// <summary>
+        /// Gets ready for a caller that is about to read every column of a block rectangle, building what it depends on
+        /// side by side. Reading without it gives the same answers, only slower.
+        /// </summary>
+        void Prepare(int minX, int minZ, int maxX, int maxZ);
+
+        /// <summary>
+        /// Whether a column whose solid ground ends up at <paramref name="groundY"/> (after erosion) still holds open
+        /// water at sea level once the game has laid its soil. The game raises shallow ground below sea level in dry
+        /// climates, so not every column under the sea stays wet.
+        /// </summary>
+        bool StaysWet(int groundY, int rain);
+
+        /// <summary>
+        /// How easily a river cuts the rock at each erosion layer under a column (see
+        /// <see cref="Core.StreamPowerErosion.Layers"/>), relative to granite. Only called when <see cref="Erodible"/>.
+        /// </summary>
+        void FillErodibility(int x, int z, int surfaceY, Span<float> layers);
+    }
+}

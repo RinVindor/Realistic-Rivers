@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using RealisticRivers.Core;
-using RealisticRivers.Vanilla;
 
 namespace RealisticRivers.Planner
 {
@@ -42,9 +41,10 @@ namespace RealisticRivers.Planner
         /// stays put. Ends that must stay put (a tributary's junction, the mouth, a distributary's apex) are held.
         /// </summary>
         /// <param name="lines">Centre lines; null entries are skipped.</param>
-        /// <param name="ground">Predicted ground at every point.</param>
+        /// <param name="groundY">Predicted ground height at every point.</param>
+        /// <param name="ground">The ground, for heights beside the lines.</param>
         /// <param name="waterEstimate">Rough water level at every point, to judge how deep the channel cuts.</param>
-        public static double[][] Plan(List<PathPoint>[] lines, int[][] ground, int[][] waterEstimate, TerrainSampler sampler, PlanningGrid grid, int threads, CancellationToken cancel)
+        public static double[][] Plan(List<PathPoint>[] lines, int[][] groundY, int[][] waterEstimate, IGround ground, PlanningGrid grid, int threads, CancellationToken cancel)
         {
             var work = new List<(int Line, int Point)>();
             for (int i = 0; i < lines.Length; i++)
@@ -57,7 +57,7 @@ namespace RealisticRivers.Planner
 
                 for (int p = Ease; p < line.Count - Ease; p++)
                 {
-                    if (ground[i][p] - waterEstimate[i][p] >= MinCut)
+                    if (groundY[i][p] - waterEstimate[i][p] >= MinCut)
                     {
                         work.Add((i, p));
                     }
@@ -71,12 +71,11 @@ namespace RealisticRivers.Planner
             }
 
             var moves = new double[work.Count];
-            using var noiseSets = new ThreadLocal<WorldgenNoiseSet>(() => new WorldgenNoiseSet(sampler.Settings));
             var options = new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, threads), CancellationToken = cancel };
             Parallel.For(0, work.Count, options, index =>
             {
                 (int i, int p) = work[index];
-                moves[index] = BestMove(lines[i], p, ground[i][p], (x, z) => RiverTilePlanner.PredictedGround(sampler, grid, noiseSets.Value, x, z));
+                moves[index] = BestMove(lines[i], p, groundY[i][p], (x, z) => RiverTilePlanner.PredictedGround(ground, grid, x, z));
             });
 
             for (int index = 0; index < work.Count; index++)

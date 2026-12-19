@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using RealisticRivers.Vanilla;
 
 namespace RealisticRivers.Planner
 {
@@ -12,7 +11,8 @@ namespace RealisticRivers.Planner
     /// </summary>
     public sealed class TileCache
     {
-        private readonly TerrainSampler sampler;
+        private readonly IGround ground;
+        private readonly int seed;
         private readonly WorldRiverSettings world;
         private readonly int threads;
         private readonly int capacity;
@@ -22,9 +22,16 @@ namespace RealisticRivers.Planner
         private readonly Dictionary<long, Entry> entries = new Dictionary<long, Entry>();
         private long useCounter;
 
-        public TileCache(TerrainSampler sampler, WorldRiverSettings world, int threads, int capacity, CancellationToken cancel)
+        /// <param name="ground">The ground rivers are planned on.</param>
+        /// <param name="world">The world's locked river settings.</param>
+        /// <param name="seed">The world's seed.</param>
+        /// <param name="threads">Threads each plan uses.</param>
+        /// <param name="capacity">Planned tiles kept.</param>
+        /// <param name="cancel">Stops planning when the server shuts down.</param>
+        public TileCache(IGround ground, WorldRiverSettings world, int seed, int threads, int capacity, CancellationToken cancel)
         {
-            this.sampler = sampler;
+            this.ground = ground;
+            this.seed = seed;
             this.world = world;
             this.threads = threads;
             this.capacity = Math.Max(4, capacity);
@@ -39,7 +46,7 @@ namespace RealisticRivers.Planner
 
         public int TileXOf(int blockX)
         {
-            return TerrainSampler.FloorDiv(blockX, world.TileSize);
+            return FloorDiv(blockX, world.TileSize);
         }
 
         /// <summary>The tile containing a block column, planning it first if needed. Blocks the calling thread.</summary>
@@ -67,8 +74,8 @@ namespace RealisticRivers.Planner
 
             Span<(int Tile, double Weight)> alongX = stackalloc (int, double)[2];
             Span<(int Tile, double Weight)> alongZ = stackalloc (int, double)[2];
-            int countX = EdgeWeights(blockX, sampler.Settings.MapSizeX, alongX);
-            int countZ = EdgeWeights(blockZ, sampler.Settings.MapSizeZ, alongZ);
+            int countX = EdgeWeights(blockX, ground.MapSizeX, alongX);
+            int countZ = EdgeWeights(blockZ, ground.MapSizeZ, alongZ);
             double cut = 0;
             for (int i = 0; i < countX; i++)
             {
@@ -84,7 +91,7 @@ namespace RealisticRivers.Planner
         private int EdgeWeights(int block, int mapSize, Span<(int Tile, double Weight)> weights)
         {
             int size = world.TileSize;
-            int tile = TerrainSampler.FloorDiv(block, size);
+            int tile = FloorDiv(block, size);
             double offset = block + 0.5 - (double)tile * size;
             int lastTile = (mapSize - 1) / size;
             int neighbour = tile;
@@ -119,7 +126,7 @@ namespace RealisticRivers.Planner
         /// <summary>Starts planning a tile in the background if it is not planned or being planned.</summary>
         public void Prefetch(int tileX, int tileZ)
         {
-            if (tileX < 0 || tileZ < 0 || tileX * world.TileSize >= sampler.Settings.MapSizeX || tileZ * world.TileSize >= sampler.Settings.MapSizeZ)
+            if (tileX < 0 || tileZ < 0 || tileX * world.TileSize >= ground.MapSizeX || tileZ * world.TileSize >= ground.MapSizeZ)
             {
                 return;
             }
@@ -211,7 +218,7 @@ namespace RealisticRivers.Planner
                 // On the mod's own land, build the land under all five plans side by side first; the plans themselves
                 // are made one at a time, and would otherwise meet the land's builds one after another.
                 int reach = world.TileSize + world.Halo;
-                sampler.OwnPrepare?.Invoke(tileX * world.TileSize - reach, tileZ * world.TileSize - reach, (tileX + 1) * world.TileSize + reach, (tileZ + 1) * world.TileSize + reach);
+                ground.Prepare(tileX * world.TileSize - reach, tileZ * world.TileSize - reach, (tileX + 1) * world.TileSize + reach, (tileZ + 1) * world.TileSize + reach);
                 neighbours = new[]
                 {
                     Neighbour(tileX - 1, tileZ),
@@ -225,7 +232,7 @@ namespace RealisticRivers.Planner
             buildGate.Wait(cancel);
             try
             {
-                tile = RiverTilePlanner.Build(sampler, world, tileX, tileZ, threads, cancel);
+                tile = RiverTilePlanner.Build(ground, world, seed, tileX, tileZ, threads, cancel);
                 TilesBuilt++;
                 TotalBuildSeconds += tile.BuildSeconds;
             }
@@ -245,12 +252,24 @@ namespace RealisticRivers.Planner
         /// <summary>A neighbouring tile's plan, or null beyond the edge of the world.</summary>
         private RiverTile Neighbour(int tileX, int tileZ)
         {
-            if (tileX < 0 || tileZ < 0 || (long)tileX * world.TileSize >= sampler.Settings.MapSizeX || (long)tileZ * world.TileSize >= sampler.Settings.MapSizeZ)
+            if (tileX < 0 || tileZ < 0 || (long)tileX * world.TileSize >= ground.MapSizeX || (long)tileZ * world.TileSize >= ground.MapSizeZ)
             {
                 return null;
             }
 
             return Get(tileX, tileZ);
+        }
+
+        /// <summary>Whole tiles from a block coordinate, rounding towards negative infinity.</summary>
+        private static int FloorDiv(int value, int divisor)
+        {
+            int quotient = value / divisor;
+            if ((value % divisor != 0) && ((value < 0) != (divisor < 0)))
+            {
+                quotient--;
+            }
+
+            return quotient;
         }
 
         private sealed class Entry

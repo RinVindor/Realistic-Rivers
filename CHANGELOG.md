@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.16
+- Code tidying, no change to generation. Rivers are planned on the world's ground (see GLOSSARY.md): one interface (`IGround`, height, salt water and rain at a column) with two adapters, the prediction of the game's terrain (`VanillaGround`) and the mod's own land (`OwnLandGround`). The planner chooses it when it locks the world's settings, and the own-terrain filler builds from the same land, instead of the filler patching its land into the vanilla prediction at start-up. Only the game's terrain offers its rock, so only it is eroded, as before.
+- The `/realisticrivers` spot report, the river test run's terrain check and the other-terrain-mod check compare against the world's ground (as they already did on own land); the spot report says "predicted ground" instead of "predicted vanilla surface".
+- Unit tests compile the river planner too and plan whole tiles on hand-made ground. New GLOSSARY.md names the mod's terms.
+
 ## 0.9.15
 - Code tidying, no change to generation or to what test reports measure. The river test run's measuring and report code is its own class (`RiverTestAnalysis`), apart from the code that picks the place and loads the land. Planned river points are collected and copied as whole values (`RiverPoint`) while a tile is planned and stitched, instead of field by field across ten parallel lists; tiles still keep each field in its own array.
 - Unit tests (`tests/RealisticRivers.Tests`, see README) cover the code that needs no game.

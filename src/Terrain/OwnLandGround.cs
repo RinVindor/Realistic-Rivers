@@ -1,0 +1,75 @@
+using System;
+using System.Threading;
+using RealisticRivers.Planner;
+using RealisticRivers.Vanilla;
+
+namespace RealisticRivers.Terrain
+{
+    /// <summary>
+    /// The ground of worlds that use the mod's own terrain: heights from the simulated land (<see cref="SimulatedLand"/>),
+    /// with the sea and rain of the game's region maps, read through <see cref="OceanWarp"/> where coasts wander. The
+    /// terrain filler (<see cref="OwnTerrainSystem"/>) builds its chunks from the same <see cref="Land"/>. Own land has
+    /// its valleys already, so it is not eroded.
+    /// </summary>
+    public sealed class OwnLandGround : IGround, IDisposable
+    {
+        private readonly TerrainSampler sampler;
+        private readonly ThreadLocal<WorldgenNoiseSet> noiseSets;
+        private readonly int threads;
+
+        /// <param name="sampler">The game's region maps, for the sea and rain.</param>
+        /// <param name="land">The simulated land; disposed with this ground.</param>
+        /// <param name="wavyCoasts">Ocean values read at noise-shifted positions (see <see cref="WorldRiverSettings.WavyCoasts"/>).</param>
+        /// <param name="threads">Threads that build land side by side in <see cref="Prepare"/>.</param>
+        public OwnLandGround(TerrainSampler sampler, SimulatedLand land, bool wavyCoasts, int threads)
+        {
+            this.sampler = sampler;
+            Land = land;
+            WavyCoasts = wavyCoasts;
+            this.threads = threads;
+            noiseSets = new ThreadLocal<WorldgenNoiseSet>(() => new WorldgenNoiseSet(sampler.Settings), false);
+        }
+
+        /// <summary>The simulated land behind this ground.</summary>
+        public SimulatedLand Land { get; }
+
+        /// <summary>Whether coasts wander (ocean values read through <see cref="OceanWarp"/>).</summary>
+        public bool WavyCoasts { get; }
+
+        public int SeaLevel => sampler.Settings.SeaLevel;
+
+        public int MapSizeX => sampler.Settings.MapSizeX;
+
+        public int MapSizeZ => sampler.Settings.MapSizeZ;
+
+        public bool Erodible => false;
+
+        public GroundColumn At(int x, int z)
+        {
+            (float oceanBlocks, int rain) = sampler.SeaAndRain(noiseSets.Value, x, z, WavyCoasts);
+            return new GroundColumn(Land.HeightAt(x, z, oceanBlocks), oceanBlocks > 1f, rain);
+        }
+
+        public void Prepare(int minX, int minZ, int maxX, int maxZ)
+        {
+            Land.World.Prepare(minX, minZ, maxX, maxZ, threads);
+        }
+
+        public bool StaysWet(int groundY, int rain)
+        {
+            // The game's soil pass runs on own land too.
+            return DryShore.StaysWet(groundY, rain, SeaLevel);
+        }
+
+        public void FillErodibility(int x, int z, int surfaceY, Span<float> layers)
+        {
+            throw new NotSupportedException("The mod's own land is not eroded.");
+        }
+
+        public void Dispose()
+        {
+            noiseSets.Dispose();
+            Land.Dispose();
+        }
+    }
+}

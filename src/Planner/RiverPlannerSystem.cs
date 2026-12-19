@@ -1,9 +1,12 @@
 using System;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using Newtonsoft.Json;
 using RealisticRivers.Commands;
 using RealisticRivers.Core;
 using RealisticRivers.Gen;
+using RealisticRivers.Terrain;
 using RealisticRivers.Testing;
 using RealisticRivers.Vanilla;
 using Vintagestory.API.Common;
@@ -30,16 +33,29 @@ namespace RealisticRivers.Planner
 
         public RiversConfig Config { get; private set; }
         public VanillaWorldgenSettings Settings { get; private set; }
+
+        /// <summary>
+        /// The prediction of the game's own terrain, for diagnostics that compare against what vanilla would build and
+        /// for the game's region maps. Rivers are planned on <see cref="Ground"/>, which may be something else.
+        /// </summary>
         public TerrainSampler Sampler { get; private set; }
+
         public RockSampler Rocks { get; private set; }
 
         /// <summary>
-        /// Predicted ground of a column after erosion, from vanilla's predicted height. Plans tiles if needed, so call
+        /// The world's ground (see GLOSSARY.md): the mod's own land in worlds locked with
+        /// <see cref="WorldRiverSettings.OwnTerrain"/> where the game's terrain step can be replaced, otherwise the
+        /// prediction of the game's terrain. Rivers are planned on it and the own-terrain filler builds from it.
+        /// </summary>
+        public IGround Ground { get; private set; }
+
+        /// <summary>
+        /// Predicted ground of a column after erosion, from the ground's height there. Plans tiles if needed, so call
         /// it off the main thread.
         /// </summary>
-        public int ErodedSurface(int vanillaSurfaceY, int blockX, int blockZ)
+        public int ErodedSurface(int groundHeight, int blockX, int blockZ)
         {
-            return ErosionShift.NewSurface(vanillaSurfaceY, Tiles.CutAt(blockX, blockZ), Settings.SeaLevel);
+            return ErosionShift.NewSurface(groundHeight, Tiles.CutAt(blockX, blockZ), Settings.SeaLevel);
         }
         public WorldRiverSettings World { get; private set; }
 
@@ -212,18 +228,67 @@ namespace RealisticRivers.Planner
                 return;
             }
 
-            World = WorldRiverSettings.LoadOrLock(sapi, Config, out bool newlyLocked);
+            World = LoadOrLockWorld(sapi, Config, out bool newlyLocked);
             sapi.Logger.Notification("[realisticrivers] {0} river settings for this world: {1}.", newlyLocked ? "Locked in" : "Loaded", World);
 
             Tint = new RiverTint(sapi, Config.DebugTintRivers);
             Vanilla = new VanillaWater(sapi);
             Sampler = new TerrainSampler(Settings);
             Rocks = new RockSampler(Sampler);
-            Compatibility = new CompatibilityCheck(sapi, Sampler);
+            Ground = ChooseGround();
+            Compatibility = new CompatibilityCheck(sapi, Ground);
             cancel = new CancellationTokenSource();
-            Tiles = new TileCache(Sampler, World, Config.EffectiveThreads(), Config.TileCacheSize, cancel.Token);
+            Tiles = new TileCache(Ground, World, Settings.Seed, Config.EffectiveThreads(), Config.TileCacheSize, cancel.Token);
             UnavailableReason = null;
             prefetchListener = sapi.Event.RegisterGameTickListener(OnPrefetchTick, PrefetchIntervalMs);
+        }
+
+        /// <summary>The river settings stored in the save, or the mod config's values stored there now if the save has none.</summary>
+        private static WorldRiverSettings LoadOrLockWorld(ICoreServerAPI api, RiversConfig config, out bool newlyLocked)
+        {
+            newlyLocked = false;
+            WorldRiverSettings settings = null;
+            byte[] data = api.WorldManager.SaveGame.GetData(WorldRiverSettings.SaveKey);
+            if (data != null)
+            {
+                try
+                {
+                    settings = JsonConvert.DeserializeObject<WorldRiverSettings>(Encoding.UTF8.GetString(data));
+                }
+                catch (JsonException e)
+                {
+                    api.Logger.Error("[realisticrivers] Stored river settings could not be read, using the mod config: {0}", e.Message);
+                }
+            }
+
+            if (settings == null)
+            {
+                settings = WorldRiverSettings.FromConfig(config);
+                settings.Validate();
+                api.WorldManager.SaveGame.StoreData(WorldRiverSettings.SaveKey, Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(settings)));
+                newlyLocked = true;
+                return settings;
+            }
+
+            WorldRiverSettings.Migrate(settings);
+            return settings;
+        }
+
+        /// <summary>
+        /// The mod's own land for worlds locked with it, if the game's terrain step is there for the filler to replace;
+        /// otherwise the prediction of the game's terrain. An own-terrain world that falls back keeps its land unlowered:
+        /// the chunk passes there do not apply erosion, so the plan must not assume it.
+        /// </summary>
+        private IGround ChooseGround()
+        {
+            if (!World.OwnTerrain || OwnTerrainSystem.TerrainStepIndex(sapi, out _) < 0)
+            {
+                return new VanillaGround(Sampler, erodible: !World.OwnTerrain);
+            }
+
+            var land = new SimulatedLand(Settings, World.LandPace, World.OceanCoasts, World.ValleyFloors);
+            land.World.Store = LandCache.For(sapi, Settings.Seed, Settings.LandformScale, World.LandPace, World.OceanCoasts);
+            return new OwnLandGround(Sampler, land, World.WavyCoasts, Config.EffectiveThreads());
         }
 
         /// <summary>Plans the tiles around online players before their chunks are generated, so chunk generation rarely waits.</summary>
@@ -286,8 +351,9 @@ namespace RealisticRivers.Planner
 
             cancel?.Cancel();
             cancel = null;
-            Compatibility?.Dispose();
             Compatibility = null;
+            (Ground as IDisposable)?.Dispose();
+            Ground = null;
         }
     }
 }
