@@ -67,8 +67,14 @@ namespace RealisticRivers.Gen
         public bool MarshFlow;
 
         /// <summary>
+        /// Rivers open into the ponds and lakes they run through or beside: no banks or filled ground are laid in standing
+        /// water beside the channel.
+        /// </summary>
+        public bool OpenIntoWater;
+
+        /// <summary>
         /// Where a river runs on across a lake's shallows to the real shore, no banks or filled ground are laid in the
-        /// lake water beside its channel.
+        /// lake water beside its channel (worlds locked with settings version 32; <see cref="OpenIntoWater"/> covers this).
         /// </summary>
         public bool OpenLakeMouths;
 
@@ -254,7 +260,7 @@ namespace RealisticRivers.Gen
 
             ColumnOutcome unchanged = Unchanged(groundY);
             unchanged.River = river;
-            Shape shape = Shape.Decide(river, groundY, rules.SeaLevel, rules.PondBanks, fillHere, rules.MarshFlow, rules.OpenLakeMouths);
+            Shape shape = Shape.Decide(river, groundY, rules.SeaLevel, rules.PondBanks, fillHere, rules.MarshFlow, rules.OpenIntoWater, rules.OpenLakeMouths);
             if (rules.BankedLakes && read.RainY > groundY && groundY >= rules.SeaLevel - 1 && river.Found && !river.InChannel && !river.InLake)
             {
                 // A lake of the mod's own land beside the river, above the sea: the planner does not see it, so its edge
@@ -359,10 +365,11 @@ namespace RealisticRivers.Gen
             /// raised into a bank. With pondBanks, the same goes for a pond beside a flowing river: its edge next to the
             /// channel is built up into a bank, so the still pond and the moving river stay apart. With fillPonds (the
             /// column is a small pond within reach of a flowing river), the pond is filled in with ground level with the
-            /// river's water. With openLakeMouths, neither is done in a lake's own water where the river runs on across its
-            /// shallows to the real shore (keepNearShoreWater): only the channel is kept there.
+            /// river's water. With openIntoWater, neither is done: standing water beside the channel stays, and the river
+            /// opens into it. With openLakeMouths alone, that only goes for a lake's own water where the river runs on across
+            /// its shallows to the real shore (keepNearShoreWater).
             /// </summary>
-            public static Shape Decide(RiverColumn river, int groundY, int seaLevel, bool pondBanks, bool fillPonds, bool keepNearShoreWater, bool openLakeMouths)
+            public static Shape Decide(RiverColumn river, int groundY, int seaLevel, bool pondBanks, bool fillPonds, bool keepNearShoreWater, bool openIntoWater, bool openLakeMouths)
             {
                 var result = new Shape { SolidTop = groundY, WaterTop = -1 };
                 if (!river.Found)
@@ -404,9 +411,9 @@ namespace RealisticRivers.Gen
                             result.SolidTop = Math.Min(groundY, ChannelShape.BedTop(river.Distance, river.HalfWidth, lakeLevel, river.Depth));
                         }
                     }
-                    else if (openLakeMouths && lakeShallows)
+                    else if (openIntoWater || (openLakeMouths && lakeShallows))
                     {
-                        // Beside the channel in the lake's own water: the lake stays, so the river opens into it.
+                        // Beside the channel in a pond's or lake's own water: the water stays, so the river opens into it.
                     }
                     else if (fillPonds && !river.InLake)
                     {

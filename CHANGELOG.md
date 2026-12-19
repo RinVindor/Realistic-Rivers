@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.9.19
+- Rivers open into the ponds and lakes they run through or beside. Where a river's channel crossed or grazed standing water, a three-block bank was built up out of the water's floor on each side of it, and ponds too far to fill whole had their part on the river's bank filled into a shore, so the river ran past the water between thin strips of land, like the sea jetties 0.9.12 removed. 0.9.18 only stopped this on the first stretch of a river into a lake. Now the channel is cut through the water as before and the pond or lake stays around it. Small ponds that crowd a river are still filled whole, and ponds above sea level still get a shore along the river so their water does not stand above the cut bank. Worlds whose river settings were locked before 0.9.19 keep the strips (`OpenIntoWater`).
+
 ## 0.9.18
 - Rivers open into lakes. Where a river runs on across a lake's shallows to the real shore (the planned shore can be tens of blocks off), its banks were built up out of the lake floor as two thin strips of land, like the sea jetties 0.9.12 removed, so the river ran into the lake between them. Now only the channel is kept there, with its flowing water, and the lake stays around it. Worlds whose river settings were locked before 0.9.18 keep the strips (`OpenLakeMouths`).
 
