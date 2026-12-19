@@ -24,6 +24,31 @@ namespace RealisticRivers.Planner
         /// <summary>Cells whose ground is below sea level, which vanilla fills with sea or lake water.</summary>
         public bool[] Sea { get; }
 
+        /// <summary>
+        /// Block x of the spot a river through each cell passes: the cell's centre, or with lake finding the middle of
+        /// the water a low cell holds (see <see cref="Sample"/>).
+        /// </summary>
+        public float[] AnchorX { get; }
+
+        /// <summary>Block z of the spot a river through each cell passes (see <see cref="AnchorX"/>).</summary>
+        public float[] AnchorZ { get; }
+
+        /// <summary>
+        /// With lake finding, cells whose centre is at most this many blocks above the sea are searched for ponds and
+        /// lakes. Not in a source: vanilla's lowland hollows that fill with water lie on land within a few blocks of the
+        /// sea's level.
+        /// </summary>
+        public const int LakeSearchBand = 6;
+
+        /// <summary>Spots searched across a low cell, each way (so 4 × 4 per cell).</summary>
+        public const int LakeSearchSteps = 4;
+
+        /// <summary>
+        /// Searched spots under water that make a cell a lake cell. Not in a source: a quarter of the cell, so water that
+        /// fills a good part of a cell is routed through, and a puddle in a corner is not.
+        /// </summary>
+        public const int LakeSearchMinWet = 4;
+
         /// <summary>Vanilla rainfall, 0 to 255.</summary>
         public byte[] Rain { get; }
 
@@ -59,6 +84,8 @@ namespace RealisticRivers.Planner
             Sea = new bool[width * height];
             Rain = new byte[width * height];
             Cut = new float[width * height];
+            AnchorX = new float[width * height];
+            AnchorZ = new float[width * height];
         }
 
         public double CellAreaKm2 => (double)CellSize * CellSize / 1_000_000.0;
@@ -85,8 +112,12 @@ namespace RealisticRivers.Planner
         /// <summary>
         /// Samples every cell from the ground, in parallel. With <paramref name="withRock"/>, on ground that offers its
         /// rock (<see cref="IGround.Erodible"/>), it also reads how easily each cell's rock erodes, for <see cref="Erode"/>.
+        /// With <paramref name="findLakes"/>, a cell whose centre is dry but low (<see cref="LakeSearchBand"/>) is searched
+        /// on a finer grid: where enough of it lies under water it counts as water at the lowest wet spot's height, and
+        /// rivers through it pass the middle of that water, so they run through ponds and lakes instead of past their
+        /// edges.
         /// </summary>
-        public void Sample(IGround ground, int threads, CancellationToken cancel, bool withRock = false)
+        public void Sample(IGround ground, int threads, CancellationToken cancel, bool withRock = false, bool findLakes = false)
         {
             bool rock = withRock && ground.Erodible;
             Erodibility = rock ? new float[Width * Height * StreamPowerErosion.Layers] : null;
@@ -102,12 +133,76 @@ namespace RealisticRivers.Planner
                     Heights[cell] = column.Height;
                     Sea[cell] = column.Height < seaLevel - 1;
                     Rain[cell] = (byte)Math.Clamp(column.Rain, 0, 255);
+                    AnchorX[cell] = x;
+                    AnchorZ[cell] = z;
+                    if (findLakes && !Sea[cell] && column.Height <= seaLevel + LakeSearchBand)
+                    {
+                        FindLake(ground, cellX, cellZ, cell, seaLevel);
+                    }
+
                     if (rock)
                     {
                         ground.FillErodibility(x, z, column.Height, Erodibility.AsSpan(cell * StreamPowerErosion.Layers, StreamPowerErosion.Layers));
                     }
                 }
             });
+        }
+
+        /// <summary>Searches a low dry cell on a finer grid and makes it a lake cell where enough of it is under water.</summary>
+        private void FindLake(IGround ground, int cellX, int cellZ, int cell, int seaLevel)
+        {
+            int wet = 0;
+            int lowest = int.MaxValue;
+            double sumX = 0;
+            double sumZ = 0;
+            int step = CellSize / LakeSearchSteps;
+            for (int j = 0; j < LakeSearchSteps; j++)
+            {
+                for (int i = 0; i < LakeSearchSteps; i++)
+                {
+                    int x = OriginX + cellX * CellSize + i * step + step / 2;
+                    int z = OriginZ + cellZ * CellSize + j * step + step / 2;
+                    int height = ground.At(x, z).Height;
+                    if (height < seaLevel - 1)
+                    {
+                        wet++;
+                        lowest = Math.Min(lowest, height);
+                        sumX += x;
+                        sumZ += z;
+                    }
+                }
+            }
+
+            if (wet < LakeSearchMinWet)
+            {
+                return;
+            }
+
+            Heights[cell] = lowest;
+            Sea[cell] = true;
+            AnchorX[cell] = (float)(sumX / wet);
+            AnchorZ[cell] = (float)(sumZ / wet);
+        }
+
+        /// <summary>True when a cell or one of its eight neighbours is water.</summary>
+        public bool NearWater(int cell)
+        {
+            int cellX = cell % Width;
+            int cellZ = cell / Width;
+            for (int dz = -1; dz <= 1; dz++)
+            {
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    int x = cellX + dx;
+                    int z = cellZ + dz;
+                    if (x >= 0 && z >= 0 && x < Width && z < Height && Sea[z * Width + x])
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
         }
 
         /// <summary>
