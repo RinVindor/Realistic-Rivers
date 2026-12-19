@@ -11,7 +11,7 @@ namespace RealisticRivers.Tests
         private const int SeaLevel = 110;
         private const int TopY = 254;
 
-        private static ColumnRules Rules(bool openSeaMouths = true, bool waterfalls = true, bool vanillaWater = false, bool hillStreams = false, bool bankedLakes = false)
+        private static ColumnRules Rules(bool openSeaMouths = true, bool waterfalls = true, bool vanillaWater = false, bool hillStreams = false, bool bankedLakes = false, bool openLakeMouths = true)
         {
             return new ColumnRules
             {
@@ -25,6 +25,7 @@ namespace RealisticRivers.Tests
                 MarshFlow = true,
                 BankedLakes = bankedLakes,
                 OpenSeaMouths = openSeaMouths,
+                OpenLakeMouths = openLakeMouths,
                 VanillaWater = vanillaWater,
                 HillStreams = hillStreams,
             };
@@ -221,6 +222,45 @@ namespace RealisticRivers.Tests
             Assert.False(Decide(Read(130), River(), rules: Rules(vanillaWater: true)).MayFall);
             Assert.False(Decide(Read(130), River(inLake: true)).MayFall);
             Assert.Equal(-1, Decide(Read(130), River(), rules: Rules(waterfalls: false)).WithFall(200, TopY).FallTo);
+        }
+
+        /// <summary>A river on its course through a lake, close to where it enters the water, 4 blocks beside its channel.</summary>
+        private static RiverColumn BesideTheChannelNearTheLakeShore()
+        {
+            RiverColumn river = River(distance: 3 + 2, waterY: SeaLevel - 1, inLake: true);
+            river.JoinsWater = true;
+            river.NearShore = true;
+            return river;
+        }
+
+        [Fact]
+        public void NoBanksAreBuiltInALakeWhereTheRiverOpensIntoIt()
+        {
+            ColumnOutcome outcome = Decide(Read(SeaLevel - 3), BesideTheChannelNearTheLakeShore());
+
+            Assert.Equal(ColumnChange.None, outcome.Change);
+            Assert.Equal(SeaLevel - 3, outcome.SolidTop);
+        }
+
+        [Fact]
+        public void WorldsLockedBeforeOpenLakeMouthsKeepTheirBanks()
+        {
+            ColumnOutcome outcome = Decide(Read(SeaLevel - 3), BesideTheChannelNearTheLakeShore(), rules: Rules(openLakeMouths: false));
+
+            Assert.Equal(ColumnChange.Carve, outcome.Change);
+            Assert.Equal(SeaLevel - 1, outcome.SolidTop);
+        }
+
+        [Fact]
+        public void TheChannelStillRunsOnAcrossTheLakeShallows()
+        {
+            RiverColumn river = BesideTheChannelNearTheLakeShore();
+            river.Distance = 0;
+            ColumnOutcome outcome = Decide(Read(SeaLevel - 3), river);
+
+            Assert.Equal(ColumnChange.KeepPond, outcome.Change);
+            Assert.Equal(WaterKind.Calm, outcome.Water);
+            Assert.True(outcome.Sunken);
         }
 
         [Fact]

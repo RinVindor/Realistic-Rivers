@@ -146,6 +146,7 @@ namespace RealisticRivers.Gen
                 MarshFlow = planner.World.MarshFlow,
                 BankedLakes = planner.World.OwnTerrain && planner.World.BankedLakes,
                 OpenSeaMouths = planner.World.OpenSeaMouths && saltWaterBlockId != 0,
+                OpenLakeMouths = planner.World.OpenLakeMouths,
                 VanillaWater = vanillaStill != 0,
                 HillStreams = planner.World.HillStreams,
             };
