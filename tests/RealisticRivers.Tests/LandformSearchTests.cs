@@ -89,5 +89,45 @@ namespace RealisticRivers.Tests
                 Assert.Null(LandformSearch.Nearest(h, wet, Size, Room, kind));
             }
         }
+
+        [Fact]
+        public void FindsANarrowWalledInletNotTheOpenSea()
+        {
+            (float[] h, bool[] wet) = Flat(40);
+
+            // Open sea along the west; a fjord 3 cells wide runs east from it between high walls.
+            for (int z = 0; z < Size; z++)
+            {
+                for (int x = 0; x < Size; x++)
+                {
+                    int i = z * Size + x;
+                    bool sea = x < 20;
+                    bool fjord = x >= 20 && x < 70 && z >= 39 && z <= 41;
+                    wet[i] = sea || fjord;
+                    h[i] = wet[i] ? -10 : 40;
+                }
+            }
+
+            (int X, int Z)? found = LandformSearch.Nearest(h, wet, Size, Room, LandformSearch.Kind.Fjord);
+            Assert.NotNull(found);
+            Assert.InRange(found.Value.Z, 39, 41);
+            Assert.InRange(found.Value.X, 20, 69);
+
+            (int X, int Z)? shore = LandformSearch.NearestDry(h, wet, Size, found.Value.X, found.Value.Z);
+            Assert.NotNull(shore);
+            Assert.False(wet[shore.Value.Z * Size + shore.Value.X]);
+            Assert.True(Math.Abs(shore.Value.Z - found.Value.Z) <= 2);
+
+            // The same inlet between low banks is no fjord.
+            for (int i = 0; i < h.Length; i++)
+            {
+                if (!wet[i])
+                {
+                    h[i] = 5;
+                }
+            }
+
+            Assert.Null(LandformSearch.Nearest(h, wet, Size, Room, LandformSearch.Kind.Fjord));
+        }
     }
 }

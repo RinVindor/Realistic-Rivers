@@ -47,7 +47,8 @@ namespace RealisticRivers.Terrain
         public GroundColumn At(int x, int z)
         {
             (float oceanBlocks, int rain) = sampler.SeaAndRain(noiseSets.Value, x, z, WavyCoasts);
-            return new GroundColumn(Land.HeightAt(x, z, oceanBlocks), oceanBlocks > 1f, rain);
+            (int ground, _, bool fjord) = Land.Column(x, z, oceanBlocks);
+            return new GroundColumn(ground, oceanBlocks > 1f || fjord, rain);
         }
 
         public void Prepare(int minX, int minZ, int maxX, int maxZ)

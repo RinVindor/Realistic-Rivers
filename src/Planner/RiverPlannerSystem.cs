@@ -326,8 +326,8 @@ namespace RealisticRivers.Planner
                 return new VanillaGround(Sampler, erodible: !World.OwnTerrain);
             }
 
-            var land = new SimulatedLand(Settings, World.LandPace, World.OceanCoasts, World.ValleyFloors, World.PlateRock);
-            land.World.Store = LandCache.For(sapi, Settings.Seed, Settings.LandformScale, World.LandPace, World.OceanCoasts, Settings.PlateOceans != null, World.PlateRock);
+            var land = new SimulatedLand(Settings, World.LandPace, World.OceanCoasts, World.ValleyFloors, World.PlateRock, World.Fjords);
+            land.World.Store = LandCache.For(sapi, Settings.Seed, Settings.LandformScale, World.LandPace, World.OceanCoasts, Settings.PlateOceans != null, World.PlateRock, World.Fjords);
             return new OwnLandGround(Sampler, land, World.WavyCoasts, Config.EffectiveThreads());
         }
 

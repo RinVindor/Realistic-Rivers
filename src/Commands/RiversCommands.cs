@@ -73,7 +73,7 @@ namespace RealisticRivers.Commands
                     .HandleWith(OnMouth)
                 .EndSubCommand()
                 .BeginSubCommand("goto")
-                    .WithDescription("Teleports you to the nearest mountain summit, plateau or valley floor around you, searching out to this many km (the land there is built first, a few seconds for each new 16 km tile)")
+                    .WithDescription("Teleports you to the nearest mountain summit, plateau, valley floor or fjord shore around you, searching out to this many km (the land there is built first, a few seconds for each new 16 km tile)")
                     .RequiresPlayer()
                     .WithArgs(parsers.WordRange("kind", GotoKinds), parsers.OptionalInt("radiusKm", 4))
                     .HandleWith(OnGoto)
@@ -294,6 +294,16 @@ namespace RealisticRivers.Commands
                 report.AppendLine($"Bedrock the land was shaped on: {own.Land.World.Bedrock.Describe(pos.X, pos.Z)}.");
             }
 
+            if (planner.Ground is RealisticRivers.Terrain.OwnLandGround iced && iced.Land.World.Glaciers != null)
+            {
+                RealisticRivers.Landscape.Glaciers glaciers = iced.Land.World.Glaciers;
+                float line = glaciers.IceLineAt(pos.X, pos.Z);
+                double fjord = iced.Land.World.ShapedWithFjords(pos.X, pos.Z).Fjord;
+                report.AppendLine(line >= RealisticRivers.Landscape.Glaciers.NoIce
+                    ? $"Ice age: too warm here for glaciers (sea-level temperature {glaciers.SeaLevelTemperatureAt(pos.X, pos.Z):0.#} °C today)."
+                    : $"Ice age: snow line about {line * (planner.Settings.MapSizeY / 256.0):0} blocks above sea level (sea-level temperature {glaciers.SeaLevelTemperatureAt(pos.X, pos.Z):0.#} °C today){(fjord > 0.25 ? "; this is a fjord" : string.Empty)}.");
+            }
+
             int[] rocks = planner.Rocks.RockColumn(noise, pos.X, pos.Z, eroded);
             int rockY = actualRockY >= 0 && actualRockY < rocks.Length ? actualRockY : eroded;
             string predictedRock = RockSampler.RockName(api.World, rocks[Math.Clamp(rockY, 0, rocks.Length - 1)]);
@@ -368,7 +378,7 @@ namespace RealisticRivers.Commands
         }
 
         /// <summary>Kinds of place <c>goto</c> takes you to.</summary>
-        private static readonly string[] GotoKinds = { "mountain", "plateau", "valley", "fjord" };
+        private static readonly string[] GotoKinds = LandformSearch.Names;
 
         /// <summary>Grid spacing of the <c>goto</c> search, in blocks.</summary>
         private const int GotoStep = 64;
@@ -376,11 +386,6 @@ namespace RealisticRivers.Commands
         private TextCommandResult OnGoto(TextCommandCallingArgs args)
         {
             string kindName = (string)args[0];
-            if (kindName == "fjord")
-            {
-                return TextCommandResult.Error("The land doesn't make fjords yet: they are valleys carved by glaciers and then drowned by the sea, and the land simulation has no glaciers. Try mountain, plateau or valley.");
-            }
-
             planner.TryStart();
             if (planner.UnavailableReason != null)
             {
@@ -394,6 +399,11 @@ namespace RealisticRivers.Commands
             }
 
             var kind = (LandformSearch.Kind)Array.IndexOf(LandformSearch.Names, kindName);
+            if (kind == LandformSearch.Kind.Fjord && !(planner.Ground is RealisticRivers.Terrain.OwnLandGround own && own.Land.World.Glaciers != null))
+            {
+                return TextCommandResult.Error("This world's land has no fjords: they are made by the ice-age glaciers of the mod's own terrain, on worlds whose river settings were locked from 0.9.23 on. Try mountain, plateau or valley.");
+            }
+
             int radius = Math.Clamp((int)args[1], 1, 16) * 1000;
             int groupId = args.Caller.FromChatGroupId;
             BlockPos pos = args.Caller.Pos.AsBlockPos;
@@ -423,12 +433,18 @@ namespace RealisticRivers.Commands
                     return $"No {kindName} within {radius / 1000} km of you; try a larger radius (up to 16).";
                 }
 
+                if (kind == LandformSearch.Kind.Fjord)
+                {
+                    // Stand on the shore, not in the water.
+                    found = LandformSearch.NearestDry(heights, wet, size, found.Value.X, found.Value.Z) ?? found;
+                }
+
                 int bx = originX + found.Value.X * GotoStep;
                 int bz = originZ + found.Value.Z * GotoStep;
                 int groundY = ground.At(bx, bz).Height;
                 target = new Vec3d(bx + 0.5, groundY + 2, bz + 0.5);
                 double distance = Math.Sqrt((double)(bx - pos.X) * (bx - pos.X) + (double)(bz - pos.Z) * (bz - pos.Z));
-                return $"Teleporting {distance / 1000:0.#} km to a {kindName}{(kind == LandformSearch.Kind.Valley ? " floor" : kind == LandformSearch.Kind.Mountain ? " summit" : string.Empty)} at x {bx}, z {bz}, ground y {groundY}. If the land there is not generated yet it is made as it loads.";
+                return $"Teleporting {distance / 1000:0.#} km to a {kindName}{(kind == LandformSearch.Kind.Valley ? " floor" : kind == LandformSearch.Kind.Mountain ? " summit" : kind == LandformSearch.Kind.Fjord ? " shore" : string.Empty)} at x {bx}, z {bz}, ground y {groundY}. If the land there is not generated yet it is made as it loads.";
             }, message =>
             {
                 Reply(player, groupId, message);
