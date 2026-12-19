@@ -24,7 +24,10 @@ namespace RealisticRivers.Core
         /// edge when <paramref name="edgesAreOutlets"/> is set.
         /// </summary>
         /// <param name="heights">Cell heights, row-major (index = z * width + x).</param>
-        /// <param name="filledHeights">Heights with depressions raised to their spill level, plus a small rise so water always runs downhill.</param>
+        /// <param name="filledHeights">
+        /// Heights with depressions raised to their spill level. Without <paramref name="flatPreference"/> each filled cell
+        /// also gets a tiny rise over the cell it drains into, so water always runs downhill; with it, flats stay level.
+        /// </param>
         /// <param name="receivers">Index of the neighbour each cell drains into, or <see cref="NoReceiver"/>.</param>
         /// <param name="order">Cells in the order they were reached from the outlets, so every cell comes after its receiver.</param>
         /// <param name="flatPreference">
