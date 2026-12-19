@@ -67,7 +67,7 @@ namespace RealisticRivers.Planner
             ground.Prepare(originX, originZ, endX, endZ);
             var grid = new PlanningGrid(originX, originZ, cell, width, height);
             // Only ground that offers its rock is eroded: the mod's own land is already worn by its landscape simulation.
-            grid.Sample(ground, threads, cancel, world.ErosionStrength > 0);
+            grid.Sample(ground, threads, cancel, world.ErosionStrength > 0, world.FlowThroughLakes);
             grid.Erode(world.ErosionStrength, world.MaxCutDepth, ground.SeaLevel, MinOutletLakeKm2, seed);
             cancel.ThrowIfCancellationRequested();
             grid.Route(true, OutletKm2(world), seed);
@@ -103,8 +103,7 @@ namespace RealisticRivers.Planner
                 var gridPath = new List<PathPoint>(chain.Cells.Count);
                 foreach (int cellIndex in chain.Cells)
                 {
-                    (int x, int z) = grid.SamplePoint(cellIndex % grid.Width, cellIndex / grid.Width);
-                    gridPath.Add(new PathPoint(x + 0.5, z + 0.5, grid.WetDrainageKm2[cellIndex]));
+                    gridPath.Add(new PathPoint(grid.AnchorX[cellIndex] + 0.5, grid.AnchorZ[cellIndex] + 0.5, grid.WetDrainageKm2[cellIndex]));
                 }
 
                 // The joining cell belongs to the parent; size the end of a tributary by its own flow.
@@ -376,6 +375,58 @@ namespace RealisticRivers.Planner
             return line;
         }
 
+        /// <summary>
+        /// Points over which a meander eases out before water, each way. Not in a source: 16 points (128 blocks at the
+        /// default spacing), about one lowland bend.
+        /// </summary>
+        private const int CalmReach = 16;
+
+        /// <summary>
+        /// Eases the meander's swing to nothing where the course passes within a cell of a pond, lake or the sea, so it
+        /// runs into the water along its routed line instead of swinging blindly across the water's edge.
+        /// </summary>
+        private static void CalmNearWater(List<PathPoint> line, double[] offsets, PlanningGrid grid)
+        {
+            int count = offsets.Length;
+            var near = new bool[count];
+            bool any = false;
+            for (int i = 0; i < count; i++)
+            {
+                int cell = grid.CellAt(line[i].X, line[i].Z);
+                near[i] = cell >= 0 && grid.NearWater(cell);
+                any |= near[i];
+            }
+
+            if (!any)
+            {
+                return;
+            }
+
+            int lastNear = int.MinValue / 2;
+            var distance = new int[count];
+            for (int i = 0; i < count; i++)
+            {
+                if (near[i])
+                {
+                    lastNear = i;
+                }
+
+                distance[i] = i - lastNear;
+            }
+
+            lastNear = int.MaxValue / 2;
+            for (int i = count - 1; i >= 0; i--)
+            {
+                if (near[i])
+                {
+                    lastNear = i;
+                }
+
+                int toWater = Math.Min(distance[i], lastNear - i);
+                offsets[i] *= Math.Clamp((double)toWater / CalmReach, 0, 1);
+            }
+        }
+
         private static List<PathPoint> Meander(List<PathPoint> line, WorldRiverSettings world, int seed, bool endOnParent, PlanningGrid grid)
         {
             int count = line.Count;
@@ -455,6 +506,11 @@ namespace RealisticRivers.Planner
 
                     offsets[i] += small * Math.Clamp(fade, 0, 1) * wobble;
                 }
+            }
+
+            if (world.FlowThroughLakes)
+            {
+                CalmNearWater(line, offsets, grid);
             }
 
             if (!world.MeanderWithinBends)

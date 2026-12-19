@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.9.20
+- Rivers flow through the ponds and lakes on low ground instead of skimming their edges. The planner saw the land only at the centre of each 64-block cell, so most ponds were invisible to it, and lowland meanders swung up to about 70 blocks sideways without looking at the ground: on flat land dotted with sea-level ponds, rivers kept clipping water edges. Now cells whose centre is low are searched on a 16-block grid; where a quarter or more of a cell is under water it counts as water, and a river through it passes the middle of that water, so it runs into the pond or lake and leaves at its outlet. Meanders ease out near water. Planning searches more ground on lowland, so tiles there take somewhat longer to plan. Worlds whose river settings were locked before 0.9.20 keep their courses (`FlowThroughLakes`).
+
 ## 0.9.19
 - Rivers open into the ponds and lakes they run through or beside. Where a river's channel crossed or grazed standing water, a three-block bank was built up out of the water's floor on each side of it, and ponds too far to fill whole had their part on the river's bank filled into a shore, so the river ran past the water between thin strips of land, like the sea jetties 0.9.12 removed. 0.9.18 only stopped this on the first stretch of a river into a lake. Now the channel is cut through the water as before and the pond or lake stays around it. Small ponds that crowd a river are still filled whole, and ponds above sea level still get a shore along the river so their water does not stand above the cut bank. Worlds whose river settings were locked before 0.9.19 keep the strips (`OpenIntoWater`).
 
