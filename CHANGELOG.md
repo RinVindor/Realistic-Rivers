@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.15
+- Code tidying, no change to generation or to what test reports measure. The river test run's measuring and report code is its own class (`RiverTestAnalysis`), apart from the code that picks the place and loads the land. Planned river points are collected and copied as whole values (`RiverPoint`) while a tile is planned and stitched, instead of field by field across ten parallel lists; tiles still keep each field in its own array.
+- Unit tests (`tests/RealisticRivers.Tests`, see README) cover the code that needs no game.
+
 ## 0.9.14
 - Valleys on the mod's own land get floors and side slopes. The streams the land drains along are traced as smoothed lines, and ground near each line is lowered toward the stream by its distance from the line: a floor that widens with the stream's size and is wider on gentle reaches (several channel widths for a large lowland river, almost none on a steep mountain stream), then valley sides that rise to meet the hillsides. Ground is only lowered, never raised, and leaves no closed hollows.
 - Valleys and ridges no longer run dead straight along the land's 64-block grid for kilometres: the land is read at gently shifted positions (up to about 140 blocks), which bends them into curves. Rivers are planned on the same land.

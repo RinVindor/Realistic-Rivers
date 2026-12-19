@@ -81,8 +81,8 @@ namespace RealisticRivers.Planner
                         SourceStart = start,
                         SourceEnd = end,
                         Own = true,
-                        OpenStart = start > 0 ? Zone(own, neighbours, line.X[start - 1], line.Z[start - 1]) : -1,
-                        OpenEnd = end + 1 < line.Count ? Zone(own, neighbours, line.X[end + 1], line.Z[end + 1]) : -1,
+                        OpenStart = start > 0 ? Zone(own, neighbours, line[start - 1].X, line[start - 1].Z) : -1,
+                        OpenEnd = end + 1 < line.Count ? Zone(own, neighbours, line[end + 1].X, line[end + 1].Z) : -1,
                     };
                     ownRuns.Add(piece);
                     start = end + 1;
@@ -104,28 +104,28 @@ namespace RealisticRivers.Planner
                     int start = 0;
                     while (start < line.Count)
                     {
-                        if (!InBand(own, neighbours, side, line.X[start], line.Z[start]))
+                        if (!InBand(own, neighbours, side, line[start].X, line[start].Z))
                         {
                             start++;
                             continue;
                         }
 
                         int end = start;
-                        while (end + 1 < line.Count && InBand(own, neighbours, side, line.X[end + 1], line.Z[end + 1]))
+                        while (end + 1 < line.Count && InBand(own, neighbours, side, line[end + 1].X, line[end + 1].Z))
                         {
                             end++;
                         }
 
-                        bool innerBefore = start > 0 && Zone(own, neighbours, line.X[start - 1], line.Z[start - 1]) < 0;
-                        bool innerAfter = end + 1 < line.Count && Zone(own, neighbours, line.X[end + 1], line.Z[end + 1]) < 0;
+                        bool innerBefore = start > 0 && Zone(own, neighbours, line[start - 1].X, line[start - 1].Z) < 0;
+                        bool innerAfter = end + 1 < line.Count && Zone(own, neighbours, line[end + 1].X, line[end + 1].Z) < 0;
                         leadRuns.Add(new Piece
                         {
                             Line = line.Range(start, end),
                             Side = side,
                             OpenStart = innerBefore ? side : -1,
                             OpenEnd = innerAfter ? side : -1,
-                            CornerStart = start > 0 ? AcrossDiagonal(own, neighbours, side, line.X[start - 1], line.Z[start - 1]) : -1,
-                            CornerEnd = end + 1 < line.Count ? AcrossDiagonal(own, neighbours, side, line.X[end + 1], line.Z[end + 1]) : -1,
+                            CornerStart = start > 0 ? AcrossDiagonal(own, neighbours, side, line[start - 1].X, line[start - 1].Z) : -1,
+                            CornerEnd = end + 1 < line.Count ? AcrossDiagonal(own, neighbours, side, line[end + 1].X, line[end + 1].Z) : -1,
                         });
                         start = end + 1;
                     }
@@ -138,7 +138,7 @@ namespace RealisticRivers.Planner
             {
                 foreach (Piece leadRun in leadRuns)
                 {
-                    if (ownRun.OpenEnd >= 0 && leadRun.OpenStart == ownRun.OpenEnd && Similar(ownRun.Line.Area[ownRun.Line.Count - 1], leadRun.Line.Area[0]))
+                    if (ownRun.OpenEnd >= 0 && leadRun.OpenStart == ownRun.OpenEnd && Similar(ownRun.Line[ownRun.Line.Count - 1].AreaKm2, leadRun.Line[0].AreaKm2))
                     {
                         double d = Distance(ownRun.Line, ownRun.Line.Count - 1, leadRun.Line, 0);
                         if (d <= JoinReach)
@@ -147,7 +147,7 @@ namespace RealisticRivers.Planner
                         }
                     }
 
-                    if (ownRun.OpenStart >= 0 && leadRun.OpenEnd == ownRun.OpenStart && Similar(ownRun.Line.Area[0], leadRun.Line.Area[leadRun.Line.Count - 1]))
+                    if (ownRun.OpenStart >= 0 && leadRun.OpenEnd == ownRun.OpenStart && Similar(ownRun.Line[0].AreaKm2, leadRun.Line[leadRun.Line.Count - 1].AreaKm2))
                     {
                         double d = Distance(ownRun.Line, 0, leadRun.Line, leadRun.Line.Count - 1);
                         if (d <= JoinReach)
@@ -328,7 +328,7 @@ namespace RealisticRivers.Planner
                 foreach (Piece to in leadRuns)
                 {
                     if (to == from || to.Side != from.CornerEnd || to.CornerStart != from.Side
-                        || !Similar(from.Line.Area[from.Line.Count - 1], to.Line.Area[0]))
+                        || !Similar(from.Line[from.Line.Count - 1].AreaKm2, to.Line[0].AreaKm2))
                     {
                         continue;
                     }
@@ -336,7 +336,7 @@ namespace RealisticRivers.Planner
                     // Only rivers the two plans nearly agree on: close together, and the second no higher than the
                     // first (easing would otherwise drop the second river's whole water below its own ground).
                     double d = Distance(from.Line, from.Line.Count - 1, to.Line, 0);
-                    if (d <= CornerJoinReach && to.Line.WaterY[0] <= from.Line.WaterY[from.Line.Count - 1] + CornerJoinRise)
+                    if (d <= CornerJoinReach && to.Line[0].WaterY <= from.Line[from.Line.Count - 1].WaterY + CornerJoinRise)
                     {
                         candidates.Add((d, from, to));
                     }
@@ -393,7 +393,7 @@ namespace RealisticRivers.Planner
             {
                 for (int j = 0; j < lead.Line.Count; j++)
                 {
-                    if (Distance(line, i, lead.Line, j) < line.HalfWidth[i] + lead.Line.HalfWidth[j] + AlongsideGap)
+                    if (Distance(line, i, lead.Line, j) < line[i].HalfWidth + lead.Line[j].HalfWidth + AlongsideGap)
                     {
                         return true;
                     }
@@ -405,8 +405,8 @@ namespace RealisticRivers.Planner
 
         private static double Distance(Line a, int i, Line b, int j)
         {
-            double dx = a.X[i] - b.X[j];
-            double dz = a.Z[i] - b.Z[j];
+            double dx = a[i].X - b[j].X;
+            double dz = a[i].Z - b[j].Z;
             return Math.Sqrt(dx * dx + dz * dz);
         }
 
@@ -418,26 +418,26 @@ namespace RealisticRivers.Planner
         {
             int last = line.Count - 1;
             int span = Math.Min(EasePoints, last);
-            double shiftX = next.X[at] - line.X[last];
-            double shiftZ = next.Z[at] - line.Z[last];
-            int targetWater = next.WaterY[at];
+            double shiftX = next[at].X - line[last].X;
+            double shiftZ = next[at].Z - line[last].Z;
+            int targetWater = next[at].WaterY;
             for (int i = 0; i <= last; i++)
             {
-                line.WaterY[i] = Math.Max(line.WaterY[i], targetWater);
+                line[i].WaterY = Math.Max(line[i].WaterY, targetWater);
             }
 
-            int fromWater = line.WaterY[last - span];
+            int fromWater = line[last - span].WaterY;
             for (int k = 0; k <= span; k++)
             {
                 int i = last - span + k;
                 double weight = span > 0 ? (double)k / span : 1;
-                line.X[i] += shiftX * weight;
-                line.Z[i] += shiftZ * weight;
-                line.HalfWidth[i] = (float)(line.HalfWidth[i] + (next.HalfWidth[at] - line.HalfWidth[i]) * weight);
-                line.Depth[i] = (int)Math.Round(line.Depth[i] + (next.Depth[at] - line.Depth[i]) * weight);
-                line.Area[i] = (float)(line.Area[i] + (next.Area[at] - line.Area[i]) * weight);
+                line[i].X += shiftX * weight;
+                line[i].Z += shiftZ * weight;
+                line[i].HalfWidth = (float)(line[i].HalfWidth + (next[at].HalfWidth - line[i].HalfWidth) * weight);
+                line[i].Depth = (int)Math.Round(line[i].Depth + (next[at].Depth - line[i].Depth) * weight);
+                line[i].AreaKm2 = (float)(line[i].AreaKm2 + (next[at].AreaKm2 - line[i].AreaKm2) * weight);
                 int ramp = (int)Math.Round(fromWater + (targetWater - fromWater) * weight);
-                line.WaterY[i] = Math.Max(targetWater, Math.Min(line.WaterY[i], ramp));
+                line[i].WaterY = Math.Max(targetWater, Math.Min(line[i].WaterY, ramp));
             }
         }
 
@@ -449,25 +449,25 @@ namespace RealisticRivers.Planner
         {
             int last = line.Count - 1;
             int span = Math.Min(EasePoints, last);
-            double shiftX = before.X[at] - line.X[0];
-            double shiftZ = before.Z[at] - line.Z[0];
-            int sourceWater = before.WaterY[at];
+            double shiftX = before[at].X - line[0].X;
+            double shiftZ = before[at].Z - line[0].Z;
+            int sourceWater = before[at].WaterY;
             for (int i = 0; i <= last; i++)
             {
-                line.WaterY[i] = Math.Min(line.WaterY[i], sourceWater);
+                line[i].WaterY = Math.Min(line[i].WaterY, sourceWater);
             }
 
-            int toWater = line.WaterY[span];
+            int toWater = line[span].WaterY;
             for (int k = 0; k <= span; k++)
             {
                 double weight = span > 0 ? 1 - (double)k / span : 1;
-                line.X[k] += shiftX * weight;
-                line.Z[k] += shiftZ * weight;
-                line.HalfWidth[k] = (float)(line.HalfWidth[k] + (before.HalfWidth[at] - line.HalfWidth[k]) * weight);
-                line.Depth[k] = (int)Math.Round(line.Depth[k] + (before.Depth[at] - line.Depth[k]) * weight);
-                line.Area[k] = (float)(line.Area[k] + (before.Area[at] - line.Area[k]) * weight);
+                line[k].X += shiftX * weight;
+                line[k].Z += shiftZ * weight;
+                line[k].HalfWidth = (float)(line[k].HalfWidth + (before[at].HalfWidth - line[k].HalfWidth) * weight);
+                line[k].Depth = (int)Math.Round(line[k].Depth + (before[at].Depth - line[k].Depth) * weight);
+                line[k].AreaKm2 = (float)(line[k].AreaKm2 + (before[at].AreaKm2 - line[k].AreaKm2) * weight);
                 int ramp = (int)Math.Round(toWater + (sourceWater - toWater) * weight);
-                line.WaterY[k] = Math.Min(sourceWater, Math.Max(line.WaterY[k], ramp));
+                line[k].WaterY = Math.Min(sourceWater, Math.Max(line[k].WaterY, ramp));
             }
         }
 
@@ -521,20 +521,20 @@ namespace RealisticRivers.Planner
             {
                 Line target = nearest.Line;
                 int span = Math.Min(EasePoints / 4, last);
-                double shiftX = target.X[nearestIndex] - run.Line.X[last];
-                double shiftZ = target.Z[nearestIndex] - run.Line.Z[last];
+                double shiftX = target[nearestIndex].X - run.Line[last].X;
+                double shiftZ = target[nearestIndex].Z - run.Line[last].Z;
                 for (int k = 0; k <= span; k++)
                 {
                     int i = last - span + k;
                     double weight = span > 0 ? (double)k / span : 1;
-                    run.Line.X[i] += shiftX * weight;
-                    run.Line.Z[i] += shiftZ * weight;
+                    run.Line[i].X += shiftX * weight;
+                    run.Line[i].Z += shiftZ * weight;
                 }
 
-                int floor = target.WaterY[nearestIndex];
+                int floor = target[nearestIndex].WaterY;
                 for (int i = 0; i <= last; i++)
                 {
-                    run.Line.WaterY[i] = Math.Max(run.Line.WaterY[i], floor);
+                    run.Line[i].WaterY = Math.Max(run.Line[i].WaterY, floor);
                 }
 
                 report.Snapped++;
@@ -597,19 +597,10 @@ namespace RealisticRivers.Planner
             public Piece Next;
         }
 
-        /// <summary>One river line's points with everything a tile stores about them.</summary>
+        /// <summary>A river line being stitched: its points in order, downstream last.</summary>
         private sealed class Line
         {
-            public readonly List<double> X = new List<double>();
-            public readonly List<double> Z = new List<double>();
-            public readonly List<float> HalfWidth = new List<float>();
-            public readonly List<int> Depth = new List<int>();
-            public readonly List<int> WaterY = new List<int>();
-            public readonly List<int> GroundY = new List<int>();
-            public readonly List<float> Area = new List<float>();
-            public readonly List<float> Slope = new List<float>();
-            public readonly List<float> Velocity = new List<float>();
-            public readonly List<float> Shift = new List<float>();
+            private RiverPoint[] points = new RiverPoint[16];
 
             /// <summary>For an own tile's line: whether each point lies in the tile's core. Null for neighbours' lines.</summary>
             public bool[] Core;
@@ -621,14 +612,17 @@ namespace RealisticRivers.Planner
 
             public bool Distributary { get; }
 
-            public int Count => X.Count;
+            public int Count { get; private set; }
+
+            /// <summary>A point of the line, to read or change in place.</summary>
+            public ref RiverPoint this[int i] => ref points[i];
 
             public static Line FromChain(RiverTile tile, int chain)
             {
                 var line = new Line(tile.ChainIsDistributary[chain]);
                 for (int p = tile.ChainStart[chain]; p < tile.ChainEnd(chain); p++)
                 {
-                    line.Add(tile, p);
+                    line.Add(tile.Point(p));
                 }
 
                 return line;
@@ -639,7 +633,7 @@ namespace RealisticRivers.Planner
                 Core = new bool[Count];
                 for (int i = 0; i < Count; i++)
                 {
-                    Core[i] = isCore(X[i], Z[i]);
+                    Core[i] = isCore(points[i].X, points[i].Z);
                 }
             }
 
@@ -648,7 +642,7 @@ namespace RealisticRivers.Planner
                 var range = new Line(Distributary);
                 for (int i = first; i <= last; i++)
                 {
-                    range.CopyPoint(this, i);
+                    range.Add(points[i]);
                 }
 
                 return range;
@@ -658,52 +652,28 @@ namespace RealisticRivers.Planner
             {
                 for (int i = skip; i < other.Count; i++)
                 {
-                    CopyPoint(other, i);
+                    Add(other.points[i]);
                 }
             }
 
             public void WriteTo(RiverTileBuilder builder)
             {
-                builder.ChainStart.Add(builder.X.Count);
+                builder.ChainStart.Add(builder.Points.Count);
                 builder.ChainIsDistributary.Add(Distributary);
-                builder.X.AddRange(X);
-                builder.Z.AddRange(Z);
-                builder.HalfWidth.AddRange(HalfWidth);
-                builder.Depth.AddRange(Depth);
-                builder.WaterY.AddRange(WaterY);
-                builder.GroundY.AddRange(GroundY);
-                builder.AreaKm2.AddRange(Area);
-                builder.Slope.AddRange(Slope);
-                builder.Velocity.AddRange(Velocity);
-                builder.Shift.AddRange(Shift);
+                for (int i = 0; i < Count; i++)
+                {
+                    builder.Points.Add(points[i]);
+                }
             }
 
-            private void Add(RiverTile tile, int p)
+            private void Add(RiverPoint point)
             {
-                X.Add(tile.X[p]);
-                Z.Add(tile.Z[p]);
-                HalfWidth.Add(tile.HalfWidth[p]);
-                Depth.Add(tile.Depth[p]);
-                WaterY.Add(tile.WaterY[p]);
-                GroundY.Add(tile.GroundY[p]);
-                Area.Add(tile.AreaKm2[p]);
-                Slope.Add(tile.Slope[p]);
-                Velocity.Add(tile.Velocity[p]);
-                Shift.Add(tile.Shift[p]);
-            }
+                if (Count == points.Length)
+                {
+                    Array.Resize(ref points, points.Length * 2);
+                }
 
-            private void CopyPoint(Line other, int i)
-            {
-                X.Add(other.X[i]);
-                Z.Add(other.Z[i]);
-                HalfWidth.Add(other.HalfWidth[i]);
-                Depth.Add(other.Depth[i]);
-                WaterY.Add(other.WaterY[i]);
-                GroundY.Add(other.GroundY[i]);
-                Area.Add(other.Area[i]);
-                Slope.Add(other.Slope[i]);
-                Velocity.Add(other.Velocity[i]);
-                Shift.Add(other.Shift[i]);
+                points[Count++] = point;
             }
         }
     }

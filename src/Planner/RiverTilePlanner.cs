@@ -11,16 +11,9 @@ namespace RealisticRivers.Planner
     /// <summary>Point lists collected while a tile is planned.</summary>
     public sealed class RiverTileBuilder
     {
-        public List<double> X { get; } = new List<double>();
-        public List<double> Z { get; } = new List<double>();
-        public List<float> HalfWidth { get; } = new List<float>();
-        public List<int> Depth { get; } = new List<int>();
-        public List<int> WaterY { get; } = new List<int>();
-        public List<int> GroundY { get; } = new List<int>();
-        public List<float> AreaKm2 { get; } = new List<float>();
-        public List<float> Slope { get; } = new List<float>();
-        public List<float> Velocity { get; } = new List<float>();
-        public List<float> Shift { get; } = new List<float>();
+        /// <summary>Planned points of every chain, one chain after another.</summary>
+        public List<RiverPoint> Points { get; } = new List<RiverPoint>();
+
         public List<int> ChainStart { get; } = new List<int>();
         public List<bool> ChainIsDistributary { get; } = new List<bool>();
 
@@ -230,20 +223,23 @@ namespace RealisticRivers.Planner
                 }
 
                 float[] slopes = SurfaceSlopes(line, waterY);
-                points.ChainStart.Add(points.X.Count);
+                points.ChainStart.Add(points.Points.Count);
                 points.ChainIsDistributary.Add(distributary);
                 for (int p = 0; p < count; p++)
                 {
-                    points.Slope.Add(slopes[p]);
-                    points.Velocity.Add((float)RiverHydraulics.Velocity(depths[p], slopes[p]));
-                    points.Shift.Add(shifts?[i] != null && p < shifts[i].Length ? (float)shifts[i][p] : 0f);
-                    points.X.Add(line[p].X);
-                    points.Z.Add(line[p].Z);
-                    points.HalfWidth.Add(halfWidths[p]);
-                    points.Depth.Add(depths[p]);
-                    points.WaterY.Add(waterY[p]);
-                    points.GroundY.Add(ground[i][p]);
-                    points.AreaKm2.Add((float)line[p].AreaKm2);
+                    points.Points.Add(new RiverPoint
+                    {
+                        X = line[p].X,
+                        Z = line[p].Z,
+                        HalfWidth = halfWidths[p],
+                        Depth = depths[p],
+                        WaterY = waterY[p],
+                        GroundY = ground[i][p],
+                        AreaKm2 = (float)line[p].AreaKm2,
+                        Slope = slopes[p],
+                        Velocity = (float)RiverHydraulics.Velocity(depths[p], slopes[p]),
+                        Shift = shifts?[i] != null && p < shifts[i].Length ? (float)shifts[i][p] : 0f,
+                    });
                 }
             }
         }

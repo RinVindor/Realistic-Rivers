@@ -1,0 +1,40 @@
+namespace RealisticRivers.Planner
+{
+    /// <summary>
+    /// One planned point on a river's centre line, with everything the plan knows there. Points are collected and
+    /// copied as whole values while a tile is planned and stitched; <see cref="RiverTile"/> then keeps each field in an
+    /// array of its own for fast reads.
+    /// </summary>
+    public struct RiverPoint
+    {
+        /// <summary>Block x of the centre line.</summary>
+        public double X;
+
+        /// <summary>Block z of the centre line.</summary>
+        public double Z;
+
+        /// <summary>Half the channel's width, in blocks.</summary>
+        public float HalfWidth;
+
+        /// <summary>Channel depth, in whole blocks.</summary>
+        public int Depth;
+
+        /// <summary>Water surface y (the top water block).</summary>
+        public int WaterY;
+
+        /// <summary>Ground height on the centre line before the channel is cut.</summary>
+        public int GroundY;
+
+        /// <summary>Drainage area upstream of the point, in km².</summary>
+        public float AreaKm2;
+
+        /// <summary>Water surface slope.</summary>
+        public float Slope;
+
+        /// <summary>Mean flow speed, in m/s.</summary>
+        public float Velocity;
+
+        /// <summary>How far the meander moved the point sideways from the smoothed line, in blocks.</summary>
+        public float Shift;
+    }
+}

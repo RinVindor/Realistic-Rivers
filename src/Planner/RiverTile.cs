@@ -287,17 +287,33 @@ namespace RealisticRivers.Planner
             OriginX = tileX * size;
             OriginZ = tileZ * size;
             Grid = grid;
-            X = points.X.ToArray();
-            Z = points.Z.ToArray();
-            HalfWidth = points.HalfWidth.ToArray();
-            Depth = points.Depth.ToArray();
-            WaterY = points.WaterY.ToArray();
-            GroundY = points.GroundY.ToArray();
+            int count = points.Points.Count;
+            X = new double[count];
+            Z = new double[count];
+            HalfWidth = new float[count];
+            Depth = new int[count];
+            WaterY = new int[count];
+            GroundY = new int[count];
+            AreaKm2 = new float[count];
+            Slope = new float[count];
+            Velocity = new float[count];
+            Shift = new float[count];
+            for (int p = 0; p < count; p++)
+            {
+                RiverPoint point = points.Points[p];
+                X[p] = point.X;
+                Z[p] = point.Z;
+                HalfWidth[p] = point.HalfWidth;
+                Depth[p] = point.Depth;
+                WaterY[p] = point.WaterY;
+                GroundY[p] = point.GroundY;
+                AreaKm2[p] = point.AreaKm2;
+                Slope[p] = point.Slope;
+                Velocity[p] = point.Velocity;
+                Shift[p] = point.Shift;
+            }
+
             SeaLevel = points.SeaLevel;
-            AreaKm2 = points.AreaKm2.ToArray();
-            Slope = points.Slope.ToArray();
-            Velocity = points.Velocity.ToArray();
-            Shift = points.Shift.ToArray();
             ChainStart = points.ChainStart.ToArray();
             ChainIsDistributary = points.ChainIsDistributary.ToArray();
             Mouths = points.Mouths.FindAll(m => m.X >= OriginX && m.Z >= OriginZ && m.X < OriginX + size && m.Z < OriginZ + size).ToArray();
@@ -307,6 +323,24 @@ namespace RealisticRivers.Planner
         }
 
         public int PointCount => X.Length;
+
+        /// <summary>All of a planned point's fields as one value.</summary>
+        public RiverPoint Point(int p)
+        {
+            return new RiverPoint
+            {
+                X = X[p],
+                Z = Z[p],
+                HalfWidth = HalfWidth[p],
+                Depth = Depth[p],
+                WaterY = WaterY[p],
+                GroundY = GroundY[p],
+                AreaKm2 = AreaKm2[p],
+                Slope = Slope[p],
+                Velocity = Velocity[p],
+                Shift = Shift[p],
+            };
+        }
 
         public int ChainCount => ChainStart.Length;
 
