@@ -107,6 +107,43 @@ namespace RealisticRivers.Tests
         }
 
         [Fact]
+        public void LandRisesSlowerFarInland()
+        {
+            // Near the sea the land keeps the plates' full rate; far from it, little of it, so it does not rise to the
+            // top of the world. With no sea at all, all land is inland.
+            Continents continents = Make(7, 0.6, 5);
+            bool sawCoast = false;
+            bool sawInland = false;
+            for (int i = 0; i < 400; i++)
+            {
+                double x = 400000 + (i % 20) * 7000;
+                double z = 400000 + (i / 20) * 7000;
+                if (continents.OceanValueAt(x, z) > 0)
+                {
+                    continue;
+                }
+
+                double distance = continents.InlandDistanceAt(x, z);
+                double share = continents.UpliftShareAt(x, z);
+                Assert.InRange(share, Continents.InteriorUpliftShare - 1e-9, 1 + 1e-9);
+                if (distance <= Continents.InlandFrom)
+                {
+                    sawCoast = true;
+                    Assert.Equal(1, share, 6);
+                }
+
+                if (distance >= Continents.InlandTo)
+                {
+                    sawInland = true;
+                    Assert.Equal(Continents.InteriorUpliftShare, share, 6);
+                }
+            }
+
+            Assert.True(sawCoast && sawInland, "sample missed the coast or the interior");
+            Assert.Equal(Continents.InteriorUpliftShare, Make(7, 1).UpliftShareAt(512000, 512000), 6);
+        }
+
+        [Fact]
         public void SameSeaOnEveryThread()
         {
             Continents continents = Make(42, 0.6, 1.5);

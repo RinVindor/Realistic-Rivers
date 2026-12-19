@@ -37,6 +37,26 @@ namespace RealisticRivers.Landscape
         /// <summary>Distance, in blocks, over which forced land (spawn, story locations) eases back into the sea around it.</summary>
         public const double ForcedLandReach = 512;
 
+        /// <summary>Share of the plates' uplift rate that the land keeps deep inside a continent (see <see cref="UpliftAt"/>).</summary>
+        public const double InteriorUpliftShare = 0.3;
+
+        /// <summary>Distance from the open sea, in blocks, from which the land rises more slowly.</summary>
+        public const double InlandFrom = 3000;
+
+        /// <summary>Distance from the open sea, in blocks, from which the land rises at <see cref="InteriorUpliftShare"/> of the plates' rate.</summary>
+        public const double InlandTo = 18000;
+
+        /// <summary>Farthest distance from the sea that is measured, in blocks.</summary>
+        public const double InlandCap = 24000;
+
+        /// <summary>Side of the cells distance from the sea is measured between, in blocks.</summary>
+        public const int InlandCell = 1024;
+
+        /// <summary>Ocean map value above which a place is open sea (about 6 blocks deep on a world 256 blocks high).</summary>
+        public const int OpenSeaValue = 18;
+
+        private const int InlandChunk = 32;
+
         private const int CalibrationSide = 96;
         private const int ForcedBucket = 256;
 
@@ -46,6 +66,7 @@ namespace RealisticRivers.Landscape
         private readonly double groupScale;
         private readonly double plateThreshold;
         private readonly double coastThreshold;
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<long, Lazy<float[]>> inland = new System.Collections.Concurrent.ConcurrentDictionary<long, Lazy<float[]>>();
         private readonly Dictionary<long, List<(double X, double Z)>> forced = new Dictionary<long, List<(double X, double Z)>>();
 
         /// <param name="plates">The world's plates.</param>
@@ -141,6 +162,97 @@ namespace RealisticRivers.Landscape
             // Slow at first (a wide, shallow shelf), then steeper down the continental slope.
             double depth = t * t * (3 - 2 * t);
             return (int)Math.Round(DeepestOcean * depth);
+        }
+
+        /// <summary>
+        /// Share of the plates' uplift rate (<see cref="Plates.UpliftAt"/>) the land keeps at a position: all of it near
+        /// the sea, falling to <see cref="InteriorUpliftShare"/> deep inside a continent. Far from any coast, water has
+        /// tens of kilometres to run to the sea, and the simulation cannot wear such land down: at the plates' full rate
+        /// it rose to the top of the world as a flat, frozen plateau. The old interiors of real continents (cratons)
+        /// barely rise at all; ranges where plates collide inside a continent stand lower too, but still above the plains
+        /// around them.
+        /// </summary>
+        public double UpliftShareAt(double x, double z)
+        {
+            double t = Math.Clamp((InlandDistanceAt(x, z) - InlandFrom) / (InlandTo - InlandFrom), 0, 1);
+            return 1 - (1 - InteriorUpliftShare) * t * t * (3 - 2 * t);
+        }
+
+        /// <summary>
+        /// Distance from a position to the nearest open sea, in blocks, up to <see cref="InlandCap"/>: measured between
+        /// the centres of <see cref="InlandCell"/>-block cells and read smoothly between them.
+        /// </summary>
+        public double InlandDistanceAt(double x, double z)
+        {
+            double fx = x / InlandCell - 0.5;
+            double fz = z / InlandCell - 0.5;
+            int x0 = (int)Math.Floor(fx);
+            int z0 = (int)Math.Floor(fz);
+            double tx = fx - x0;
+            double tz = fz - z0;
+            double top = Lerp(InlandCellDistance(x0, z0), InlandCellDistance(x0 + 1, z0), tx);
+            double bottom = Lerp(InlandCellDistance(x0, z0 + 1), InlandCellDistance(x0 + 1, z0 + 1), tx);
+            return Lerp(top, bottom, tz);
+        }
+
+        private float InlandCellDistance(int cellX, int cellZ)
+        {
+            int chunkX = (int)Math.Floor((double)cellX / InlandChunk);
+            int chunkZ = (int)Math.Floor((double)cellZ / InlandChunk);
+            Lazy<float[]> entry = inland.GetOrAdd(BucketKey(chunkX, chunkZ), _ => new Lazy<float[]>(() => BuildInland(chunkX, chunkZ), System.Threading.LazyThreadSafetyMode.ExecutionAndPublication));
+            return entry.Value[(cellZ - chunkZ * InlandChunk) * InlandChunk + (cellX - chunkX * InlandChunk)];
+        }
+
+        /// <summary>
+        /// Distances for one square of cells, from the sea in it and in a margin as wide as the cap around it, so every
+        /// square gives the same distances whichever is built first.
+        /// </summary>
+        private float[] BuildInland(int chunkX, int chunkZ)
+        {
+            int margin = (int)Math.Ceiling(InlandCap / InlandCell);
+            int side = InlandChunk + 2 * margin;
+            int startX = chunkX * InlandChunk - margin;
+            int startZ = chunkZ * InlandChunk - margin;
+            var sea = new List<(int X, int Z)>();
+            for (int z = 0; z < side; z++)
+            {
+                for (int x = 0; x < side; x++)
+                {
+                    if (!allLand && OceanValueAt((startX + x + 0.5) * InlandCell, (startZ + z + 0.5) * InlandCell) > OpenSeaValue)
+                    {
+                        sea.Add((startX + x, startZ + z));
+                    }
+                }
+            }
+
+            var result = new float[InlandChunk * InlandChunk];
+            double capCells = InlandCap / InlandCell;
+            for (int z = 0; z < InlandChunk; z++)
+            {
+                for (int x = 0; x < InlandChunk; x++)
+                {
+                    int cx = chunkX * InlandChunk + x;
+                    int cz = chunkZ * InlandChunk + z;
+                    double best = capCells * capCells;
+                    foreach ((int sx, int sz) in sea)
+                    {
+                        double d = (double)(sx - cx) * (sx - cx) + (double)(sz - cz) * (sz - cz);
+                        if (d < best)
+                        {
+                            best = d;
+                        }
+                    }
+
+                    result[z * InlandChunk + x] = (float)(Math.Sqrt(best) * InlandCell);
+                }
+            }
+
+            return result;
+        }
+
+        private static double Lerp(double a, double b, double t)
+        {
+            return a + (b - a) * t;
         }
 
         private double Raw(double x, double z)

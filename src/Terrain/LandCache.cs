@@ -43,7 +43,7 @@ namespace RealisticRivers.Terrain
                     world = world.Replace(bad, '_');
                 }
 
-                string signature = $"{seed}_{landformScale:0.###}_{pace}{(dryLand ? "d" : string.Empty)}{(plateCoasts ? "p" : string.Empty)}_v{LandVersion}".Replace(',', '.');
+                string signature = $"{seed}_{landformScale:0.###}_{pace}{(dryLand ? "d" : string.Empty)}{(plateCoasts ? "c" : string.Empty)}_v{LandVersion}".Replace(',', '.');
                 string folder = Path.Combine(sapi.GetOrCreateDataPath(Commands.RiversCommands.DataFolder), "Land", world + "_" + signature);
                 Directory.CreateDirectory(folder);
                 return new LandCache(sapi, folder);
