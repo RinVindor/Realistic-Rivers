@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -6,12 +7,15 @@ using Newtonsoft.Json;
 using RealisticRivers.Commands;
 using RealisticRivers.Core;
 using RealisticRivers.Gen;
+using RealisticRivers.Landscape;
 using RealisticRivers.Terrain;
 using RealisticRivers.Testing;
 using RealisticRivers.Vanilla;
 using Vintagestory.API.Common;
 using Vintagestory.API.Common.Entities;
+using Vintagestory.API.MathTools;
 using Vintagestory.API.Server;
+using Vintagestory.ServerMods;
 
 namespace RealisticRivers.Planner
 {
@@ -233,6 +237,7 @@ namespace RealisticRivers.Planner
 
             Tint = new RiverTint(sapi, Config.DebugTintRivers);
             Vanilla = new VanillaWater(sapi);
+            UsePlateOceans();
             Sampler = new TerrainSampler(Settings);
             Rocks = new RockSampler(Sampler);
             Ground = ChooseGround();
@@ -274,6 +279,41 @@ namespace RealisticRivers.Planner
             return settings;
         }
 
+        /// <summary>Whether this world is built on the mod's own land: locked with it, and the game's terrain step is there to replace.</summary>
+        private bool OnOwnLand => World.OwnTerrain && OwnTerrainSystem.TerrainStepIndex(sapi, out _) >= 0;
+
+        /// <summary>
+        /// On own-land worlds locked with <see cref="WorldRiverSettings.PlateCoasts"/>, the sea comes from the plates: the
+        /// planner's copies of the region maps read it, and it replaces the game's ocean generator, so the regions the
+        /// game makes from now on (which the terrain filler and the game's later steps read) have the same sea. This runs
+        /// while the world generators start, before any region is made.
+        /// </summary>
+        private void UsePlateOceans()
+        {
+            if (!World.PlateCoasts || !OnOwnLand)
+            {
+                return;
+            }
+
+            var forced = new List<(int X, int Z)>();
+            foreach (XZ cell in Settings.RequireLandAt)
+            {
+                forced.Add((cell.X, cell.Z));
+            }
+
+            var plates = new Plates(Settings.Seed, Settings.LandformScale);
+            Settings.PlateOceans = new Continents(plates, Settings.Seed, Settings.Landcover, Settings.OceanScaleMul, forced);
+            GenMaps maps = sapi.ModLoader.GetModSystem<GenMaps>();
+            if (maps != null)
+            {
+                maps.oceanGen = new PlateOceanLayer(Settings.Seed + 1873, Settings.PlateOceans);
+            }
+            else
+            {
+                sapi.Logger.Warning("[realisticrivers] The game's map generator was not found; the game's own ocean map will not match the coasts of the plates.");
+            }
+        }
+
         /// <summary>
         /// The mod's own land for worlds locked with it, if the game's terrain step is there for the filler to replace;
         /// otherwise the prediction of the game's terrain. An own-terrain world that falls back keeps its land unlowered:
@@ -281,13 +321,13 @@ namespace RealisticRivers.Planner
         /// </summary>
         private IGround ChooseGround()
         {
-            if (!World.OwnTerrain || OwnTerrainSystem.TerrainStepIndex(sapi, out _) < 0)
+            if (!OnOwnLand)
             {
                 return new VanillaGround(Sampler, erodible: !World.OwnTerrain);
             }
 
             var land = new SimulatedLand(Settings, World.LandPace, World.OceanCoasts, World.ValleyFloors);
-            land.World.Store = LandCache.For(sapi, Settings.Seed, Settings.LandformScale, World.LandPace, World.OceanCoasts);
+            land.World.Store = LandCache.For(sapi, Settings.Seed, Settings.LandformScale, World.LandPace, World.OceanCoasts, Settings.PlateOceans != null);
             return new OwnLandGround(Sampler, land, World.WavyCoasts, Config.EffectiveThreads());
         }
 

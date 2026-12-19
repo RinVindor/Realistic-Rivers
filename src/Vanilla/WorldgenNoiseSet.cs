@@ -38,7 +38,9 @@ namespace RealisticRivers.Vanilla
             NoiseClimate climateNoise = CreateClimateNoise(settings, mapSeed);
             ClimateGen = GenMaps.GetClimateMapGen(mapSeed + 1, climateNoise);
             UpheavalGen = GenMaps.GetGeoUpheavelMapGen(mapSeed + 873, TerraGenConfig.geoUpheavelMapScale);
-            OceanGen = GenMaps.GetOceanMapGen(mapSeed + 1873, settings.Landcover, TerraGenConfig.oceanMapScale, settings.OceanScaleMul, settings.RequireLandAt, settings.IsPre120World);
+            OceanGen = settings.PlateOceans != null
+                ? new PlateOceanLayer(mapSeed + 1873, settings.PlateOceans)
+                : GenMaps.GetOceanMapGen(mapSeed + 1873, settings.Landcover, TerraGenConfig.oceanMapScale, settings.OceanScaleMul, settings.RequireLandAt, settings.IsPre120World);
 
             // GenMaps.GetLandformMapGen(seed + 4) builds MapLayerLandforms(seed + 12); GetGeologicProvinceMapGen(seed + 3)
             // builds MapLayerGeoProvince(seed + 5).

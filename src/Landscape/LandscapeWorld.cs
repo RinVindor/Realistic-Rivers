@@ -97,6 +97,7 @@ namespace RealisticRivers.Landscape
         private readonly int seed;
         private readonly int pace;
         private readonly Plates plates;
+        private readonly Continents continents;
         private readonly SeaMask seaMask;
         private readonly ConcurrentDictionary<long, Lazy<Grid>> windows = new ConcurrentDictionary<long, Lazy<Grid>>();
         private readonly ConcurrentDictionary<long, Lazy<Grid>> tiles = new ConcurrentDictionary<long, Lazy<Grid>>();
@@ -126,8 +127,13 @@ namespace RealisticRivers.Landscape
         /// Tile land gets valley floors and side slopes shaped by distance to its streams (see <see cref="ValleyNetwork"/>).
         /// False gives the land of worlds made before 0.9.14.
         /// </param>
-        public LandscapeWorld(int seed, double landformScale, SeaMask seaMask, int pace = 1, bool dryLand = false, bool valleys = false)
+        /// <param name="continents">
+        /// The sea from the plates, on worlds that use it (see <see cref="Continents"/>): the land then rises at its
+        /// rate, slower deep inside continents (<see cref="Continents.UpliftShareAt"/>). Null gives the plates' rate everywhere, as on worlds made before 0.9.21.
+        /// </param>
+        public LandscapeWorld(int seed, double landformScale, SeaMask seaMask, int pace = 1, bool dryLand = false, bool valleys = false, Continents continents = null)
         {
+            this.continents = continents;
             this.seed = seed;
             Valleys = valleys;
             this.pace = Math.Max(1, pace);
@@ -451,10 +457,11 @@ namespace RealisticRivers.Landscape
                     double bx = originX + x * WideCell;
                     double bz = originZ + z * WideCell;
                     sim.IsSea[i] = sea[i];
-                    sim.Uplift[i] = (float)(UpliftPerStep * plates.UpliftAt(bx, bz));
+                    sim.Uplift[i] = (float)(UpliftPerStep * plates.UpliftAt(bx, bz) * (continents?.UpliftShareAt(bx, bz) ?? 1));
                     sim.Erodibility[i] = Erodibility(bx, bz);
                     double rough = ValueNoise.Sample(seed + 5, bx, bz, WideCell * 4) + 0.5 * ValueNoise.Sample(seed + 8, bx, bz, WideCell * 1.7);
-                    sim.Heights[i] = sim.IsSea[i] ? SeaFloor : (float)(2 + 40 * rough);
+                    // Inland, where the land rises slowly, the start is lower too: the little wear there would leave it standing.
+                    sim.Heights[i] = sim.IsSea[i] ? SeaFloor : (float)(2 + 40 * rough * (continents?.UpliftShareAt(bx, bz) ?? 1));
                     if (!sim.IsSea[i] && (x == 0 || z == 0 || x == n - 1 || z == n - 1))
                     {
                         // Water leaves the window at its edges as if a lowland lay beyond; the halo keeps that out of the owned area.
@@ -488,7 +495,7 @@ namespace RealisticRivers.Landscape
                     double bz = originZ + z * TileCell;
                     wide[i] = (float)WideAt(bx, bz);
                     sim.IsSea[i] = sea[i];
-                    sim.Uplift[i] = (float)(UpliftPerStep * plates.UpliftAt(bx, bz));
+                    sim.Uplift[i] = (float)(UpliftPerStep * plates.UpliftAt(bx, bz) * (continents?.UpliftShareAt(bx, bz) ?? 1));
                     sim.Erodibility[i] = Erodibility(bx, bz);
                     if (DryLand && !sea[i])
                     {
