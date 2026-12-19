@@ -442,7 +442,12 @@ namespace RealisticRivers.Commands
                 {
                     if (kind == LandformSearch.Kind.Fjord && land?.Glaciers != null)
                     {
-                        return $"No fjord within {radius / 1000} km of you. Fjords form only where ice-age glaciers reached the sea: cold coasts with mountains. Here the sea-level temperature is {land.Glaciers.SeaLevelTemperatureAt(pos.X, pos.Z):0.#} °C; they are common where it is below about 8 °C, so head towards the poles.";
+                        double temperature = land.Glaciers.SeaLevelTemperatureAt(pos.X, pos.Z);
+                        float line = land.Glaciers.IceLineAt(pos.X, pos.Z) * (float)(planner.Settings.MapSizeY / 256.0);
+                        string advice = temperature < 8
+                            ? $"It is cold enough here ({temperature:0.#} °C at sea level, ice-age snow line about {line:0} blocks above the sea), so look for a coast with mountains rising well above that line: glaciers form on high ground and need room to flow down to the sea. Flat or low coasts get none."
+                            : $"Here it is {temperature:0.#} °C at sea level; they are common where it is below about 8 °C, so head towards the poles.";
+                        return $"No fjord within {radius / 1000} km of you. Fjords form only where ice-age glaciers reached the sea: cold coasts with mountains. {advice}";
                     }
 
                     return $"No {kindName} within {radius / 1000} km of you; try a larger radius (up to 16).";
