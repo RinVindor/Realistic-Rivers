@@ -1,0 +1,63 @@
+# Realistic Rivers
+
+The words this mod uses for the land it plans on, the rivers it plans, and what it builds into each chunk.
+
+## Land
+
+**Ground**:
+The land rivers are planned on and chunks are filled from: for each column, its height, whether salt water stands there, and its rain. A world has exactly one, chosen when its **world settings** are locked: the **vanilla prediction** or **own land**.
+_Avoid_: terrain source, sampler, heights
+
+**Vanilla prediction**:
+The **ground** the game's own terrain step would build, worked out ahead of time without generating the chunk.
+_Avoid_: vanilla terrain, estimate, GenTerra heights
+
+**Own land**:
+The **ground** of worlds that use the mod's own terrain, grown by the landscape simulation and fitted to the game's sea.
+_Avoid_: simulated terrain, custom terrain, own terrain heights
+
+**Erosion**:
+Valleys cut into the **vanilla prediction** before rivers are planned. **Own land** has its valleys already and is not eroded.
+_Avoid_: reshaping, cut (for the whole process)
+
+## Rivers
+
+**Tile**:
+A square of the world, 16 km across by default, whose rivers are planned together and on their own.
+_Avoid_: region, area, plan
+
+**Routing grid**:
+The coarse grid over a **tile** on which flow is routed and drainage area summed, 64 blocks a cell by default.
+_Avoid_: planning grid cells, heightmap
+
+**Chain**:
+One unbranched stretch of river on the **routing grid**, from a source or a junction down to where it joins a larger river or reaches water.
+_Avoid_: segment, branch, reach
+
+**Planned point**:
+One point on a **chain**'s centre line, with everything the plan knows there: width, depth, water level, slope.
+_Avoid_: node, sample, path point (for the finished point)
+
+**Seam**:
+A **tile** edge, where neighbouring tiles' plans must agree about every river that crosses it.
+_Avoid_: border, tile boundary
+
+## Building
+
+**Column outcome**:
+What a planned river does to one block column: how high solid ground stays, how high water stands and of what kind, where the bed and any waterfall go, or that the column is left alone.
+_Avoid_: carve, column carve, column fill
+
+**Column fill**:
+Turning a column's **own land** height into rock and water in the terrain step. Not the same as a **column outcome**, which comes after it.
+_Avoid_: fill loop
+
+## Settings
+
+**World settings**:
+The river and land settings locked into a world the first time the mod runs in it, so new chunks keep meeting old ones.
+_Avoid_: config, mod settings (those are the file new worlds start from)
+
+**World feature**:
+One behaviour in the **world settings** that arrived in a given version, with the value worlds locked before that version keep.
+_Avoid_: flag, toggle, migration
