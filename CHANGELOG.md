@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.9.18
+- Rivers open into lakes. Where a river runs on across a lake's shallows to the real shore (the planned shore can be tens of blocks off), its banks were built up out of the lake floor as two thin strips of land, like the sea jetties 0.9.12 removed, so the river ran into the lake between them. Now only the channel is kept there, with its flowing water, and the lake stays around it. Worlds whose river settings were locked before 0.9.18 keep the strips (`OpenLakeMouths`).
+
 ## 0.9.17
 - Code tidying, no change to generation. Everything the river carver decides about one block column (the sea where a mouth opens, filling small ponds, banking own-land lakes, keeping or cutting ponds on the river's course, the channel and its banks, the kind of water, ice, where the bed is dressed and boulders and waterfalls go, and which columns are put back after the soil pass) is one column outcome (`ColumnOutcome`, see GLOSSARY.md), which names no blocks. The carver reads each column, asks for its outcome and writes it into the chunk. `ColumnCarve` is folded into it.
 - Unit tests cover the column outcome, including every channel column below sea level of a planned tile holding water and nothing being laid over salt water. A side-by-side run of the old and new carver on about 7 million generated columns, across random world settings, gave identical blocks, height maps and refill records.
