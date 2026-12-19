@@ -9,7 +9,7 @@ namespace RealisticRivers.Terrain
 {
     /// <summary>
     /// The mod's own land for the terrain filler: the simulated landscape (<see cref="LandscapeWorld"/>) with the sea
-    /// taken from the game's ocean map, fitted to the world's height, with a little block-scale roughness on top.
+    /// taken from the game's ocean map (made from the plates on worlds that use <see cref="Continents"/>), fitted to the world's height, with a little block-scale roughness on top.
     /// </summary>
     public sealed class SimulatedLand : IDisposable
     {
@@ -36,6 +36,7 @@ namespace RealisticRivers.Terrain
         private readonly double verticalScale;
         private readonly float oceanBlocksPerUnit;
         private readonly ThreadLocal<WorldgenNoiseSet> noiseSets;
+        private readonly Continents plateOceans;
 
         /// <param name="settings">The game's world generation settings, read by the river planner.</param>
         /// <param name="pace">Simulated time per tile step (see <see cref="Planner.WorldRiverSettings.LandPace"/>).</param>
@@ -51,6 +52,7 @@ namespace RealisticRivers.Terrain
             // The game scales its ocean value to blocks of depth by world height this way (integer division included).
             oceanBlocksPerUnit = mapSizeY / 256 * 0.33333f;
             noiseSets = new ThreadLocal<WorldgenNoiseSet>(() => new WorldgenNoiseSet(settings), false);
+            plateOceans = settings.PlateOceans;
             World = new LandscapeWorld(settings.Seed, settings.LandformScale, SeaMask, pace, oceanCoasts, valleyFloors);
             Pace = pace;
         }
@@ -132,7 +134,7 @@ namespace RealisticRivers.Terrain
             WorldgenNoiseSet noise = noiseSets.Value;
             int scale = TerraGenConfig.oceanMapScale;
             var sea = new bool[size * size];
-            if (step <= 4 * scale)
+            if (step <= 4 * scale && plateOceans == null)
             {
                 // Fine grids: one pass of the game's ocean generator over the whole square, then pick the sample points.
                 int startX = (int)Math.Floor(originX / scale);
@@ -152,7 +154,8 @@ namespace RealisticRivers.Terrain
                 return sea;
             }
 
-            // Coarse grids: the generator at each sample point alone, which is far less work than the whole square.
+            // Coarse grids, and the plates' sea at any spacing: the generator at each sample point alone, which is far less
+            // work than the whole square (the plates' sea has no blur, so a cell alone gives the same value).
             for (int z = 0; z < size; z++)
             {
                 for (int x = 0; x < size; x++)
