@@ -40,6 +40,7 @@ those first.
 | `src/Testing/` | In-game test runs that generate land and measure what was really built, plus the automatic test mode. |
 | `resources/` | `modinfo.json` and assets (`resources/assets/realisticrivers/`). |
 | `tools/` | `check_standards.py` and scripts that generate textures and block variants. |
+| `tests/` | Unit tests for `src/Core` and `src/Landscape` (not part of the mod build). |
 
 ### Data flow (one new chunk)
 
@@ -75,11 +76,23 @@ python3 tools/check_standards.py
 dotnet format RealisticRivers.csproj --verify-no-changes
 ```
 
-There is no unit test project and no CI; both checks are run by hand.
+There is no CI; both checks are run by hand.
 
 ## Testing
 
-Testing is in game, on a dedicated server with its own data folder:
+**Unit tests** cover the code that needs no game (`src/Core` and `src/Landscape`, compiled straight into the test
+project, so no Vintage Story install is needed):
+
+```
+dotnet test tests/RealisticRivers.Tests
+```
+
+They check the guarantees the rest of the mod leans on: flow routing drains every cell downhill to an outlet, river
+size grows with drainage area, water never rises downstream, chains come after the chain they join, valleys only
+lower the ground, and own land is the same whatever order and thread it is read on. Add a test when you change one of
+those guarantees. The test project is excluded from the mod build.
+
+**In-game testing** runs on a dedicated server with its own data folder:
 
 - `/realisticrivers testrun [radius] [minWidth] [target]` generates the land around a chosen river and writes a map
   (built blocks with the plan over it), a text report and a CSV to `VintagestoryData/RealisticRivers/`. Targets
@@ -113,14 +126,14 @@ Testing is in game, on a dedicated server with its own data folder:
 
 ## Known open issues (as of 0.9.x)
 
-- **Speed (top priority).** New areas on own terrain are slow: each ~98 km simulation window takes about 8 to 11 s,
-  each 16 km simulated tile 12 to 17 s, and the first planned river tile waits for about nine simulated tiles. Chunk
-  generation stalls behind this, which can show as "host not responding" on a client. Goal is about 10x faster:
-  measure per stage first, then cut (sampling `LandscapeWorld` per cell with blending is a known hot spot).
+- **Speed.** 0.9.8 cut each 16 km simulated tile to about 3 s and each ~98 km window to about 5 s, and built land is
+  now kept on disk. The first planned river tile in a new area still waits for about nine simulated tiles, so the
+  first chunks there are slow. Measure per stage before cutting further (sampling `LandscapeWorld` per cell with
+  blending is a known hot spot).
 - **Seams on own land.** Visible straight seams where simulated tiles or windows blend (rough on one side, smooth on
   the other; sea-floor depth steps); land that differs between neighbouring chunks.
-- **Coasts.** Stair-stepped shorelines that follow coarse ocean-map cells; rivers that run along the shore before
-  entering the sea; strips of bank land continuing into the sea at river mouths.
+- **Coasts.** Rivers that run along the shore before entering the sea. (Stair-stepped and straight shorelines were
+  fixed in 0.9.9 and 0.9.10, and strips of bank land running into the sea at river mouths in 0.9.12.)
 - **Blocky surface patches** (sand, gravel, rock bands) with straight edges, likely vanilla per-region maps applied
   over own-terrain heights.
 - **Dry columns.** A few single columns mid-channel stay dry on the largest rivers (cause not yet found).
