@@ -2,3 +2,8 @@ bin/
 obj/
 .vs/
 *.user
+
+# Local dev notes for AI agents; kept on the developer machine, never committed (standards Q10).
+AGENTS.md
+HANDOFF.md
+RECOVERY.md
