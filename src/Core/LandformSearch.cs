@@ -78,7 +78,8 @@ namespace RealisticRivers.Core
         /// <param name="size">Cells along a side.</param>
         /// <param name="room">Blocks between sea level and the top of the world.</param>
         /// <param name="kind">What to look for.</param>
-        public static (int X, int Z)? Nearest(float[] heights, bool[] wet, int size, int room, Kind kind)
+        /// <param name="allowed">Cells that may be chosen, or null for any (fjords: only the fjords' own water, not the open sea's).</param>
+        public static (int X, int Z)? Nearest(float[] heights, bool[] wet, int size, int room, Kind kind, bool[] allowed = null)
         {
             int centre = size / 2;
             (int X, int Z)? best = null;
@@ -94,7 +95,7 @@ namespace RealisticRivers.Core
                     }
 
                     double distance = (x - centre) * (x - centre) + (z - centre) * (z - centre);
-                    if (distance >= bestDistance || !Matches(heights, wet, size, room, kind, x, z))
+                    if (distance >= bestDistance || (allowed != null && !allowed[z * size + x]) || !Matches(heights, wet, size, room, kind, x, z))
                     {
                         continue;
                     }

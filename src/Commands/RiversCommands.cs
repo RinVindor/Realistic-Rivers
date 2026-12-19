@@ -417,34 +417,77 @@ namespace RealisticRivers.Commands
                 ground.Prepare(originX, originZ, originX + (size - 1) * GotoStep, originZ + (size - 1) * GotoStep);
                 var heights = new float[size * size];
                 var wet = new bool[size * size];
+
+                // A fjord is the drowned glacial valley itself, not any narrow arm of the open sea.
+                RealisticRivers.Landscape.LandscapeWorld land = (ground as RealisticRivers.Terrain.OwnLandGround)?.Land.World;
+                bool[] fjordWater = kind == LandformSearch.Kind.Fjord ? new bool[size * size] : null;
                 System.Threading.Tasks.Parallel.For(0, size, z =>
                 {
                     for (int x = 0; x < size; x++)
                     {
-                        GroundColumn column = ground.At(originX + x * GotoStep, originZ + z * GotoStep);
+                        int cx = originX + x * GotoStep;
+                        int cz = originZ + z * GotoStep;
+                        GroundColumn column = ground.At(cx, cz);
                         heights[z * size + x] = column.Height - ground.SeaLevel;
                         wet[z * size + x] = column.SaltWater && column.Height < ground.SeaLevel;
+                        if (fjordWater != null && wet[z * size + x])
+                        {
+                            fjordWater[z * size + x] = land.ShapedWithFjords(cx, cz).Fjord > 0.25;
+                        }
                     }
                 });
 
-                (int X, int Z)? found = LandformSearch.Nearest(heights, wet, size, planner.Settings.MapSizeY - ground.SeaLevel, kind);
+                (int X, int Z)? found = LandformSearch.Nearest(heights, wet, size, planner.Settings.MapSizeY - ground.SeaLevel, kind, fjordWater);
                 if (found == null)
                 {
-                    return $"No {kindName} within {radius / 1000} km of you; try a larger radius (up to 16).";
-                }
+                    if (kind == LandformSearch.Kind.Fjord && land?.Glaciers != null)
+                    {
+                        return $"No fjord within {radius / 1000} km of you. Fjords form only where ice-age glaciers reached the sea: cold coasts with mountains. Here the sea-level temperature is {land.Glaciers.SeaLevelTemperatureAt(pos.X, pos.Z):0.#} °C; they are common where it is below about 8 °C, so head towards the poles.";
+                    }
 
-                if (kind == LandformSearch.Kind.Fjord)
-                {
-                    // Stand on the shore, not in the water.
-                    found = LandformSearch.NearestDry(heights, wet, size, found.Value.X, found.Value.Z) ?? found;
+                    return $"No {kindName} within {radius / 1000} km of you; try a larger radius (up to 16).";
                 }
 
                 int bx = originX + found.Value.X * GotoStep;
                 int bz = originZ + found.Value.Z * GotoStep;
+                string about = string.Empty;
+                if (kind == LandformSearch.Kind.Fjord)
+                {
+                    // The search grid is 64 blocks: the nearest dry grid point can be high up a fjord's wall. Walk from the
+                    // water towards it block by block and stand at the first dry column, at the water's edge.
+                    int waterX = bx;
+                    int waterZ = bz;
+                    int depth = ground.SeaLevel - ground.At(waterX, waterZ).Height;
+                    (int X, int Z)? dry = LandformSearch.NearestDry(heights, wet, size, found.Value.X, found.Value.Z);
+                    if (dry != null)
+                    {
+                        int dryX = originX + dry.Value.X * GotoStep;
+                        int dryZ = originZ + dry.Value.Z * GotoStep;
+                        double length = Math.Sqrt((double)(dryX - waterX) * (dryX - waterX) + (double)(dryZ - waterZ) * (dryZ - waterZ));
+                        bx = dryX;
+                        bz = dryZ;
+                        for (int k = 1; k <= (int)length; k++)
+                        {
+                            int sx = waterX + (int)Math.Round((dryX - waterX) * k / length);
+                            int sz = waterZ + (int)Math.Round((dryZ - waterZ) * k / length);
+                            GroundColumn column = ground.At(sx, sz);
+                            if (column.Height >= ground.SeaLevel && !column.SaltWater)
+                            {
+                                bx = sx;
+                                bz = sz;
+                                break;
+                            }
+                        }
+
+                        string side = Math.Abs(waterX - bx) > Math.Abs(waterZ - bz) ? (waterX > bx ? "east" : "west") : (waterZ > bz ? "south" : "north");
+                        about = $" The water is to your {side}, {depth} blocks deep there.";
+                    }
+                }
+
                 int groundY = ground.At(bx, bz).Height;
                 target = new Vec3d(bx + 0.5, groundY + 2, bz + 0.5);
                 double distance = Math.Sqrt((double)(bx - pos.X) * (bx - pos.X) + (double)(bz - pos.Z) * (bz - pos.Z));
-                return $"Teleporting {distance / 1000:0.#} km to a {kindName}{(kind == LandformSearch.Kind.Valley ? " floor" : kind == LandformSearch.Kind.Mountain ? " summit" : kind == LandformSearch.Kind.Fjord ? " shore" : string.Empty)} at x {bx}, z {bz}, ground y {groundY}. If the land there is not generated yet it is made as it loads.";
+                return $"Teleporting {distance / 1000:0.#} km to a {kindName}{(kind == LandformSearch.Kind.Valley ? " floor" : kind == LandformSearch.Kind.Mountain ? " summit" : kind == LandformSearch.Kind.Fjord ? " shore" : string.Empty)} at x {bx}, z {bz}, ground y {groundY}. If the land there is not generated yet it is made as it loads.{about}";
             }, message =>
             {
                 Reply(player, groupId, message);
