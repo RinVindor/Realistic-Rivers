@@ -95,7 +95,7 @@ namespace RealisticRivers.Terrain
 
             blocks = GlobalConfig.GetInstance(sapi);
             story = new StoryAreas(sapi);
-            land = new SimulatedLand(planner.Settings, world.LandPace, world.OceanCoasts);
+            land = new SimulatedLand(planner.Settings, world.LandPace, world.OceanCoasts, world.ValleyFloors);
             land.World.Store = LandCache.For(sapi, planner.Settings.Seed, planner.Settings.LandformScale, world.LandPace, world.OceanCoasts);
             terrainPass[index] = OnChunkColumnGen;
 

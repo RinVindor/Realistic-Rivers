@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.14
+- Valleys on the mod's own land get floors and side slopes. The streams the land drains along are traced as smoothed lines, and ground near each line is lowered toward the stream by its distance from the line: a floor that widens with the stream's size and is wider on gentle reaches (several channel widths for a large lowland river, almost none on a steep mountain stream), then valley sides that rise to meet the hillsides. Ground is only lowered, never raised, and leaves no closed hollows.
+- Valleys and ridges no longer run dead straight along the land's 64-block grid for kilometres: the land is read at gently shifted positions (up to about 140 blocks), which bends them into curves. Rivers are planned on the same land.
+- Block-scale roughness stays off valley floors and grows with height above them, with a little ridge detail on high ground.
+- New config setting `OwnLandPondFixes` (on), for testing: off leaves the game's ponds and lakes beside rivers as the game makes them on new own-terrain worlds.
+- Own-terrain worlds whose river settings were locked before 0.9.14 keep their land.
+
 ## 0.9.13
 - River test report: the sea where a river opens into it no longer counts as a pond left open to the river. Generation unchanged from 0.9.12.
 
