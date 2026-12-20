@@ -148,25 +148,41 @@ namespace RealisticRivers.Testing
             centreZ = z;
             playerPos = player;
             seaLevel = api.World.SeaLevel;
+            if (explored)
+            {
+                // The game answers region tests only asynchronously once the world runs, so the search goes in waves.
+                FindExploredRegions(x, z, regions =>
+                {
+                    if (regions.Count == 0)
+                    {
+                        regions.Add((x / api.WorldManager.RegionSize, z / api.WorldManager.RegionSize));
+                    }
+
+                    Begin(regions);
+                });
+                return;
+            }
+
+            Begin(null);
+        }
+
+        private void Begin(List<(int X, int Z)> regions)
+        {
+            int x = centreX;
+            int z = centreZ;
             int firstChunkX = Math.Max(0, (x - radius) / ChunkSize);
             int firstChunkZ = Math.Max(0, (z - radius) / ChunkSize);
             int lastChunkX = Math.Min(api.World.BlockAccessor.MapSizeX / ChunkSize - 1, (x + radius - 1) / ChunkSize);
             int lastChunkZ = Math.Min(api.World.BlockAccessor.MapSizeZ / ChunkSize - 1, (z + radius - 1) / ChunkSize);
-            List<(int X, int Z)> regions = null;
             int chunksPerRegion = api.WorldManager.RegionSize / ChunkSize;
-            if (explored)
+            if (regions != null)
             {
-                regions = ExploredRegions(x, z);
-                if (regions.Count == 0)
-                {
-                    regions.Add((x / api.WorldManager.RegionSize, z / api.WorldManager.RegionSize));
-                }
-
                 firstChunkX = regions.Min(r => r.X) * chunksPerRegion;
                 firstChunkZ = regions.Min(r => r.Z) * chunksPerRegion;
                 lastChunkX = (regions.Max(r => r.X) + 1) * chunksPerRegion - 1;
                 lastChunkZ = (regions.Max(r => r.Z) + 1) * chunksPerRegion - 1;
             }
+
             originX = firstChunkX * ChunkSize;
             originZ = firstChunkZ * ChunkSize;
             side = Math.Max(lastChunkX - firstChunkX + 1, lastChunkZ - firstChunkZ + 1) * ChunkSize;
@@ -271,28 +287,32 @@ namespace RealisticRivers.Testing
         }
 
         /// <summary>
-        /// The map regions the save holds around the world spawn, the online players and a start position, spreading
-        /// from each one found to those up to <see cref="ExploredGapRegions"/> away.
+        /// Finds the map regions the save holds around the world spawn, the online players and a start position,
+        /// spreading from each one found to those up to <see cref="ExploredGapRegions"/> away, and hands them to
+        /// <paramref name="onFound"/> on the main thread.
         /// </summary>
-        private List<(int X, int Z)> ExploredRegions(int x, int z)
+        private void FindExploredRegions(int x, int z, Action<List<(int X, int Z)>> onFound)
         {
             int regionSize = api.WorldManager.RegionSize;
             int regionsX = api.World.BlockAccessor.MapSizeX / regionSize;
             int regionsZ = api.World.BlockAccessor.MapSizeZ / regionSize;
             var seen = new HashSet<long>();
             var found = new List<(int X, int Z)>();
-            var queue = new Queue<(int X, int Z)>();
-            void Look(int regionX, int regionZ)
-            {
-                if (regionX < 0 || regionZ < 0 || regionX >= regionsX || regionZ >= regionsZ || seen.Count >= MaxExploredRegions || !seen.Add(Key(regionX, regionZ)))
-                {
-                    return;
-                }
+            var wave = new List<(int X, int Z)>();
 
-                if (api.WorldManager.BlockingTestMapRegionExists(regionX, regionZ))
+            void Around(int regionX, int regionZ)
+            {
+                for (int dz = -ExploredGapRegions; dz <= ExploredGapRegions; dz++)
                 {
-                    found.Add((regionX, regionZ));
-                    queue.Enqueue((regionX, regionZ));
+                    for (int dx = -ExploredGapRegions; dx <= ExploredGapRegions; dx++)
+                    {
+                        int rx = regionX + dx;
+                        int rz = regionZ + dz;
+                        if (rx >= 0 && rz >= 0 && rx < regionsX && rz < regionsZ && seen.Count < MaxExploredRegions && seen.Add(Key(rx, rz)))
+                        {
+                            wave.Add((rx, rz));
+                        }
+                    }
                 }
             }
 
@@ -313,28 +333,64 @@ namespace RealisticRivers.Testing
 
             foreach ((double startX, double startZ) in starts)
             {
-                for (int dz = -ExploredGapRegions; dz <= ExploredGapRegions; dz++)
-                {
-                    for (int dx = -ExploredGapRegions; dx <= ExploredGapRegions; dx++)
-                    {
-                        Look((int)(startX / regionSize) + dx, (int)(startZ / regionSize) + dz);
-                    }
-                }
+                Around((int)(startX / regionSize), (int)(startZ / regionSize));
             }
 
-            while (queue.Count > 0)
+            void TestWave()
             {
-                (int regionX, int regionZ) = queue.Dequeue();
-                for (int dz = -ExploredGapRegions; dz <= ExploredGapRegions; dz++)
+                if (finished)
                 {
-                    for (int dx = -ExploredGapRegions; dx <= ExploredGapRegions; dx++)
+                    return;
+                }
+
+                if (wave.Count == 0)
+                {
+                    onFound(found);
+                    return;
+                }
+
+                List<(int X, int Z)> testing = wave.ToList();
+                wave.Clear();
+                var hits = new ConcurrentQueue<(int X, int Z)>();
+                int answered = 0;
+                void Answer((int X, int Z) region, bool exists)
+                {
+                    if (exists)
                     {
-                        Look(regionX + dx, regionZ + dz);
+                        hits.Enqueue(region);
+                    }
+
+                    lastProgress = DateTime.UtcNow;
+                    if (Interlocked.Increment(ref answered) == testing.Count)
+                    {
+                        api.Event.EnqueueMainThreadTask(() =>
+                        {
+                            foreach ((int X, int Z) hit in hits)
+                            {
+                                found.Add(hit);
+                                Around(hit.X, hit.Z);
+                            }
+
+                            TestWave();
+                        }, "realisticrivers-worldmap");
+                    }
+                }
+
+                foreach ((int X, int Z) region in testing)
+                {
+                    (int X, int Z) captured = region;
+                    if (api.WorldManager.GetMapRegion(region.X, region.Z) != null)
+                    {
+                        Answer(captured, true);
+                    }
+                    else
+                    {
+                        api.WorldManager.TestMapRegionExists(region.X, region.Z, exists => Answer(captured, exists));
                     }
                 }
             }
 
-            return found;
+            TestWave();
         }
 
         private void StartBatches(List<(int X, int Z)> toRead)
