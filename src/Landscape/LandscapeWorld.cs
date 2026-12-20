@@ -111,6 +111,7 @@ namespace RealisticRivers.Landscape
 
         private readonly int seed;
         private readonly int pace;
+        private readonly int widePace;
         private readonly Plates plates;
         private readonly Continents continents;
         private readonly SeaMask seaMask;
@@ -134,9 +135,9 @@ namespace RealisticRivers.Landscape
         /// Simulated time per tile step, as a multiple of the original step: tiles run this many times fewer steps, each
         /// this many times longer. The implicit stream power update is stable at any step length and has the same balance
         /// of rising and wearing, and tiles only add detail finer than about 1 km to the wide layer, so the land stays
-        /// within a few blocks of the step-by-step result. The wide layer keeps its original steps: its larger valleys
-        /// are still growing when it stops, and longer steps there would make them shallower. 1 gives the land of worlds
-        /// made before 0.9.8.
+        /// within a few blocks of the step-by-step result. The wide layer has its own pace (<paramref name="widePace"/>):
+        /// its larger valleys are still growing when it stops, so longer steps there leave them a little shallower. 1
+        /// gives the land of worlds made before 0.9.8.
         /// </param>
         /// <param name="valleys">
         /// Tile land gets valley floors and side slopes shaped by distance to its streams (see <see cref="ValleyNetwork"/>).
@@ -165,9 +166,17 @@ namespace RealisticRivers.Landscape
         /// and deep where the ice-age glaciers were, a few in lake districts elsewhere, and a lake's surface is level to
         /// its shores. False gives the land of worlds made before 0.9.27: every hollow silted up.
         /// </param>
-        public LandscapeWorld(int seed, double landformScale, SeaMask seaMask, int pace = 1, bool dryLand = false, bool valleys = false, Continents continents = null, Bedrock bedrock = null, Glaciers glaciers = null, bool sediment = false, bool lakes = false)
+        /// <param name="widePace">
+        /// As <paramref name="pace"/>, for the wide windows: they run this many times fewer, longer steps. Their ranges,
+        /// valleys and rivers stay where they were, and the land stays within a few blocks of the step-by-step result
+        /// (offline previews over 60 km: 1.5 to 2.5 blocks apart on average, the middle of the land and the peaks a
+        /// block or two higher, as the larger valleys are still a little shallower when the run stops); a window builds
+        /// in about a quarter of the time at 6. 1 gives the land of worlds made before 0.9.28.
+        /// </param>
+        public LandscapeWorld(int seed, double landformScale, SeaMask seaMask, int pace = 1, bool dryLand = false, bool valleys = false, Continents continents = null, Bedrock bedrock = null, Glaciers glaciers = null, bool sediment = false, bool lakes = false, int widePace = 1)
         {
             Lakes = lakes;
+            this.widePace = Math.Max(1, widePace);
             Sediment = sediment;
             Glaciers = glaciers;
             this.continents = continents;
@@ -680,15 +689,15 @@ namespace RealisticRivers.Landscape
             return entry.Value;
         }
 
-        private Grid BuildWindow(int wx, int wz)
+        /// <summary>A wide window's simulation as it starts: sea, uplift, rock, ice line, starting heights and pinned edges.</summary>
+        private LandscapeSimulation WindowStart(int n, double originX, double originZ)
         {
-            var clock = System.Diagnostics.Stopwatch.StartNew();
-            int n = WideCore + 2 * WideHalo;
-            double originX = ((double)wx * WideCore - WideHalo) * WideCell;
-            double originZ = ((double)wz * WideCore - WideHalo) * WideCell;
             var sim = new LandscapeSimulation(n, n, WideCell);
             bool[] sea = seaMask(originX, originZ, WideCell, n);
-            for (int z = 0; z < n; z++)
+            sim.IceLine = Glaciers == null ? null : new float[n * n];
+
+            // Every corner's start is its own, so rows are set up side by side.
+            System.Threading.Tasks.Parallel.For(0, n, z =>
             {
                 for (int x = 0; x < n; x++)
                 {
@@ -698,9 +707,8 @@ namespace RealisticRivers.Landscape
                     sim.IsSea[i] = sea[i];
                     sim.Uplift[i] = (float)(UpliftPerStep * plates.UpliftAt(bx, bz) * (continents?.UpliftShareAt(bx, bz) ?? 1));
                     sim.Erodibility[i] = Erodibility(bx, bz, false);
-                    if (Glaciers != null)
+                    if (sim.IceLine != null)
                     {
-                        sim.IceLine ??= new float[n * n];
                         sim.IceLine[i] = Glaciers.IceLineAt(bx, bz);
                     }
 
@@ -714,9 +722,20 @@ namespace RealisticRivers.Landscape
                         sim.Heights[i] = 5;
                     }
                 }
-            }
+            });
 
-            Run(sim, WideSteps, WideDiffusion, 0.05, 1);
+            return sim;
+        }
+
+        private Grid BuildWindow(int wx, int wz)
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            int n = WideCore + 2 * WideHalo;
+            double originX = ((double)wx * WideCore - WideHalo) * WideCell;
+            double originZ = ((double)wz * WideCore - WideHalo) * WideCell;
+            LandscapeSimulation sim = WindowStart(n, originX, originZ);
+            float[] uplift = (float[])sim.Uplift.Clone();
+            Run(sim, WideSteps, WideDiffusion, 0.05, widePace);
             float[] fjords = null;
             if (Glaciers != null)
             {
@@ -737,7 +756,7 @@ namespace RealisticRivers.Landscape
                     water[i] = sim.IsSea[i] || (fjords != null && fjords[i] > 0);
                 }
 
-                alluvium = Landscape.Sediment.Deposit(n, n, WideCell, sim.Heights, sim.Uplift, water, sim.Pinned, Incision);
+                alluvium = Landscape.Sediment.Deposit(n, n, WideCell, sim.Heights, uplift, water, sim.Pinned, Incision);
             }
 
             Interlocked.Increment(ref windowsBuilt);
@@ -756,7 +775,10 @@ namespace RealisticRivers.Landscape
             float[] alluvium = Sediment ? new float[n * n] : null;
             var sim = new LandscapeSimulation(n, n, TileCell);
             bool[] sea = seaMask(originX, originZ, TileCell, n);
-            for (int z = 0; z < n; z++)
+            sim.IceLine = Glaciers == null ? null : new float[n * n];
+
+            // Each corner reads only its own place, so rows are read side by side (here and below).
+            System.Threading.Tasks.Parallel.For(0, n, z =>
             {
                 for (int x = 0; x < n; x++)
                 {
@@ -775,9 +797,8 @@ namespace RealisticRivers.Landscape
                     sim.IsSea[i] = sea[i];
                     sim.Uplift[i] = (float)(UpliftPerStep * plates.UpliftAt(bx, bz) * (continents?.UpliftShareAt(bx, bz) ?? 1));
                     sim.Erodibility[i] = Erodibility(bx, bz, true);
-                    if (Glaciers != null)
+                    if (sim.IceLine != null)
                     {
-                        sim.IceLine ??= new float[n * n];
                         sim.IceLine[i] = Glaciers.IceLineAt(bx, bz);
                     }
                     if (DryLand && !sea[i] && !fjord[i])
@@ -785,9 +806,9 @@ namespace RealisticRivers.Landscape
                         wide[i] = Math.Max(wide[i], DryLandFloor);
                     }
                 }
-            }
+            });
 
-            for (int z = 0; z < n; z++)
+            System.Threading.Tasks.Parallel.For(0, n, z =>
             {
                 for (int x = 0; x < n; x++)
                 {
@@ -813,7 +834,7 @@ namespace RealisticRivers.Landscape
                         sim.Heights[i] = wide[i];
                     }
                 }
-            }
+            });
 
             Run(sim, TileSteps, TileDiffusion, 0.05, pace);
             float[] ice = sim.Ice;

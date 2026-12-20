@@ -57,7 +57,8 @@ namespace RealisticRivers.Terrain
         /// </param>
         /// <param name="wavyCoasts">The ocean map is read through <see cref="OceanWarp"/> (see <see cref="Planner.WorldRiverSettings.WavyCoasts"/>).</param>
         /// <param name="lakes">Lakes above sea level (see <see cref="Planner.WorldRiverSettings.RaisedLakes"/>).</param>
-        public SimulatedLand(VanillaWorldgenSettings settings, int pace, bool oceanCoasts, bool valleyFloors = false, bool plateRock = false, bool fjords = false, bool tallLand = false, bool sediment = false, bool waveCoasts = false, bool wavyCoasts = false, bool lakes = false)
+        /// <param name="widePace">Simulated time per wide window step (see <see cref="Planner.WorldRiverSettings.WidePace"/>).</param>
+        public SimulatedLand(VanillaWorldgenSettings settings, int pace, bool oceanCoasts, bool valleyFloors = false, bool plateRock = false, bool fjords = false, bool tallLand = false, bool sediment = false, bool waveCoasts = false, bool wavyCoasts = false, bool lakes = false, int widePace = 1)
         {
             this.wavyCoasts = wavyCoasts;
             this.tallLand = tallLand;
@@ -72,7 +73,7 @@ namespace RealisticRivers.Terrain
             plateOceans = settings.PlateOceans;
             Bedrock bedrock = plateRock ? new Bedrock(new Plates(settings.Seed, settings.LandformScale), settings.PlateOceans, settings.Seed) : null;
             Glaciers glaciers = fjords ? new Glaciers(SeaLevelTemperature, verticalScale, tallLand) : null;
-            World = new LandscapeWorld(settings.Seed, settings.LandformScale, SeaMask, pace, oceanCoasts, valleyFloors, settings.PlateOceans, bedrock, glaciers, sediment, lakes);
+            World = new LandscapeWorld(settings.Seed, settings.LandformScale, SeaMask, pace, oceanCoasts, valleyFloors, settings.PlateOceans, bedrock, glaciers, sediment, lakes, widePace);
             Pace = pace;
             if (waveCoasts && plateOceans != null)
             {
@@ -274,16 +275,18 @@ namespace RealisticRivers.Terrain
             }
 
             // Coarse grids, and the plates' sea at any spacing: the generator at each sample point alone, which is far less
-            // work than the whole square (the plates' sea has no blur, so a cell alone gives the same value).
-            for (int z = 0; z < size; z++)
+            // work than the whole square (the plates' sea has no blur, so a cell alone gives the same value). Each point
+            // stands alone, so rows are read side by side, each thread with its own generator.
+            System.Threading.Tasks.Parallel.For(0, size, z =>
             {
+                WorldgenNoiseSet rowNoise = noiseSets.Value;
                 for (int x = 0; x < size; x++)
                 {
                     int cx = (int)Math.Floor((originX + (double)x * step) / scale);
                     int cz = (int)Math.Floor((originZ + (double)z * step) / scale);
-                    sea[z * size + x] = noise.OceanGen.GenLayer(cx, cz, 1, 1)[0] * oceanBlocksPerUnit > SeaDepthBlocks;
+                    sea[z * size + x] = rowNoise.OceanGen.GenLayer(cx, cz, 1, 1)[0] * oceanBlocksPerUnit > SeaDepthBlocks;
                 }
-            }
+            });
 
             return sea;
         }

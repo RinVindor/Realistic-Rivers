@@ -143,37 +143,71 @@ namespace RealisticRivers.Core
             int count = width * height;
             open.Clear();
             int orderCount = 0;
-            for (int i = 0; i < count; i++)
+            for (int z = 0, i = 0; z < height; z++)
             {
-                int x = i % width;
-                int z = i / width;
-                bool edge = x == 0 || z == 0 || x == width - 1 || z == height - 1;
-                if ((isOutlet != null && isOutlet[i]) || (edgesAreOutlets && edge))
+                bool edgeRow = z == 0 || z == height - 1;
+                for (int x = 0; x < width; x++, i++)
                 {
-                    visited[i] = true;
-                    receivers[i] = NoReceiver;
-                    filledHeights[i] = heights[i];
-                    open.Enqueue(i, heights[i]);
+                    bool edge = edgeRow || x == 0 || x == width - 1;
+                    if ((isOutlet != null && isOutlet[i]) || (edgesAreOutlets && edge))
+                    {
+                        visited[i] = true;
+                        receivers[i] = NoReceiver;
+                        filledHeights[i] = heights[i];
+                    }
                 }
+            }
+
+            // Outlets among outlets only (open sea far from the coast) reach no other cell, so they need no turn in the
+            // queue: they go first in the order, and every other cell keeps its place relative to the rest.
+            for (int z = 0, i = 0; z < height; z++)
+            {
+                for (int x = 0; x < width; x++, i++)
+                {
+                    if (!visited[i])
+                    {
+                        continue;
+                    }
+
+                    if (AmongOutlets(width, height, x, z, visited))
+                    {
+                        order[orderCount++] = i;
+                    }
+                    else
+                    {
+                        open.Enqueue(i, heights[i]);
+                    }
+                }
+            }
+
+            // Neighbour offsets in the same order as NeighbourX and NeighbourZ, so cells are reached in the same order.
+            Span<int> offsets = stackalloc int[8];
+            for (int direction = 0; direction < offsets.Length; direction++)
+            {
+                offsets[direction] = NeighbourZ[direction] * width + NeighbourX[direction];
             }
 
             while (open.Count > 0)
             {
                 int cell = open.Dequeue();
                 order[orderCount++] = cell;
-                int cellX = cell % width;
                 int cellZ = cell / width;
+                int cellX = cell - cellZ * width;
                 float cellHeight = filledHeights[cell];
-                for (int direction = 0; direction < NeighbourX.Length; direction++)
+                bool inside = cellX > 0 && cellZ > 0 && cellX < width - 1 && cellZ < height - 1;
+                for (int direction = 0; direction < offsets.Length; direction++)
                 {
-                    int nx = cellX + NeighbourX[direction];
-                    int nz = cellZ + NeighbourZ[direction];
-                    if (nx < 0 || nz < 0 || nx >= width || nz >= height)
+                    if (!inside)
                     {
-                        continue;
+                        int nx = cellX + NeighbourX[direction];
+                        int nz = cellZ + NeighbourZ[direction];
+                        if (nx < 0 || nz < 0 || nx >= width || nz >= height)
+                        {
+                            continue;
+                        }
                     }
 
-                    int neighbour = nz * width + nx;
+                    int neighbour = cell + offsets[direction];
                     if (visited[neighbour])
                     {
                         continue;
@@ -183,7 +217,8 @@ namespace RealisticRivers.Core
                     receivers[neighbour] = cell;
 
                     // Higher ground keeps its height; lower ground is filled to just above this cell, so water runs away from the spill point.
-                    float level = heights[neighbour] > cellHeight ? heights[neighbour] : MathF.BitIncrement(cellHeight);
+                    float ground = heights[neighbour];
+                    float level = ground > cellHeight ? ground : MathF.BitIncrement(cellHeight);
                     filledHeights[neighbour] = level;
                     open.Enqueue(neighbour, level);
                 }
@@ -198,6 +233,22 @@ namespace RealisticRivers.Core
                     order[orderCount++] = i;
                 }
             }
+        }
+
+        /// <summary>Whether every neighbour of a cell inside the grid is already reached (an outlet).</summary>
+        private static bool AmongOutlets(int width, int height, int x, int z, bool[] visited)
+        {
+            for (int direction = 0; direction < NeighbourX.Length; direction++)
+            {
+                int nx = x + NeighbourX[direction];
+                int nz = z + NeighbourZ[direction];
+                if (nx >= 0 && nz >= 0 && nx < width && nz < height && !visited[nz * width + nx])
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         /// <summary>Sums each cell's own contribution into every cell downstream of it.</summary>
@@ -363,8 +414,8 @@ namespace RealisticRivers.Core
         {
             private const int Buckets = 33;
 
-            private readonly uint[][] keys = new uint[Buckets][];
-            private readonly int[][] cells = new int[Buckets][];
+            /// <summary>Each bucket's entries, oldest first: the sortable height in the high half, the cell in the low half.</summary>
+            private readonly ulong[][] entries = new ulong[Buckets][];
             private readonly int[] sizes = new int[Buckets];
             private int head;
             private uint last;
@@ -373,8 +424,7 @@ namespace RealisticRivers.Core
             {
                 for (int b = 0; b < Buckets; b++)
                 {
-                    keys[b] = new uint[64];
-                    cells[b] = new int[64];
+                    entries[b] = new ulong[64];
                 }
             }
 
@@ -391,7 +441,7 @@ namespace RealisticRivers.Core
             public void Enqueue(int cell, float height)
             {
                 uint key = CellQueue.Sortable(height);
-                Add(Bucket(key), key, cell);
+                Add(Bucket(key), ((ulong)key << 32) | (uint)cell);
                 Count++;
             }
 
@@ -407,29 +457,30 @@ namespace RealisticRivers.Core
                         b++;
                     }
 
-                    uint[] bucketKeys = keys[b];
-                    int[] bucketCells = cells[b];
+                    ulong[] bucket = entries[b];
                     int size = sizes[b];
-                    uint lowest = bucketKeys[0];
+                    ulong lowest = bucket[0];
                     for (int k = 1; k < size; k++)
                     {
-                        if (bucketKeys[k] < lowest)
+                        if (bucket[k] < lowest)
                         {
-                            lowest = bucketKeys[k];
+                            lowest = bucket[k];
                         }
                     }
 
-                    last = lowest;
+                    // Comparing whole entries finds the lowest height (ties on the cell do not matter: only the height is kept).
+                    last = (uint)(lowest >> 32);
                     sizes[b] = 0;
                     for (int k = 0; k < size; k++)
                     {
-                        Add(Bucket(bucketKeys[k]), bucketKeys[k], bucketCells[k]);
+                        ulong entry = bucket[k];
+                        Add(Bucket((uint)(entry >> 32)), entry);
                     }
                 }
 
                 // Bucket 0 holds the cells at exactly the last height, oldest first.
                 Count--;
-                return cells[0][head++];
+                return (int)(uint)entries[0][head++];
             }
 
             private int Bucket(uint key)
@@ -438,17 +489,17 @@ namespace RealisticRivers.Core
                 return differ == 0 ? 0 : 32 - System.Numerics.BitOperations.LeadingZeroCount(differ);
             }
 
-            private void Add(int bucket, uint key, int cell)
+            private void Add(int bucket, ulong entry)
             {
                 int size = sizes[bucket];
-                if (size == keys[bucket].Length)
+                ulong[] items = entries[bucket];
+                if (size == items.Length)
                 {
-                    Array.Resize(ref keys[bucket], size * 2);
-                    Array.Resize(ref cells[bucket], size * 2);
+                    Array.Resize(ref entries[bucket], size * 2);
+                    items = entries[bucket];
                 }
 
-                keys[bucket][size] = key;
-                cells[bucket][size] = cell;
+                items[size] = entry;
                 sizes[bucket] = size + 1;
             }
         }
