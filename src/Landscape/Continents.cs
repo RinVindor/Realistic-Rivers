@@ -34,6 +34,15 @@ namespace RealisticRivers.Landscape
         /// <summary>How far below the coast's level a place must lie, in elevation units, for the ocean map to reach its deepest.</summary>
         public const double ShelfFall = 1.3;
 
+        /// <summary>
+        /// With a deep shelf (see the constructor), how far below the coast's level a place must lie, as a share of
+        /// <see cref="ShelfFall"/>, for the sea to reach the shelf's own depth.
+        /// </summary>
+        public const double ShelfReach = 0.2;
+
+        /// <summary>With a deep shelf, the sea's depth over the outer shelf, as a share of <see cref="DeepestOcean"/> (about 21 blocks).</summary>
+        public const double ShelfDepthShare = 0.25;
+
         /// <summary>Distance, in blocks, over which forced land (spawn, story locations) eases back into the sea around it.</summary>
         public const double ForcedLandReach = 512;
 
@@ -63,6 +72,7 @@ namespace RealisticRivers.Landscape
         private readonly Plates plates;
         private readonly int seed;
         private readonly bool allLand;
+        private readonly bool deepShelf;
         private readonly double groupScale;
         private readonly double plateThreshold;
         private readonly double coastThreshold;
@@ -77,9 +87,15 @@ namespace RealisticRivers.Landscape
         /// Game ocean map cells (<see cref="OceanCell"/> blocks) that must be land: spawn and story locations, as the game
         /// lists them; the land eases into the sea around them.
         /// </param>
-        public Continents(Plates plates, int seed, double landcover, double oceanScale, IEnumerable<(int X, int Z)> forcedLand)
+        /// <param name="deepShelf">
+        /// The sea deepens quickly off the coast to a shelf about 20 blocks deep (see <see cref="OceanValueAt"/>) instead of
+        /// staying a few blocks deep for a kilometre or more. Where the land and the open sea are (<see cref="SeaValueAt"/>)
+        /// does not change.
+        /// </param>
+        public Continents(Plates plates, int seed, double landcover, double oceanScale, IEnumerable<(int X, int Z)> forcedLand, bool deepShelf = false)
         {
             this.plates = plates;
+            this.deepShelf = deepShelf;
             this.seed = seed;
             allLand = landcover >= 0.999;
             groupScale = ContinentPlates * plates.Spacing * Math.Clamp(oceanScale, 0.1, 10);
@@ -146,8 +162,10 @@ namespace RealisticRivers.Landscape
         }
 
         /// <summary>
-        /// The game's ocean map value at a position, 0 (land) to <see cref="DeepestOcean"/>: a shelf of shallow sea
-        /// along the coast, deepening to the open ocean.
+        /// The game's ocean map value at a position, 0 (land) to <see cref="DeepestOcean"/>, which sets the sea's depth:
+        /// a shelf along the coast, deepening to the open ocean. Without a deep shelf the shelf is wide and only a few
+        /// blocks deep; with one the floor falls away quickly from the shore to a shelf about 20 blocks deep, then down the
+        /// continental slope.
         /// </summary>
         public int OceanValueAt(double x, double z)
         {
@@ -158,10 +176,50 @@ namespace RealisticRivers.Landscape
             }
 
             double t = Math.Min(1, -elevation / ShelfFall);
+            int wide = (int)Math.Round(DeepestOcean * WideShelfDepth(t));
 
-            // Slow at first (a wide, shallow shelf), then steeper down the continental slope.
-            double depth = t * t * (3 - 2 * t);
-            return (int)Math.Round(DeepestOcean * depth);
+            // The water line stays where it was: only where the wide shelf has water does the deep one deepen it.
+            return deepShelf && wide > 0 ? (int)Math.Round(DeepestOcean * DeepShelfDepth(t)) : wide;
+        }
+
+        /// <summary>
+        /// The ocean map value a position has without a deep shelf (equal to <see cref="OceanValueAt"/> on worlds without
+        /// one): what decides where the open sea is, for the land simulation's sea, the distance inland and how open a
+        /// coast is to the waves, so a deep shelf deepens the water without moving the land or the coasts.
+        /// </summary>
+        public int SeaValueAt(double x, double z)
+        {
+            double elevation = ElevationAt(x, z);
+            if (elevation >= 0)
+            {
+                return 0;
+            }
+
+            return (int)Math.Round(DeepestOcean * WideShelfDepth(Math.Min(1, -elevation / ShelfFall)));
+        }
+
+        /// <summary>Depth, as a share of the deepest, at a share of the way down to the open ocean: slow at first (a wide, shallow shelf), then steeper down the continental slope.</summary>
+        private static double WideShelfDepth(double t)
+        {
+            return t * t * (3 - 2 * t);
+        }
+
+        /// <summary>
+        /// Depth, as a share of the deepest, at a share of the way down to the open ocean, with a deep shelf: falling
+        /// fastest right off the shore and levelling out at <see cref="ShelfDepthShare"/> by <see cref="ShelfReach"/>,
+        /// then the continental slope down to the open ocean.
+        /// </summary>
+        /// <remarks>
+        /// Real shelves deepen fastest near the shore (the shoreface) and lie about 100 to 150 m deep at their edge before
+        /// the slope (e.g. Kearey, Klepeis and Vine, "Global Tectonics", 3rd ed., 2009, ch. 7). Game distances are far
+        /// shorter, so the shelf here is narrow; its depth and width are tuned on offline counts, not taken from the source.
+        /// </remarks>
+        private static double DeepShelfDepth(double t)
+        {
+            double u = Math.Min(1, t / ShelfReach);
+            double shelf = ShelfDepthShare * (1 - (1 - u) * (1 - u));
+            double s = Math.Clamp((t - 0.8 * ShelfReach) / (1 - 0.8 * ShelfReach), 0, 1);
+            return shelf + (1 - ShelfDepthShare) * s * s * (3 - 2 * s);
         }
 
         /// <summary>
@@ -218,7 +276,7 @@ namespace RealisticRivers.Landscape
             {
                 for (int x = 0; x < side; x++)
                 {
-                    if (!allLand && OceanValueAt((startX + x + 0.5) * InlandCell, (startZ + z + 0.5) * InlandCell) > OpenSeaValue)
+                    if (!allLand && SeaValueAt((startX + x + 0.5) * InlandCell, (startZ + z + 0.5) * InlandCell) > OpenSeaValue)
                     {
                         sea.Add((startX + x, startZ + z));
                     }

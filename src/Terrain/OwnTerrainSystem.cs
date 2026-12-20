@@ -123,6 +123,11 @@ namespace RealisticRivers.Terrain
                 // The spawn point is not known yet this early in a new world; the map centre stands in.
             }
 
+            if (world.LowSpawn)
+            {
+                MoveNewWorldSpawn(ground, ref spawnX, ref spawnZ);
+            }
+
             int reach = world.TileSize / 2 + world.Halo;
             System.Threading.Tasks.Task.Run(() =>
             {
@@ -136,6 +141,47 @@ namespace RealisticRivers.Terrain
                 }
             });
             sapi.Logger.Notification("[realisticrivers] The mod's own terrain replaces the game's terrain step in this world.");
+        }
+
+        /// <summary>
+        /// On a new world's first start, moves the world's spawn from the map's middle to low, level, dry ground near it
+        /// about as warm as the game meant (see <see cref="SpawnFinder"/>). Runs before the spawn chunks are made, building
+        /// the land around the middle first, which those chunks would wait for anyway.
+        /// </summary>
+        private void MoveNewWorldSpawn(OwnLandGround ground, ref int spawnX, ref int spawnZ)
+        {
+            ISaveGame save = sapi.WorldManager.SaveGame;
+            if (save == null || !save.IsNew || save.DefaultSpawn != null)
+            {
+                return;
+            }
+
+            try
+            {
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                int reach = SpawnFinder.SearchRadius + SpawnFinder.SlopeReach;
+                ground.Prepare(spawnX - reach, spawnZ - reach, spawnX + reach, spawnZ + reach);
+                RiverPlannerSystem planner = sapi.ModLoader.GetModSystem<RiverPlannerSystem>();
+                SpawnFinder.Spot? spot = SpawnFinder.Find(ground, spawnX, spawnZ, land.SeaLevelTemperature, land.World.Valleys ? land.World.StreamAt : null, planner.Config.EffectiveThreads());
+                if (spot == null)
+                {
+                    sapi.Logger.Notification("[realisticrivers] No low, level, dry ground within {0} km of the map's middle; the spawn stays there.", SpawnFinder.SearchRadius / 1000);
+                    return;
+                }
+
+                SpawnFinder.Spot found = spot.Value;
+                int middleY = ground.At(spawnX, spawnZ).Height;
+                save.DefaultSpawn = new PlayerSpawnPos { x = found.X, y = found.Ground + 1, z = found.Z };
+                sapi.Logger.Notification(
+                    "[realisticrivers] Spawn moved from the map's middle ({0}, y {1}) to low ground {2:0.#} km away at {3}, y {4}, {5} blocks above sea, about {6:0} °C ({7} ms).",
+                    $"{spawnX}, {spawnZ}", middleY, Math.Sqrt(Math.Pow(found.X - spawnX, 2) + Math.Pow(found.Z - spawnZ, 2)) / 1000, $"{found.X}, {found.Z}", found.Ground + 1, found.Ground - ground.SeaLevel, found.Temperature, watch.ElapsedMilliseconds);
+                spawnX = found.X;
+                spawnZ = found.Z;
+            }
+            catch (Exception e)
+            {
+                sapi.Logger.Warning("[realisticrivers] Finding low ground for the spawn failed, so it stays at the map's middle: {0}", e.GetBaseException().Message);
+            }
         }
 
         /// <summary>
