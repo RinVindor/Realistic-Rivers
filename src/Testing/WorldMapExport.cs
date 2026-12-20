@@ -11,6 +11,7 @@ using RealisticRivers.Commands;
 using RealisticRivers.Core;
 using RealisticRivers.Planner;
 using RealisticRivers.Terrain;
+using RealisticRivers.Vanilla;
 using Vintagestory.API.Common;
 using Vintagestory.API.Common.Entities;
 using Vintagestory.API.MathTools;
@@ -724,7 +725,7 @@ namespace RealisticRivers.Testing
             api.Event.UnregisterGameTickListener(watchdog);
             string folder = Path.Combine(api.GetOrCreateDataPath(RiversCommands.DataFolder), Folder);
             Directory.CreateDirectory(folder);
-            string name = explored ? $"worldmap_{api.WorldManager.SaveGame.Seed}_explored" : $"worldmap_{api.WorldManager.SaveGame.Seed}_{centreX}_{centreZ}_r{radius}";
+            string name = explored ? $"worldmap_{VanillaSeed.WorldgenSeed(api)}_explored" : $"worldmap_{VanillaSeed.WorldgenSeed(api)}_{centreX}_{centreZ}_r{radius}";
             var written = new List<string>();
             try
             {
@@ -964,7 +965,7 @@ namespace RealisticRivers.Testing
             int mapHeight = api.WorldManager.MapSizeY;
             OwnTerrainSystem own = api.ModLoader.GetModSystem<OwnTerrainSystem>();
             lines.AppendLine(culture, $"World map {name}, made {DateTime.Now:yyyy-MM-dd HH:mm} local time by Realistic Rivers {api.ModLoader.GetMod(RealisticRiversSystem.ModId)?.Info?.Version}.");
-            lines.AppendLine(culture, $"Seed {api.WorldManager.SaveGame.Seed}; world {api.World.BlockAccessor.MapSizeX} x {api.World.BlockAccessor.MapSizeZ} blocks, height {mapHeight}, sea level {seaLevel}.");
+            lines.AppendLine(culture, $"Seed {VanillaSeed.WorldgenSeed(api)}; world {api.World.BlockAccessor.MapSizeX} x {api.World.BlockAccessor.MapSizeZ} blocks, height {mapHeight}, sea level {seaLevel}.");
             lines.AppendLine(own != null && own.Active ? "Terrain: the mod's own land." : $"Terrain: the game's own ({own?.InactiveReason ?? "own terrain system missing"}).");
             lines.AppendLine(culture, $"Area: x {originX} to {originX + side - 1}, z {originZ} to {originZ + side - 1} ({side} x {side} blocks) {(explored ? "covering every generated map region found from the spawn and the players" : $"around x {centreX}, z {centreZ}")}.");
             lines.AppendLine(culture, $"Images: {pixels} x {pixels} pixels, 1 pixel = {scale} block{(scale > 1 ? "s" : "")}; pixel (px, py) is block x = {originX} + px*{scale}, z = {originZ} + py*{scale}. North (-z) is up, east (+x) right. Grid lines every {GridBlocks} blocks, on multiples of {GridBlocks}.");
