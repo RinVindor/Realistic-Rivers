@@ -184,12 +184,20 @@ namespace RealisticRivers.Planner
 
                 int count = line.Count;
                 var depths = new int[count];
+                var bedDepths = new int[count];
                 var halfWidths = new float[count];
                 for (int p = 0; p < count; p++)
                 {
                     double discharge = RiverHydraulics.Discharge(line[p].AreaKm2);
                     halfWidths[p] = (float)Math.Max(0.5, RiverHydraulics.Width(discharge) * world.WidthScale / 2);
                     depths[p] = RiverHydraulics.ChannelDepth(discharge, world.DeepWater);
+                }
+
+                for (int p = 0; p < count; p++)
+                {
+                    // Pools in bends deepen the bed only; the water's level follows the straight-reach depth.
+                    double factor = world.BendPools ? RiverHydraulics.BendDepthFactor(BendRadius(line, p, 2 * halfWidths[p]) / (2 * halfWidths[p])) : 1;
+                    bedDepths[p] = factor > 1 ? RiverHydraulics.ChannelDepth(RiverHydraulics.Discharge(line[p].AreaKm2), world.DeepWater, factor) : depths[p];
                 }
 
                 int floor = seaLevel - 1;
@@ -229,7 +237,7 @@ namespace RealisticRivers.Planner
                         X = line[p].X,
                         Z = line[p].Z,
                         HalfWidth = halfWidths[p],
-                        Depth = depths[p],
+                        Depth = bedDepths[p],
                         WaterY = waterY[p],
                         GroundY = groundY[i][p],
                         LakeY = lakeY?[i] != null ? lakeY[i][p] : WaterProfile.NoLake,
@@ -447,6 +455,43 @@ namespace RealisticRivers.Planner
                 offsets[i] *= Math.Clamp((double)toWater / CalmReach, 0, 1);
             }
         }
+
+        /// <summary>
+        /// Radius of the centre line's bend at a point, in blocks, measured over about one channel width each way
+        /// (at least <see cref="MinBendReach"/> blocks): arc length over the angle turned; infinite on a straight reach.
+        /// </summary>
+        private static double BendRadius(List<PathPoint> line, int p, double width)
+        {
+            double reach = Math.Max(MinBendReach, width);
+            int before = p;
+            double back = 0;
+            while (before > 0 && back < reach)
+            {
+                back += Distance(line[before], line[before - 1]);
+                before--;
+            }
+
+            int after = p;
+            double ahead = 0;
+            while (after < line.Count - 1 && ahead < reach)
+            {
+                ahead += Distance(line[after], line[after + 1]);
+                after++;
+            }
+
+            if (before == p || after == p || back <= 0 || ahead <= 0)
+            {
+                return double.PositiveInfinity;
+            }
+
+            double inAngle = Math.Atan2(line[p].Z - line[before].Z, line[p].X - line[before].X);
+            double outAngle = Math.Atan2(line[after].Z - line[p].Z, line[after].X - line[p].X);
+            double turned = Math.Abs(Math.IEEERemainder(outAngle - inAngle, 2 * Math.PI));
+            return turned < 1e-6 ? double.PositiveInfinity : (back + ahead) / turned;
+        }
+
+        /// <summary>Shortest reach either way, in blocks, over which a bend's radius is measured (small streams' wobbles are shorter).</summary>
+        private const double MinBendReach = 6;
 
         private static List<PathPoint> Meander(List<PathPoint> line, WorldRiverSettings world, int seed, bool endOnParent, PlanningGrid grid)
         {
