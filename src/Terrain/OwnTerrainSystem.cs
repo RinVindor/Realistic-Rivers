@@ -313,7 +313,7 @@ namespace RealisticRivers.Terrain
                     {
                         // A lake beside a story location keeps its water over the ground easing down into it; on the
                         // location itself the ground stays dry.
-                        bool keepLake = storyShores && lakeTops[i] > levelled && !StoryAreas.Inside(x, z, storyAreas);
+                        bool keepLake = storyShores && lakeTops[i] > heights[i] && lakeTops[i] > levelled && !StoryAreas.Inside(x, z, storyAreas);
                         heights[i] = levelled;
                         lakeTops[i] = keepLake ? lakeTops[i] : levelled;
                         material = Landscape.Shores.Material.None;
