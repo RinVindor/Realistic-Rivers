@@ -1,0 +1,103 @@
+using System;
+using System.Linq;
+using RealisticRivers.Core;
+using RealisticRivers.Landscape;
+using Xunit;
+
+namespace RealisticRivers.Tests
+{
+    /// <summary>Lakes above sea level: dug into the land, and rivers planned through them at their level.</summary>
+    public class RaisedLakeTests
+    {
+        private const int NoLake = WaterProfile.NoLake;
+
+        [Fact]
+        public void RiverThroughALakeKeepsItsLevelAndLeavesOverTheOutlet()
+        {
+            // A valley falling to a lake whose floor lies at 120 and surface at 130; the outlet rim stands at 132, then
+            // the land falls away again.
+            int[] ground = { 150, 145, 140, 135, 131, 124, 120, 120, 122, 126, 132, 128, 124, 120 };
+            int[] lake = { NoLake, NoLake, NoLake, NoLake, NoLake, 130, 130, 130, 130, 130, NoLake, NoLake, NoLake, NoLake };
+            int[] depths = Enumerable.Repeat(2, ground.Length).ToArray();
+
+            WaterProfile.Compute(ground, depths, 100, lake, out int[] water, out _);
+
+            for (int i = 5; i <= 9; i++)
+            {
+                Assert.Equal(130, water[i]);
+            }
+
+            // Upstream never below the lake, the outlet leaves at the lake's level, and downstream it falls again.
+            Assert.All(water.Take(5), w => Assert.True(w >= 130));
+            Assert.Equal(130, water[10]);
+            Assert.True(water[13] < 130);
+            for (int i = 1; i < water.Length; i++)
+            {
+                Assert.True(water[i] <= water[i - 1]);
+            }
+
+            // Without the lake the river follows the floor and cuts the outlet down to it, draining the lake.
+            WaterProfile.Compute(ground, depths, 100, out int[] blind, out _);
+            Assert.True(blind[10] < 125);
+        }
+
+        /// <summary>A valley running down along x into a sea at the low end, with side slopes and a little roughness.</summary>
+        private static float[] Valley(int n, out bool[] outlet)
+        {
+            var heights = new float[n * n];
+            outlet = new bool[n * n];
+            for (int z = 0; z < n; z++)
+            {
+                for (int x = 0; x < n; x++)
+                {
+                    int i = z * n + x;
+                    outlet[i] = x == 0;
+                    heights[i] = outlet[i] ? -5 : (float)(2 + 0.5 * x + 1.5 * Math.Abs(z - n / 2) + 0.3 * ValueNoise.Sample(7, x * 64, z * 64, 300));
+                }
+            }
+
+            return heights;
+        }
+
+        [Fact]
+        public void DugBasinsHoldLakesAboveSeaInsideTheOwnedArea()
+        {
+            const int n = 96;
+            float[] heights = Valley(n, out bool[] outlet);
+            float[] before = (float[])heights.Clone();
+            float[] ice = new float[n * n];
+            Array.Fill(ice, 10f);
+
+            int dug = Lakes.Dig(n, 0, 0, 64, heights, outlet, ice, 4242, 16, 80);
+            FlowRouting.Route(n, n, heights, outlet, false, null, out float[] filled, out _, out _);
+
+            Assert.True(dug > 0);
+            int lakeCells = 0;
+            for (int i = 0; i < n * n; i++)
+            {
+                int x = i % n;
+                int z = i / n;
+                if (heights[i] != before[i])
+                {
+                    Assert.InRange(x, 16, 79);
+                    Assert.InRange(z, 16, 79);
+                    Assert.True(heights[i] < before[i]);
+                    Assert.True(heights[i] >= Lakes.MinFloor);
+                }
+
+                if (filled[i] > heights[i] + LandscapeWorld.LakeDepth)
+                {
+                    lakeCells++;
+                    Assert.True(filled[i] >= Lakes.MinLevel);
+                }
+            }
+
+            Assert.True(lakeCells >= 3);
+
+            // The same land gives the same lakes.
+            float[] again = Valley(n, out _);
+            Lakes.Dig(n, 0, 0, 64, again, outlet, ice, 4242, 16, 80);
+            Assert.Equal(heights, again);
+        }
+    }
+}

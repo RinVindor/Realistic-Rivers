@@ -6,10 +6,17 @@ namespace RealisticRivers.Planner
     public readonly struct GroundColumn
     {
         public GroundColumn(int height, bool saltWater, int rain)
+            : this(height, saltWater, rain, height)
+        {
+        }
+
+        /// <param name="lakeTop">Y of the top water block of a lake above sea level over the column, or <paramref name="height"/> where there is none.</param>
+        public GroundColumn(int height, bool saltWater, int rain, int lakeTop)
         {
             Height = height;
             SaltWater = saltWater;
             Rain = rain;
+            LakeTop = Math.Max(height, lakeTop);
         }
 
         /// <summary>Y of the highest solid block, before erosion.</summary>
@@ -20,6 +27,16 @@ namespace RealisticRivers.Planner
 
         /// <summary>Rain at the column, 0 to 255 as the game's climate map holds it.</summary>
         public int Rain { get; }
+
+        /// <summary>
+        /// Y of the top water block of a lake above sea level standing over the column (fresh water the ground itself
+        /// holds, not the sea's), or <see cref="Height"/> where there is none. Only the mod's own land has such lakes;
+        /// the game's ponds come later and are not known here.
+        /// </summary>
+        public int LakeTop { get; }
+
+        /// <summary>Whether a lake above sea level stands over the column (see <see cref="LakeTop"/>).</summary>
+        public bool InLake => LakeTop > Height;
     }
 
     /// <summary>

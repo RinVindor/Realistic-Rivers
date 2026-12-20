@@ -44,7 +44,8 @@ namespace RealisticRivers.Planner
         /// <param name="groundY">Predicted ground height at every point.</param>
         /// <param name="ground">The ground, for heights beside the lines.</param>
         /// <param name="waterEstimate">Rough water level at every point, to judge how deep the channel cuts.</param>
-        public static double[][] Plan(List<PathPoint>[] lines, int[][] groundY, int[][] waterEstimate, IGround ground, PlanningGrid grid, int threads, CancellationToken cancel)
+        /// <param name="lakeSurface">Lakes above sea level count as ground at their surface (see <see cref="RiverTilePlanner.PredictedGround"/>).</param>
+        public static double[][] Plan(List<PathPoint>[] lines, int[][] groundY, int[][] waterEstimate, IGround ground, PlanningGrid grid, int threads, CancellationToken cancel, bool lakeSurface = false)
         {
             var work = new List<(int Line, int Point)>();
             for (int i = 0; i < lines.Length; i++)
@@ -75,7 +76,7 @@ namespace RealisticRivers.Planner
             Parallel.For(0, work.Count, options, index =>
             {
                 (int i, int p) = work[index];
-                moves[index] = BestMove(lines[i], p, groundY[i][p], (x, z) => RiverTilePlanner.PredictedGround(ground, grid, x, z));
+                moves[index] = BestMove(lines[i], p, groundY[i][p], (x, z) => RiverTilePlanner.PredictedGround(ground, grid, x, z, lakeSurface));
             });
 
             for (int index = 0; index < work.Count; index++)

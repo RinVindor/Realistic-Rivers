@@ -28,6 +28,9 @@ namespace RealisticRivers.Planner
         /// <summary>Predicted vanilla ground height at each point.</summary>
         public int[] GroundY { get; }
 
+        /// <summary>Top water block of the lake above sea level each point lies in, or <see cref="WaterProfile.NoLake"/>.</summary>
+        public int[] LakeY { get; }
+
         /// <summary>The world's sea level; vanilla lakes have their surface one block below it.</summary>
         public int SeaLevel { get; }
 
@@ -160,6 +163,12 @@ namespace RealisticRivers.Planner
         /// </summary>
         private bool SameWater(int a, int b)
         {
+            if (InRaisedLake(a) || InRaisedLake(b))
+            {
+                // Lakes above sea level are told apart by their surfaces: a lake holds one level.
+                return InRaisedLake(a) && InRaisedLake(b) && Math.Abs(LakeY[a] - LakeY[b]) <= 1;
+            }
+
             int first = Grid.WaterBodyAt(X[a], Z[a]);
             return first >= 0 && first == Grid.WaterBodyAt(X[b], Z[b]);
         }
@@ -294,6 +303,7 @@ namespace RealisticRivers.Planner
             Depth = new int[count];
             WaterY = new int[count];
             GroundY = new int[count];
+            LakeY = new int[count];
             AreaKm2 = new float[count];
             Slope = new float[count];
             Velocity = new float[count];
@@ -307,6 +317,7 @@ namespace RealisticRivers.Planner
                 Depth[p] = point.Depth;
                 WaterY[p] = point.WaterY;
                 GroundY[p] = point.GroundY;
+                LakeY[p] = point.LakeY;
                 AreaKm2[p] = point.AreaKm2;
                 Slope[p] = point.Slope;
                 Velocity[p] = point.Velocity;
@@ -335,6 +346,7 @@ namespace RealisticRivers.Planner
                 Depth = Depth[p],
                 WaterY = WaterY[p],
                 GroundY = GroundY[p],
+                LakeY = LakeY[p],
                 AreaKm2 = AreaKm2[p],
                 Slope = Slope[p],
                 Velocity = Velocity[p],
@@ -428,10 +440,16 @@ namespace RealisticRivers.Planner
         /// <summary>Smallest lake, in km², that pond filling keeps (the same size that counts as a lake for river routing).</summary>
         public const double KeptLakeKm2 = RiverTilePlanner.MinOutletLakeKm2;
 
-        /// <summary>True when the plan's ground at a point lies under the level of lakes and the sea.</summary>
+        /// <summary>True when the plan's ground at a point lies under the level of lakes and the sea, or in a lake above sea level.</summary>
         public bool InWater(int point)
         {
-            return GroundY[point] < SeaLevel - 1;
+            return GroundY[point] < SeaLevel - 1 || InRaisedLake(point);
+        }
+
+        /// <summary>True when a point lies in a lake above sea level (see <see cref="LakeY"/>).</summary>
+        public bool InRaisedLake(int point)
+        {
+            return LakeY[point] != WaterProfile.NoLake && LakeY[point] > GroundY[point];
         }
 
         /// <summary>The planned point nearest to a block position, searching every point (for commands, not worldgen).</summary>

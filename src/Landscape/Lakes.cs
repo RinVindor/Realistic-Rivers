@@ -1,0 +1,362 @@
+using System;
+using System.Collections.Generic;
+using RealisticRivers.Core;
+
+namespace RealisticRivers.Landscape
+{
+    /// <summary>
+    /// Lakes above sea level on a simulated tile. The simulation's streams wear every hollow down to its outlet and its
+    /// lakes silt up, so on its own the land has no lakes; real land keeps them where something holds the water back.
+    /// Here a basin is dug into a valley upstream of a sill, the floor lowered most along the valley's lowest ground and
+    /// less up its sides, so the water fills the valley to the sill's level and its shore follows the valley's own
+    /// contours. In valleys the ice-age glaciers filled, and for about a kilometre below where they ended, lakes are
+    /// common and deep: glaciers scoured their beds below the rock bars and moraines that now hold back trough, ribbon and
+    /// moraine-dammed lakes. Elsewhere lakes are fewer and shallow, gathered into lake districts by slow noise, as the
+    /// lakes held back by landslides, alluvial fans and young faults are.
+    /// </summary>
+    /// <remarks>
+    /// Overdeepened glacial troughs ending at a bar or a terminal moraine, and the long, narrow lakes in them: Cook and
+    /// Swift (2012), "Subglacial basins: their origin and importance in glacial systems and landscapes", Earth-Science
+    /// Reviews 115(4), 332-372. That most of the world's natural lakes lie in once-glaciated land: Verpoorter et al.
+    /// (2014), Geophysical Research Letters 41(18), 6396-6402. Depths, sizes and chances are tuned on offline previews,
+    /// not taken from the sources.
+    /// </remarks>
+    public static class Lakes
+    {
+        /// <summary>Cells per side of the squares that each hold at most one lake: 1 km at 64-block cells.</summary>
+        public const int BlockCells = 16;
+
+        /// <summary>Drainage area, in km², a valley needs at the sill to hold a lake.</summary>
+        public const double MinAreaKm2 = 0.8;
+
+        /// <summary>Chance that a square in or just below the ice-age glaciers' valleys holds a lake.</summary>
+        public const double GlacialChance = 0.7;
+
+        /// <summary>Chance that a square holds a lake at the heart of a lake district, away from the glaciers.</summary>
+        public const double DistrictChance = 0.35;
+
+        /// <summary>Wavelength, in blocks, of the noise that gathers lakes away from the glaciers into districts.</summary>
+        public const double DistrictWavelength = 24000;
+
+        /// <summary>Ice thickness, in blocks, from which a valley counts as glacial (see <see cref="Dig"/>'s ice).</summary>
+        public const float GlacialIce = 2;
+
+        /// <summary>Share of the ice's thickness kept for each cell further downstream: glacial lakes reach a few cells past the ice's end (moraines).</summary>
+        public const float IceReach = 0.85f;
+
+        /// <summary>Most cells one lake's basin takes.</summary>
+        public const int MaxCells = 3000;
+
+        /// <summary>Cells along the valley over which a basin deepens from its sill, so the sill itself stays a bar of undug ground.</summary>
+        public const int SillRamp = 3;
+
+        /// <summary>Lowest lake surface, in simulated blocks above sea level.</summary>
+        public const float MinLevel = 1.5f;
+
+        /// <summary>Lowest lake floor, in simulated blocks above sea level: lakes are fresh water standing above the sea, never reaching below it.</summary>
+        public const float MinFloor = 0.5f;
+
+        /// <summary>Height, in simulated blocks, that ground beside lower land outside a basin keeps over the lake, so the water does not run out there.</summary>
+        private const float RimHeight = 0.3f;
+
+        /// <summary>Sills tried in each square, best first, until one holds a lake.</summary>
+        private const int SitesPerSquare = 3;
+
+        /// <summary>Times a basin too big for <see cref="MaxCells"/> is tried again at half the depth.</summary>
+        private const int Retries = 2;
+
+        /// <summary>
+        /// Digs lake basins into a tile's heights, in place, and returns how many it dug. Lakes are only dug where every
+        /// cell of the basin lies inside <paramref name="ownedMin"/> to <paramref name="ownedMax"/> along both axes (the
+        /// part of the tile no neighbour blends into), so each lake is whole in one tile. The basins are chosen from world
+        /// positions, so a tile gives the same lakes however often it is built.
+        /// </summary>
+        /// <param name="n">Cells per side.</param>
+        /// <param name="originX">Block x of cell 0.</param>
+        /// <param name="originZ">Block z of cell 0.</param>
+        /// <param name="cellBlocks">Side of a cell, in blocks.</param>
+        /// <param name="heights">Heights in simulated blocks above sea level; lowered where basins are dug.</param>
+        /// <param name="outlet">Cells water leaves by (the sea, fjords, pinned edges); never dug, and a basin never drains into one.</param>
+        /// <param name="ice">Thickness of the ice-age ice over each cell, in blocks, or null where there were no glaciers.</param>
+        /// <param name="seed">World seed.</param>
+        public static int Dig(int n, double originX, double originZ, int cellBlocks, float[] heights, bool[] outlet, float[] ice, int seed, int ownedMin, int ownedMax)
+        {
+            int count = n * n;
+            FlowRouting.Route(n, n, heights, outlet, false, null, out float[] filled, out int[] receivers, out int[] order);
+            double cellKm2 = (double)cellBlocks * cellBlocks / 1e6;
+            var own = new double[count];
+            Array.Fill(own, cellKm2);
+            double[] area = FlowRouting.Accumulate(receivers, order, own);
+
+            // Each cell's donors (the cells draining into it), as one list with an offset per cell.
+            var donorStart = new int[count + 1];
+            for (int i = 0; i < count; i++)
+            {
+                if (receivers[i] != FlowRouting.NoReceiver)
+                {
+                    donorStart[receivers[i] + 1]++;
+                }
+            }
+
+            for (int i = 0; i < count; i++)
+            {
+                donorStart[i + 1] += donorStart[i];
+            }
+
+            var donors = new int[donorStart[count]];
+            var fillAt = (int[])donorStart.Clone();
+            for (int i = 0; i < count; i++)
+            {
+                if (receivers[i] != FlowRouting.NoReceiver)
+                {
+                    donors[fillAt[receivers[i]]++] = i;
+                }
+            }
+
+            // The ice over each cell or, fading, over the valley just upstream: lakes held back by moraines lie past the ice's end.
+            float[] iceNear = null;
+            if (ice != null)
+            {
+                iceNear = new float[count];
+                for (int k = count - 1; k >= 0; k--)
+                {
+                    int cell = order[k];
+                    iceNear[cell] = Math.Max(iceNear[cell], ice[cell]);
+                    int receiver = receivers[cell];
+                    if (receiver != FlowRouting.NoReceiver)
+                    {
+                        iceNear[receiver] = Math.Max(iceNear[receiver], iceNear[cell] * IceReach);
+                    }
+                }
+            }
+
+            long firstX = (long)Math.Round(originX / cellBlocks);
+            long firstZ = (long)Math.Round(originZ / cellBlocks);
+            var claimed = new bool[count];
+            var inBasin = new int[count];
+            Array.Fill(inBasin, -1);
+            var distance = new int[count];
+            var basin = new List<int>();
+            var queue = new Queue<int>();
+            int dug = 0;
+            int lakeId = 0;
+
+            // Squares on the world's grid of BlockCells, those wholly inside the owned part of the tile.
+            long blockMinX = FloorDiv(firstX + ownedMin + BlockCells - 1, BlockCells);
+            long blockMinZ = FloorDiv(firstZ + ownedMin + BlockCells - 1, BlockCells);
+            long blockMaxX = FloorDiv(firstX + ownedMax, BlockCells);
+            long blockMaxZ = FloorDiv(firstZ + ownedMax, BlockCells);
+            for (long bz = blockMinZ; bz < blockMaxZ; bz++)
+            {
+                for (long bx = blockMinX; bx < blockMaxX; bx++)
+                {
+                    int x0 = (int)(bx * BlockCells - firstX);
+                    int z0 = (int)(bz * BlockCells - firstZ);
+                    double blockX = originX + (x0 + BlockCells / 2.0) * cellBlocks;
+                    double blockZ = originZ + (z0 + BlockCells / 2.0) * cellBlocks;
+                    List<(int Cell, bool Glacial)> sites = Sites(n, x0, z0, heights, outlet, receivers, area, seed, firstX, firstZ, iceNear);
+                    if (sites.Count == 0)
+                    {
+                        continue;
+                    }
+
+                    bool glacial = sites[0].Glacial;
+                    double chance = glacial ? GlacialChance : DistrictChance * Smooth((ValueNoise.Sample(seed + 1301, blockX, blockZ, DistrictWavelength) - 0.45) / 0.35);
+                    if (ValueNoise.Hash(seed + 1302, (int)bx, (int)bz) >= chance)
+                    {
+                        continue;
+                    }
+
+                    double jitter = ValueNoise.Hash(seed + 1303, (int)bx, (int)bz);
+                    foreach ((int site, bool iced) in sites)
+                    {
+                        float depth = iced
+                            ? (float)(5 + 0.45 * Math.Min(iceNear[site], 24) + 4 * jitter)
+                            : (float)(2.5 + 3.5 * jitter);
+                        Outcome outcome = Outcome.Refused;
+                        for (int attempt = 0; attempt <= Retries; attempt++)
+                        {
+                            outcome = TryDig(n, site, depth, heights, outlet, receivers, donorStart, donors, claimed, inBasin, distance, basin, queue, ownedMin, ownedMax, lakeId++);
+                            if (outcome != Outcome.TooBig)
+                            {
+                                break;
+                            }
+
+                            depth /= 2;
+                        }
+
+                        if (outcome == Outcome.Dug)
+                        {
+                            dug++;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            return dug;
+        }
+
+        /// <summary>
+        /// The best sills for a lake in one square, best first (at most <see cref="SitesPerSquare"/>): cells on valleys
+        /// draining at least <see cref="MinAreaKm2"/>, with the lake's surface at least <see cref="MinLevel"/> above sea
+        /// level, where the stream runs gently (a gentle reach upstream floods a long way), the ice-age glaciers' valleys
+        /// first, with a little noise so the choice is not always the biggest valley.
+        /// </summary>
+        private static List<(int Cell, bool Glacial)> Sites(int n, int x0, int z0, float[] heights, bool[] outlet, int[] receivers, double[] area, int seed, long firstX, long firstZ, float[] iceNear)
+        {
+            var scored = new List<(double Score, int Cell, bool Glacial)>();
+            for (int z = z0; z < z0 + BlockCells; z++)
+            {
+                for (int x = x0; x < x0 + BlockCells; x++)
+                {
+                    int cell = z * n + x;
+                    int receiver = receivers[cell];
+                    if (outlet[cell] || receiver == FlowRouting.NoReceiver || area[cell] < MinAreaKm2 || heights[cell] < MinLevel)
+                    {
+                        continue;
+                    }
+
+                    double drop = Math.Max(0, heights[cell] - heights[receiver]);
+                    double noise = 0.5 + 0.5 * ValueNoise.Hash(seed + 1304, (int)(firstX + x), (int)(firstZ + z));
+                    bool iced = iceNear != null && iceNear[cell] >= GlacialIce;
+                    scored.Add((noise * Math.Sqrt(area[cell]) / (0.3 + drop) * (iced ? 4 : 1), cell, iced));
+                }
+            }
+
+            scored.Sort((a, b) => b.Score.CompareTo(a.Score));
+            var result = new List<(int Cell, bool Glacial)>();
+            for (int k = 0; k < scored.Count && result.Count < SitesPerSquare; k++)
+            {
+                result.Add((scored[k].Cell, scored[k].Glacial));
+            }
+
+            return result;
+        }
+
+        private enum Outcome
+        {
+            Dug,
+            TooBig,
+            Refused,
+        }
+
+        private static Outcome TryDig(int n, int site, float depth, float[] heights, bool[] outlet, int[] receivers, int[] donorStart, int[] donors, bool[] claimed, int[] inBasin, int[] distance, List<int> basin, Queue<int> queue, int ownedMin, int ownedMax, int lakeId)
+        {
+            float level = heights[site];
+            basin.Clear();
+            queue.Clear();
+            queue.Enqueue(site);
+            inBasin[site] = lakeId;
+            distance[site] = 0;
+            while (queue.Count > 0)
+            {
+                int cell = queue.Dequeue();
+                int x = cell % n;
+                int z = cell / n;
+                if (x < ownedMin || z < ownedMin || x >= ownedMax || z >= ownedMax || claimed[cell])
+                {
+                    return Outcome.Refused;
+                }
+
+                if (basin.Count >= MaxCells)
+                {
+                    return Outcome.TooBig;
+                }
+
+                basin.Add(cell);
+                for (int k = donorStart[cell]; k < donorStart[cell + 1]; k++)
+                {
+                    int donor = donors[k];
+                    if (!outlet[donor] && heights[donor] < level + depth && inBasin[donor] != lakeId)
+                    {
+                        inBasin[donor] = lakeId;
+                        distance[donor] = distance[cell] + 1;
+                        queue.Enqueue(donor);
+                    }
+                }
+            }
+
+            if (basin.Count < 4)
+            {
+                return Outcome.Refused;
+            }
+
+            var lowered = new float[basin.Count];
+            int deep = 0;
+            for (int b = 0; b < basin.Count; b++)
+            {
+                int cell = basin[b];
+                double ramp = Smooth((distance[cell] - 1.0) / SillRamp);
+                double cut = ramp * Math.Clamp(depth - (heights[cell] - level), 0, depth);
+                lowered[b] = Math.Max(MinFloor, heights[cell] - (float)cut);
+                if (LeaksAt(n, cell, level, heights, inBasin, lakeId))
+                {
+                    // Lowered only as far as just above the lake, so the shore is not a step but the water stays in.
+                    lowered[b] = Math.Min(heights[cell], Math.Max(lowered[b], level + RimHeight));
+                    continue;
+                }
+
+                if (lowered[b] < level - 0.75f)
+                {
+                    deep++;
+                }
+            }
+
+            if (deep < 3)
+            {
+                return Outcome.Refused;
+            }
+
+            for (int b = 0; b < basin.Count; b++)
+            {
+                int cell = basin[b];
+                claimed[cell] = true;
+                if (lowered[b] != 0)
+                {
+                    heights[cell] = Math.Min(heights[cell], lowered[b]);
+                }
+            }
+
+            return Outcome.Dug;
+        }
+
+        /// <summary>Whether a basin cell touches ground outside the basin lower than the lake's level, where the water would run out around the sill.</summary>
+        private static bool LeaksAt(int n, int cell, float level, float[] heights, int[] inBasin, int lakeId)
+        {
+            int x = cell % n;
+            int z = cell / n;
+            for (int dz = -1; dz <= 1; dz++)
+            {
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    int nx = x + dx;
+                    int nz = z + dz;
+                    if (nx < 0 || nz < 0 || nx >= n || nz >= n)
+                    {
+                        continue;
+                    }
+
+                    int k = nz * n + nx;
+                    if (inBasin[k] != lakeId && heights[k] < level)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        private static double Smooth(double t)
+        {
+            t = Math.Clamp(t, 0, 1);
+            return t * t * (3 - 2 * t);
+        }
+
+        private static long FloorDiv(long a, long b)
+        {
+            return a >= 0 ? a / b : (a - b + 1) / b;
+        }
+    }
+}

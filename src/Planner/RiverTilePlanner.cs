@@ -67,7 +67,7 @@ namespace RealisticRivers.Planner
             ground.Prepare(originX, originZ, endX, endZ);
             var grid = new PlanningGrid(originX, originZ, cell, width, height);
             // Only ground that offers its rock is eroded: the mod's own land is already worn by its landscape simulation.
-            grid.Sample(ground, threads, cancel, world.ErosionStrength > 0, world.FlowThroughLakes);
+            grid.Sample(ground, threads, cancel, world.ErosionStrength > 0, world.FlowThroughLakes, world.RaisedLakes);
             grid.Erode(world.ErosionStrength, world.MaxCutDepth, ground.SeaLevel, MinOutletLakeKm2, seed);
             cancel.ThrowIfCancellationRequested();
             grid.Route(true, OutletKm2(world), seed);
@@ -164,11 +164,12 @@ namespace RealisticRivers.Planner
                 }
             }
 
-            int[][] groundY = PredictGround(ground, grid, allLines.ToArray(), threads, cancel);
+            int[][] lakeY = null;
+            int[][] groundY = PredictGround(ground, grid, allLines.ToArray(), threads, cancel, world.RaisedLakes ? (lakeY = new int[allLines.Count][]) : null);
             double[][] shifts = null;
             if (world.FollowLand)
             {
-                groundY = SettleOnLowGround(ground, world, grid, chains, lines, allLines, deltaParent, deltaApex, groundY, threads, cancel, out shifts);
+                groundY = SettleOnLowGround(ground, world, grid, chains, lines, allLines, deltaParent, deltaApex, groundY, lakeY, threads, cancel, out shifts);
             }
 
             points.SeaLevel = seaLevel;
@@ -202,7 +203,7 @@ namespace RealisticRivers.Planner
                     floor = Math.Max(floor, junctionWater[chain.Parent][t < 0.5 ? segment : segment + 1]);
                 }
 
-                WaterProfile.Compute(groundY[i], depths, floor, out int[] waterY, out _);
+                WaterProfile.Compute(groundY[i], depths, floor, distributary ? null : lakeY?[i], out int[] waterY, out _);
                 if (distributary)
                 {
                     // A distributary leaves the main river at its level and never stands above it.
@@ -231,6 +232,7 @@ namespace RealisticRivers.Planner
                         Depth = depths[p],
                         WaterY = waterY[p],
                         GroundY = groundY[i][p],
+                        LakeY = lakeY?[i] != null ? lakeY[i][p] : WaterProfile.NoLake,
                         AreaKm2 = (float)line[p].AreaKm2,
                         Slope = slopes[p],
                         Velocity = (float)RiverHydraulics.Velocity(depths[p], slopes[p]),
@@ -246,8 +248,27 @@ namespace RealisticRivers.Planner
         /// a distributary's head to its river's moved apex, easing the last few points with them. Returns the ground
         /// predicted along the moved lines.
         /// </summary>
-        private static int[][] SettleOnLowGround(IGround ground, WorldRiverSettings world, PlanningGrid grid, List<RiverChain> chains, List<PathPoint>[] lines, List<List<PathPoint>> allLines, List<int> deltaParent, List<int> deltaApex, int[][] groundY, int threads, CancellationToken cancel, out double[][] moves)
+        /// <param name="lakeY">With lakes above sea level known, each point's lake surface (see <see cref="PredictGround"/>), refilled for the moved lines; else null.</param>
+        private static int[][] SettleOnLowGround(IGround ground, WorldRiverSettings world, PlanningGrid grid, List<RiverChain> chains, List<PathPoint>[] lines, List<List<PathPoint>> allLines, List<int> deltaParent, List<int> deltaApex, int[][] groundY, int[][] lakeY, int threads, CancellationToken cancel, out double[][] moves)
         {
+            // A lake's surface is the ground a channel would run on there: its floor is no low ground to move onto.
+            int[][] surface = groundY;
+            if (lakeY != null)
+            {
+                surface = new int[groundY.Length][];
+                for (int i = 0; i < groundY.Length; i++)
+                {
+                    if (groundY[i] != null)
+                    {
+                        surface[i] = new int[groundY[i].Length];
+                        for (int p = 0; p < groundY[i].Length; p++)
+                        {
+                            surface[i][p] = Math.Max(groundY[i][p], lakeY[i][p]);
+                        }
+                    }
+                }
+            }
+
             int seaLevel = ground.SeaLevel;
             var estimate = new int[allLines.Count][];
             for (int i = 0; i < allLines.Count; i++)
@@ -263,11 +284,11 @@ namespace RealisticRivers.Planner
                     depths[p] = Math.Max(1, (int)Math.Round(RiverHydraulics.Depth(RiverHydraulics.Discharge(allLines[i][p].AreaKm2))));
                 }
 
-                WaterProfile.Compute(groundY[i], depths, seaLevel - 1, out estimate[i], out _);
+                WaterProfile.Compute(surface[i], depths, seaLevel - 1, out estimate[i], out _);
             }
 
             List<PathPoint>[] all = allLines.ToArray();
-            moves = ChannelSettler.Plan(all, groundY, estimate, ground, grid, threads, cancel);
+            moves = ChannelSettler.Plan(all, surface, estimate, ground, grid, threads, cancel, lakeY != null);
             bool anyMoved = false;
             for (int i = 0; i < all.Length; i++)
             {
@@ -317,7 +338,7 @@ namespace RealisticRivers.Planner
                 }
             }
 
-            return PredictGround(ground, grid, all, threads, cancel);
+            return PredictGround(ground, grid, all, threads, cancel, lakeY);
         }
 
         /// <summary>Moves one end of a line onto a target point, easing the move out over the points next to it.</summary>
@@ -825,7 +846,11 @@ namespace RealisticRivers.Planner
         /// Exact predicted ground height at every point, computed in parallel: the ground's height lowered by this tile's
         /// erosion cut.
         /// </summary>
-        private static int[][] PredictGround(IGround ground, PlanningGrid grid, List<PathPoint>[] lines, int threads, CancellationToken cancel)
+        /// <param name="lakeY">
+        /// When not null (worlds whose rivers know lakes above sea level), filled with the top water block of the lake at
+        /// each point, or <see cref="WaterProfile.NoLake"/> where there is none.
+        /// </param>
+        private static int[][] PredictGround(IGround ground, PlanningGrid grid, List<PathPoint>[] lines, int threads, CancellationToken cancel, int[][] lakeY = null)
         {
             var heights = new int[lines.Length][];
             var work = new List<(int Line, int Point)>();
@@ -837,6 +862,11 @@ namespace RealisticRivers.Planner
                 }
 
                 heights[i] = new int[lines[i].Count];
+                if (lakeY != null)
+                {
+                    lakeY[i] = new int[lines[i].Count];
+                }
+
                 for (int p = 0; p < lines[i].Count; p++)
                 {
                     work.Add((i, p));
@@ -848,19 +878,29 @@ namespace RealisticRivers.Planner
             {
                 (int line, int point) = work[index];
                 PathPoint position = lines[line][point];
-                heights[line][point] = PredictedGround(ground, grid, position.X, position.Z);
+                if (lakeY == null)
+                {
+                    heights[line][point] = PredictedGround(ground, grid, position.X, position.Z);
+                    return;
+                }
+
+                GroundColumn column = ground.At((int)Math.Floor(position.X), (int)Math.Floor(position.Z));
+                heights[line][point] = ErosionShift.NewSurface(column.Height, grid.CutAt(Math.Floor(position.X) + 0.5, Math.Floor(position.Z) + 0.5), ground.SeaLevel);
+                lakeY[line][point] = column.InLake ? column.LakeTop : WaterProfile.NoLake;
             });
 
             return heights;
         }
 
         /// <summary>Predicted ground of the block column at a position: the ground's height lowered by this tile's erosion.</summary>
-        internal static int PredictedGround(IGround ground, PlanningGrid grid, double x, double z)
+        /// <param name="lakeSurface">Where a lake above sea level stands, its surface instead of its floor.</param>
+        internal static int PredictedGround(IGround ground, PlanningGrid grid, double x, double z, bool lakeSurface = false)
         {
             int blockX = (int)Math.Floor(x);
             int blockZ = (int)Math.Floor(z);
-            int height = ground.At(blockX, blockZ).Height;
-            return ErosionShift.NewSurface(height, grid.CutAt(blockX + 0.5, blockZ + 0.5), ground.SeaLevel);
+            GroundColumn column = ground.At(blockX, blockZ);
+            int height = ErosionShift.NewSurface(column.Height, grid.CutAt(blockX + 0.5, blockZ + 0.5), ground.SeaLevel);
+            return lakeSurface ? Math.Max(height, column.LakeTop) : height;
         }
     }
 }

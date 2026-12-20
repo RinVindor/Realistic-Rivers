@@ -25,6 +25,12 @@ namespace RealisticRivers.Planner
         /// <summary>Ground height on the centre line before the channel is cut.</summary>
         public int GroundY;
 
+        /// <summary>
+        /// Top water block of the lake above sea level the point lies in, or <see cref="Core.WaterProfile.NoLake"/> where
+        /// it lies in none (or the world's rivers do not know such lakes).
+        /// </summary>
+        public int LakeY;
+
         /// <summary>Drainage area upstream of the point, in km².</summary>
         public float AreaKm2;
 

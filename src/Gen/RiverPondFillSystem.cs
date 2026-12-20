@@ -245,7 +245,7 @@ namespace RealisticRivers.Gen
                     // banks of land with the lake beyond, never straight against still water. With banked ponds this
                     // also goes for lakes above the sea, which the planner does not see and no river joins.
                     List<(int X, int Z)> inChunk = FloodInChunk(x, z, surface, baseX, baseZ, seen, pos);
-                    long shoreFilled = FillPond(LakeShore(tiles, inChunk, tiles.World.BankedPonds && surface >= planner.Settings.SeaLevel), surface, pos);
+                    long shoreFilled = FillPond(LakeShore(tiles, inChunk, surface, tiles.World.BankedPonds && surface >= planner.Settings.SeaLevel), surface, pos);
                     Interlocked.Add(ref lakeShoreColumns, shoreFilled);
                     filled += shoreFilled;
                     continue;
@@ -259,7 +259,7 @@ namespace RealisticRivers.Gen
                         // Too far to fill whole, but its edge may still lie on the river's bank: that strip is filled
                         // into a shore, leaving the rest of the pond beyond it. Where rivers open into water, only ponds
                         // above the sea are, whose water would otherwise stand above the cut bank.
-                        long bankFilled = FillPond(LakeShore(tiles, pond, true), surface, pos);
+                        long bankFilled = FillPond(LakeShore(tiles, pond, surface, true), surface, pos);
                         Interlocked.Add(ref lakeShoreColumns, bankFilled);
                         filled += bankFilled;
                     }
@@ -356,10 +356,13 @@ namespace RealisticRivers.Gen
         /// <summary>
         /// The columns of a lake that lie within its shore band of a flowing channel: <see cref="ChannelShape.LakeShoreReach"/>
         /// blocks beyond the channel edge, wandering with slow noise so the new shore is not a straight line. With wholeBank,
-        /// the band covers the river's whole bank (<see cref="ChannelShape.BankReach"/>, wandering only further out).
+        /// the band covers the river's whole bank (<see cref="ChannelShape.BankReach"/>, wandering only further out). On
+        /// own land whose rivers know its lakes above sea level, a lake the river meets at its own level (it runs into or out
+        /// of it) gets no shore filled: the river and the lake are one water there.
         /// </summary>
-        private List<(int X, int Z)> LakeShore(TileCache tiles, List<(int X, int Z)> columns, bool wholeBank = false)
+        private List<(int X, int Z)> LakeShore(TileCache tiles, List<(int X, int Z)> columns, int surface, bool wholeBank = false)
         {
+            bool raisedLakes = tiles.World.OwnTerrain && tiles.World.RaisedLakes && surface >= planner.Settings.SeaLevel;
             var shore = new List<(int X, int Z)>();
             int seed = planner.Settings.Seed;
             RiverTile tile = null;
@@ -375,7 +378,7 @@ namespace RealisticRivers.Gen
                     ? ChannelShape.BankReach * (1 + ChannelShape.PondFillWander * wander)
                     : ChannelShape.LakeShoreReach * (1 - ChannelShape.PondFillWander + 2 * ChannelShape.PondFillWander * wander);
                 RiverColumn river = tile.Query(x, z, reach);
-                if (river.Found && !river.InLake && !river.InChannel && river.DistanceFromEdge <= reach && !PondFill.InKeptLake(tile, seed, x, z, true))
+                if (river.Found && !river.InLake && !river.InChannel && river.DistanceFromEdge <= reach && !PondFill.InKeptLake(tile, seed, x, z, true) && !(raisedLakes && Math.Abs(river.WaterY - surface) <= 1))
                 {
                     shore.Add((x, z));
                 }

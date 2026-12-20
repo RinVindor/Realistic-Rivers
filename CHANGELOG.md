@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.9.27
+- Lakes above sea level on the mod's own land. The land simulation's streams wore every hollow down to its outlet and its lakes silted up, so the land had no lakes at all above the sea (offline, over 32 by 32 km on two seeds: not one lake column). Now basins are dug into valleys behind a sill, deepest along the valley's lowest ground, so the water fills the valley to the sill's level and its shore follows the valley's own contours:
+  - In valleys the ice-age glaciers filled, and for about a kilometre past where they ended, lakes are common and deep: long trough lakes and lakes held back by moraines, as in once-glaciated mountains.
+  - Elsewhere lakes are fewer and shallower, gathered into lake districts by slow noise, with wide stretches of land between that have none.
+  - A lake's surface is level right to its shores, and it freezes over in cold places by the game's rule for new water, at the lake's own height.
+  - Offline on a world 384 high, lakes covered 2 to 9% of the land on three samples 16 km across, the largest about 5 km², up to about 110 blocks deep in high mountains and under 10 in glaciated lowland.
+- Rivers are planned with these lakes. Before, the planner did not know of any lake above sea level, so a river through one cut its channel down the lake floor and on through the outlet, which would drain the lake, and lakes beside a river were banked off from it. Now a river reaches a lake at its surface, crosses it as the lake's own still water and leaves over the outlet at the lake's level, then falls away below it. Offline on one 16 km tile: river points below the surface of the lake they ran through, 6,615 before and 0 after. The river's bank is still built against a lake that stands above or below the river beside it.
+- `/realisticrivers goto lake [radiusKm]` takes you to the shore of the nearest lake above sea level and says its surface height and depth.
+- Lakes are only made where no neighbouring 16 km tile of the land blends in (all but a band about 1 km wide either side of each tile edge), so every lake is whole; those bands have none.
+- Worlds whose river settings were locked before 0.9.27 keep their land and rivers (`RaisedLakes`, settings version 41); the change shows only in a new world. The land cache gets a new folder (letter "l").
+
 ## 0.9.26
 - Coasts shaped by the waves on the mod's own land (with continents from the plates). Before, the coast was simply wherever the land met sea level: grass ran down into the water, with a scatter of one-block sand specks offshore. Now the shore is reshaped over a few dozen blocks either side of the water line, by how high the land behind it rises and how open the sea before it is (how far the sea runs from it in each direction before meeting land):
   - Low coasts facing the waves get smooth sandy beaches: small coves are filled and small points worn back, a berm stands one to three blocks above the water, the sea floor deepens away from it along an equilibrium beach profile, and coasts facing open ocean get a band of dunes behind the beach. Sheltered bays keep their grassy shores.
