@@ -31,6 +31,10 @@ _Avoid_: snow, ice blocks (the game places those itself)
 **Fjord**:
 A glacial trough on **own land** that ends below sea level, so the sea fills it although the ocean map calls it land. Its water is salt water and rivers end at it as at the sea.
 
+**Stretch**:
+How **own land**'s simulated heights are raised before they are fitted to the world (`Landscape/Relief.cs`): low ground keeps about its height, higher ground is raised more and more, so hills and ranges stand tall while coasts and valley floors stay low. Worlds locked before 0.9.24 have none.
+_Avoid_: exaggeration, vertical scale (that is the world height / 256 factor applied after it)
+
 ## Rivers
 
 **Tile**:

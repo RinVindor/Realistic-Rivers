@@ -43,17 +43,26 @@ namespace RealisticRivers.Landscape
 
         private readonly Func<double, double, double> seaLevelTemperature;
         private readonly double verticalScale;
+        private readonly bool stretched;
         private readonly ConcurrentDictionary<long, float> lattice = new ConcurrentDictionary<long, float>();
 
         /// <param name="seaLevelTemperature">
         /// The game's mean temperature at sea level at a block position, in °C; must be safe to call from several threads.
         /// </param>
         /// <param name="verticalScale">World height / 256: the simulation's heights are blocks of a world 256 high.</param>
-        public Glaciers(Func<double, double, double> seaLevelTemperature, double verticalScale = 1)
+        /// <param name="stretched">
+        /// The land's heights are stretched before they reach the world (see <see cref="Relief"/>): the line is then
+        /// the simulated height that stretches to the snow line's height in the world.
+        /// </param>
+        public Glaciers(Func<double, double, double> seaLevelTemperature, double verticalScale = 1, bool stretched = false)
         {
+            this.stretched = stretched;
             this.seaLevelTemperature = seaLevelTemperature ?? throw new ArgumentNullException(nameof(seaLevelTemperature));
             this.verticalScale = verticalScale <= 0 ? 1 : verticalScale;
         }
+
+        /// <summary>Whether the land's heights are stretched (see <see cref="Relief"/>), so the line is in unstretched simulated blocks.</summary>
+        public bool Stretched => stretched;
 
         /// <summary>Today's temperature at sea level at a block position, in °C, read between the climate points.</summary>
         public double SeaLevelTemperatureAt(double x, double z)
@@ -77,6 +86,11 @@ namespace RealisticRivers.Landscape
         {
             double cold = SeaLevelTemperatureAt(x, z) - IceAgeCooling - IceLineTemperature;
             double line = cold / LapseRate / verticalScale;
+            if (stretched && line < NoIce)
+            {
+                line = Relief.Unstretch(line);
+            }
+
             return (float)Math.Clamp(line, LowestIceLine, NoIce);
         }
 
