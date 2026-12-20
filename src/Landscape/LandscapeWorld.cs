@@ -161,15 +161,21 @@ namespace RealisticRivers.Landscape
         /// fans where streams leave their ranges, valley floors filled flat with alluvium in the lowlands, and terraces
         /// where rivers have cut back down into their fill. False gives the land of worlds made before 0.9.25.
         /// </param>
+        /// <param name="lakes">
+        /// Tiles keep lakes above sea level (see <see cref="Landscape.Lakes"/>): basins behind sills in the valleys, many
+        /// and deep where the ice-age glaciers were, a few in lake districts elsewhere, and a lake's surface is level to
+        /// its shores. False gives the land of worlds made before 0.9.27: every hollow silted up.
+        /// </param>
         /// <param name="widePace">
         /// As <paramref name="pace"/>, for the wide windows: they run this many times fewer, longer steps. Their ranges,
         /// valleys and rivers stay where they were, and the land stays within a few blocks of the step-by-step result
         /// (offline previews over 60 km: 1.5 to 2.5 blocks apart on average, the middle of the land and the peaks a
         /// block or two higher, as the larger valleys are still a little shallower when the run stops); a window builds
-        /// in about a quarter of the time at 6. 1 gives the land of worlds made before 0.9.27.
+        /// in about a quarter of the time at 6. 1 gives the land of worlds made before 0.9.28.
         /// </param>
-        public LandscapeWorld(int seed, double landformScale, SeaMask seaMask, int pace = 1, bool dryLand = false, bool valleys = false, Continents continents = null, Bedrock bedrock = null, Glaciers glaciers = null, bool sediment = false, int widePace = 1)
+        public LandscapeWorld(int seed, double landformScale, SeaMask seaMask, int pace = 1, bool dryLand = false, bool valleys = false, Continents continents = null, Bedrock bedrock = null, Glaciers glaciers = null, bool sediment = false, bool lakes = false, int widePace = 1)
         {
+            Lakes = lakes;
             this.widePace = Math.Max(1, widePace);
             Sediment = sediment;
             Glaciers = glaciers;
@@ -206,6 +212,15 @@ namespace RealisticRivers.Landscape
 
         /// <summary>Whether rivers lay down sediment (see the constructor).</summary>
         public bool Sediment { get; }
+
+        /// <summary>Whether tiles keep lakes above sea level (see the constructor).</summary>
+        public bool Lakes { get; }
+
+        /// <summary>
+        /// Least depth, in simulated blocks, of the filled level over a tile corner for the corner to hold a lake; shallower
+        /// filled ground is a flat the streams run across.
+        /// </summary>
+        public const double LakeDepth = 0.75;
 
         /// <summary>Whether tile land gets shaped valley floors (see the constructor).</summary>
         public bool Valleys { get; }
@@ -477,11 +492,30 @@ namespace RealisticRivers.Landscape
                     double h = smooth ? g.Smooth(g.Heights, lx, lz) : g.Linear(g.Heights, lx, lz);
                     double r = ValleyNetwork.OpenRelief;
                     double f = g.Filled == null ? h : Math.Max(h, g.Linear(g.Filled, lx, lz));
-                    if (smooth && Valleys)
+                    if (smooth && Lakes)
+                    {
+                        // A lake's surface is its own level right to its shores, wherever the ground lies under it next
+                        // to a corner that holds the lake (filled levels read between corners would tilt it up its shores).
+                        double level = g.LakeLevel(lx, lz);
+                        if (Valleys)
+                        {
+                            // Under a lake the floor keeps its own shape: valleys are shaped to streams' levels, and the
+                            // streams entering a lake end at its surface, which would raise the floor near them to it.
+                            double raw = h;
+                            (h, r) = g.Valleys.Shape(lx, lz, h);
+                            if (level > raw)
+                            {
+                                h = Math.Min(h, raw);
+                            }
+                        }
+
+                        f = level > h ? level : h;
+                    }
+                    else if (smooth && Valleys)
                     {
                         // Lakes are where the unshaped ground lies under the filled level; a valley floor cut below the
                         // straight line between two corners' filled levels is not a lake.
-                        bool lakeHere = f > h + 0.75;
+                        bool lakeHere = f > h + LakeDepth;
                         (h, r) = g.Valleys.Shape(lx, lz, h);
                         f = lakeHere ? Math.Max(h, f) : h;
                     }
@@ -803,6 +837,7 @@ namespace RealisticRivers.Landscape
             });
 
             Run(sim, TileSteps, TileDiffusion, 0.05, pace);
+            float[] ice = sim.Ice;
 
             // The tile's own glaciers carve too: valleys they filled with ice may end below sea level (see below).
             bool[] iced = Glaciers == null ? null : new bool[n * n];
@@ -842,9 +877,24 @@ namespace RealisticRivers.Landscape
                 }
             }
 
+            float[] filled = sim.Filled;
+            if (Lakes)
+            {
+                // Basins dug behind sills hold lakes; only where no neighbouring tile blends in, so each lake is whole.
+                var outlet = new bool[n * n];
+                for (int i = 0; i < outlet.Length; i++)
+                {
+                    outlet[i] = sim.IsSea[i] || sim.Pinned[i];
+                }
+
+                int margin = TileBlend / 2;
+                Landscape.Lakes.Dig(n, originX, originZ, TileCell, sim.Heights, outlet, Glaciers != null ? ice : null, seed, TileHalo + margin, TileHalo + TileCore - margin);
+                FlowRouting.Route(n, n, sim.Heights, outlet, false, null, out filled, out _, out _);
+            }
+
             Interlocked.Increment(ref tilesBuilt);
             Interlocked.Add(ref tileMilliseconds, clock.ElapsedMilliseconds);
-            return new Grid(n, originX, originZ, sim.Heights, sim.Filled, seed, fjords, alluvium);
+            return new Grid(n, originX, originZ, sim.Heights, filled, seed, fjords, alluvium);
         }
 
         /// <summary>
@@ -1012,6 +1062,37 @@ namespace RealisticRivers.Landscape
             public float[] Heights { get; }
 
             public float[] Filled { get; }
+
+            /// <summary>
+            /// The highest lake level among the corners of the cell holding a point (corners whose filled level stands at
+            /// least <see cref="LakeDepth"/> over their ground), or negative infinity where none holds a lake.
+            /// </summary>
+            public double LakeLevel(double x, double z)
+            {
+                if (Filled == null)
+                {
+                    return double.NegativeInfinity;
+                }
+
+                x = Math.Clamp(x, 0, Size - 1.0001);
+                z = Math.Clamp(z, 0, Size - 1.0001);
+                int x0 = (int)x;
+                int z0 = (int)z;
+                double level = double.NegativeInfinity;
+                for (int dz = 0; dz <= 1; dz++)
+                {
+                    for (int dx = 0; dx <= 1; dx++)
+                    {
+                        int i = (z0 + dz) * Size + x0 + dx;
+                        if (Filled[i] > Heights[i] + LakeDepth)
+                        {
+                            level = Math.Max(level, Filled[i]);
+                        }
+                    }
+                }
+
+                return level;
+            }
 
             /// <summary>With glaciers: 1 at corners that are fjord (see <see cref="ShapedWithFjords"/>), else 0.</summary>
             public float[] Fjords { get; }

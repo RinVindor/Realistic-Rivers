@@ -117,7 +117,8 @@ namespace RealisticRivers.Planner
         /// rivers through it pass the middle of that water, so they run through ponds and lakes instead of past their
         /// edges.
         /// </summary>
-        public void Sample(IGround ground, int threads, CancellationToken cancel, bool withRock = false, bool findLakes = false)
+        /// <param name="lakeSurfaces">Cells under a lake above sea level take the lake's surface as their height, so water is routed across it level.</param>
+        public void Sample(IGround ground, int threads, CancellationToken cancel, bool withRock = false, bool findLakes = false, bool lakeSurfaces = false)
         {
             bool rock = withRock && ground.Erodible;
             Erodibility = rock ? new float[Width * Height * StreamPowerErosion.Layers] : null;
@@ -130,12 +131,12 @@ namespace RealisticRivers.Planner
                     (int x, int z) = SamplePoint(cellX, cellZ);
                     GroundColumn column = ground.At(x, z);
                     int cell = cellZ * Width + cellX;
-                    Heights[cell] = column.Height;
+                    Heights[cell] = lakeSurfaces ? column.LakeTop : column.Height;
                     Sea[cell] = column.Height < seaLevel - 1;
                     Rain[cell] = (byte)Math.Clamp(column.Rain, 0, 255);
                     AnchorX[cell] = x;
                     AnchorZ[cell] = z;
-                    if (findLakes && !Sea[cell] && column.Height <= seaLevel + LakeSearchBand)
+                    if (findLakes && !Sea[cell] && !(lakeSurfaces && column.InLake) && column.Height <= seaLevel + LakeSearchBand)
                     {
                         FindLake(ground, cellX, cellZ, cell, seaLevel);
                     }

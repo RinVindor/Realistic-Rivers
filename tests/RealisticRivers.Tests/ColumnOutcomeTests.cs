@@ -11,7 +11,7 @@ namespace RealisticRivers.Tests
         private const int SeaLevel = 110;
         private const int TopY = 254;
 
-        private static ColumnRules Rules(bool openSeaMouths = true, bool waterfalls = true, bool vanillaWater = false, bool hillStreams = false, bool bankedLakes = false, bool openIntoWater = true, bool openLakeMouths = false)
+        private static ColumnRules Rules(bool openSeaMouths = true, bool waterfalls = true, bool vanillaWater = false, bool hillStreams = false, bool bankedLakes = false, bool openIntoWater = true, bool openLakeMouths = false, bool raisedLakes = false)
         {
             return new ColumnRules
             {
@@ -24,6 +24,7 @@ namespace RealisticRivers.Tests
                 Waterfalls = waterfalls,
                 MarshFlow = true,
                 BankedLakes = bankedLakes,
+                RaisedLakes = raisedLakes,
                 OpenSeaMouths = openSeaMouths,
                 OpenIntoWater = openIntoWater,
                 OpenLakeMouths = openLakeMouths,
@@ -311,6 +312,40 @@ namespace RealisticRivers.Tests
             }
 
             Assert.True(checkedColumns > 20, $"only {checkedColumns} channel columns found");
+        }
+
+        [Fact]
+        public void RaisedLakeTheRiverMeetsAtItsLevelStays()
+        {
+            // A lake above sea level, its floor at 125 and its surface at 130; the river's water reaches it at 130.
+            ColumnRead lake = Read(125, rainY: 130);
+            ColumnRules rules = Rules(bankedLakes: true, raisedLakes: true);
+
+            ColumnOutcome inChannel = Decide(lake, River(distance: 0, waterY: 130), rules: rules);
+            ColumnOutcome beside = Decide(lake, River(distance: 6, waterY: 131), rules: rules);
+
+            Assert.Equal(ColumnChange.None, inChannel.Change);
+            Assert.False(inChannel.Reshape);
+            Assert.Equal(ColumnChange.None, beside.Change);
+            Assert.False(beside.Reshape);
+        }
+
+        [Fact]
+        public void RaisedLakeAboveTheRiverIsStillBanked()
+        {
+            // The river runs 8 blocks below a perched lake beside it: the lake's edge on the bank is filled as before.
+            ColumnOutcome outcome = Decide(Read(125, rainY: 130), River(distance: 6, waterY: 122), rules: Rules(bankedLakes: true, raisedLakes: true));
+
+            Assert.Equal(ColumnChange.LakeBank, outcome.Change);
+            Assert.Equal(130, outcome.SolidTop);
+        }
+
+        [Fact]
+        public void WorldsWithoutRaisedLakesBankTheirLakes()
+        {
+            ColumnOutcome outcome = Decide(Read(125, rainY: 130), River(distance: 6, waterY: 130), rules: Rules(bankedLakes: true));
+
+            Assert.Equal(ColumnChange.LakeBank, outcome.Change);
         }
     }
 }

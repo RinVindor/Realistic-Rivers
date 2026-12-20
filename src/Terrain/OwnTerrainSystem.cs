@@ -266,6 +266,13 @@ namespace RealisticRivers.Terrain
                     float wobble = (float)(ValueNoise.Sample(land.Seed + 505, x, z, 24) - 0.5) / 5f;
                     frozen[i] = Climate.GetScaledAdjustedTemperatureFloat(temperature, 0) + wobble < TerraGenConfig.WaterFreezingTempOnGen;
                 }
+                else if (land.World.Lakes && lakeTops[i] > heights[i])
+                {
+                    // A lake above the sea freezes by the same rule at its own height, where the air is colder.
+                    int temperature = (climate.ColorAt(fx, fz) >> 16) & 0xFF;
+                    float wobble = (float)(ValueNoise.Sample(land.Seed + 505, x, z, 24) - 0.5) / 5f;
+                    frozen[i] = Climate.GetScaledAdjustedTemperatureFloat(temperature, lakeTops[i] - seaLevel) + wobble < TerraGenConfig.WaterFreezingTempOnGen;
+                }
             }
 
             chunks[0].Data.SetBlockBulk(0, ChunkSize, ChunkSize, blocks.mantleBlockId);
@@ -300,7 +307,8 @@ namespace RealisticRivers.Terrain
                     // A lake the simulation left in a hollow above the sea: still fresh water up to its spill level.
                     for (int y = ground + 1; y <= lakeTops[i]; y++)
                     {
-                        chunks[y / ChunkSize].Data.SetFluid(ChunkIndex3d(i, y), blocks.waterBlockId);
+                        int fluid = y == lakeTops[i] && frozen[i] ? blocks.lakeIceBlockId : blocks.waterBlockId;
+                        chunks[y / ChunkSize].Data.SetFluid(ChunkIndex3d(i, y), fluid);
                     }
 
                     surface = lakeTops[i];

@@ -35,6 +35,10 @@ A glacial trough on **own land** that ends below sea level, so the sea fills it 
 What rivers lay down on **own land** where they leave ground that rises fast for ground that barely rises (`Landscape/Sediment.cs`): alluvial fans at range fronts, valley floors and basins filled flat. Laid on the wide layer; tiles keep it smooth, and valley floors on it are wider. Worlds locked before 0.9.25 have none.
 _Avoid_: silt (that is lakes filling up in the simulation)
 
+**Lake** (raised lake):
+A lake above sea level on **own land** (`Landscape/Lakes.cs`): a basin dug behind a sill in a valley, many and deep where the ice-age glaciers were, a few in lake districts elsewhere. Its surface is level; the planner reads it from the **ground** (`GroundColumn.LakeTop`), and rivers cross it at that level and leave over its outlet. Worlds locked before 0.9.27 have none.
+_Avoid_: pond (the game's small hollows of water, filled in beside rivers), sea
+
 **Terrace**:
 A step of flat ground along a valley side on **own land**, left where a river cut back down into its own fill (`ValleyNetwork`): on sediment, and on gentle reaches of rivers from 2 km², along some stretches of valley and not others.
 

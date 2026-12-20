@@ -74,7 +74,7 @@ namespace RealisticRivers.Commands
                     .HandleWith(OnMouth)
                 .EndSubCommand()
                 .BeginSubCommand("goto")
-                    .WithDescription("Teleports you to the nearest mountain summit, plateau, valley floor or fjord shore around you, or (on worlds with coasts shaped by waves) the nearest beach, sea cliff, barrier island, lagoon or estuary, searching out to this many km (the land there is built first, a few seconds for each new 16 km tile)")
+                    .WithDescription("Teleports you to the nearest mountain summit, plateau, valley floor or fjord shore around you, or (on worlds with coasts shaped by waves) the nearest beach, sea cliff, barrier island, lagoon or estuary, or the shore of the nearest lake above sea level, searching out to this many km (the land there is built first, a few seconds for each new 16 km tile)")
                     .RequiresPlayer()
                     .WithArgs(parsers.WordRange("kind", GotoKinds), parsers.OptionalInt("radiusKm", 4))
                     .HandleWith(OnGoto)
@@ -397,13 +397,106 @@ namespace RealisticRivers.Commands
         };
 
         /// <summary>Kinds of place <c>goto</c> takes you to (declared after the shore kinds it lists, which must exist first).</summary>
-        private static readonly string[] GotoKinds = LandformSearch.Names.Concat(ShoreKinds.Keys).ToArray();
+        private static readonly string[] GotoKinds = LandformSearch.Names.Concat(ShoreKinds.Keys).Append("lake").ToArray();
 
         /// <summary>Most coastal points a shore search looks at closely before giving up.</summary>
         private const int ShoreChecks = 400;
 
         /// <summary>Grid spacing of the <c>goto</c> search, in blocks.</summary>
         private const int GotoStep = 64;
+
+        /// <summary>
+        /// Finds the nearest lake above sea level (own land's, on worlds that keep them) and stands you on its shore: the
+        /// first dry column met walking out of the water from the nearest lake point found on the search grid.
+        /// </summary>
+        private TextCommandResult GotoLake(TextCommandCallingArgs args, IServerPlayer player)
+        {
+            if (!(planner.Ground is RealisticRivers.Terrain.OwnLandGround own) || !own.Land.World.Lakes)
+            {
+                return TextCommandResult.Error("This world's land has no lakes above sea level: they come with the mod's own terrain, on worlds whose river settings were locked from 0.9.27 on.");
+            }
+
+            int radius = Math.Clamp((int)args[1], 1, 16) * 1000;
+            int groupId = args.Caller.FromChatGroupId;
+            BlockPos pos = args.Caller.Pos.AsBlockPos;
+            Vec3d target = null;
+            planner.RunInBackground(() =>
+            {
+                const int step = 32;
+                int size = 2 * (radius / step) + 1;
+                int originX = pos.X - size / 2 * step;
+                int originZ = pos.Z - size / 2 * step;
+                own.Prepare(originX, originZ, originX + (size - 1) * step, originZ + (size - 1) * step);
+                var lake = new bool[size * size];
+                System.Threading.Tasks.Parallel.For(0, size, z =>
+                {
+                    for (int x = 0; x < size; x++)
+                    {
+                        lake[z * size + x] = own.At(originX + x * step, originZ + z * step).InLake;
+                    }
+                });
+
+                int best = -1;
+                double bestDistance = double.MaxValue;
+                for (int i = 0; i < lake.Length; i++)
+                {
+                    double dx = i % size - size / 2;
+                    double dz = i / size - size / 2;
+                    if (lake[i] && dx * dx + dz * dz < bestDistance)
+                    {
+                        bestDistance = dx * dx + dz * dz;
+                        best = i;
+                    }
+                }
+
+                if (best < 0)
+                {
+                    return $"No lake above sea level within {radius / 1000} km of you; try a larger radius (up to 16). Lakes are common in valleys the ice-age glaciers filled and in lake districts, and absent from much of the land between.";
+                }
+
+                int waterX = originX + best % size * step;
+                int waterZ = originZ + best / size * step;
+                GroundColumn water = own.At(waterX, waterZ);
+
+                // Walk out of the water towards the player, then any other way, to the first dry column.
+                (int X, int Z)? shore = null;
+                double toward = Math.Atan2(pos.Z - waterZ, pos.X - waterX);
+                for (int turn = 0; turn < 16 && shore == null; turn++)
+                {
+                    double angle = toward + Math.PI * ((turn + 1) / 2) / 8 * (turn % 2 == 0 ? 1 : -1);
+                    for (int k = 1; k <= 3000; k++)
+                    {
+                        int sx = waterX + (int)Math.Round(Math.Cos(angle) * k);
+                        int sz = waterZ + (int)Math.Round(Math.Sin(angle) * k);
+                        GroundColumn column = own.At(sx, sz);
+                        if (!column.InLake)
+                        {
+                            if (!column.SaltWater && column.Height >= own.SeaLevel)
+                            {
+                                shore = (sx, sz);
+                            }
+
+                            break;
+                        }
+                    }
+                }
+
+                (int bx, int bz) = shore ?? (waterX, waterZ);
+                int groundY = Math.Max(own.At(bx, bz).Height, own.At(bx, bz).LakeTop);
+                target = new Vec3d(bx + 0.5, groundY + 2, bz + 0.5);
+                double distance = Math.Sqrt((double)(bx - pos.X) * (bx - pos.X) + (double)(bz - pos.Z) * (bz - pos.Z));
+                return $"Teleporting {distance / 1000:0.#} km to the shore of a lake at x {bx}, z {bz}: its surface is at y {water.LakeTop}, {water.LakeTop - own.SeaLevel + 1} blocks above the sea, and it is {water.LakeTop - water.Height} blocks deep where it was found (x {waterX}, z {waterZ}). If the land there is not generated yet it is made as it loads.";
+            }, message =>
+            {
+                Reply(player, groupId, message);
+                if (target != null)
+                {
+                    player.Entity.TeleportTo(target);
+                }
+            });
+
+            return TextCommandResult.Success("Searching for the nearest lake above sea level.");
+        }
 
         /// <summary>
         /// Finds the nearest coastal landform of a kind: first the coast itself on a coarse grid, then a close look around
@@ -549,6 +642,11 @@ namespace RealisticRivers.Commands
             if (ShoreKinds.TryGetValue(kindName, out RealisticRivers.Landscape.Shores.Feature shoreKind))
             {
                 return GotoShore(args, player, kindName, shoreKind);
+            }
+
+            if (kindName == "lake")
+            {
+                return GotoLake(args, player);
             }
 
             var kind = (LandformSearch.Kind)Array.IndexOf(LandformSearch.Names, kindName);
