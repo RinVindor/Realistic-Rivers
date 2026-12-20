@@ -189,7 +189,7 @@ namespace RealisticRivers.Planner
                 {
                     double discharge = RiverHydraulics.Discharge(line[p].AreaKm2);
                     halfWidths[p] = (float)Math.Max(0.5, RiverHydraulics.Width(discharge) * world.WidthScale / 2);
-                    depths[p] = Math.Max(1, (int)Math.Round(RiverHydraulics.Depth(discharge)));
+                    depths[p] = RiverHydraulics.ChannelDepth(discharge, world.DeepWater);
                 }
 
                 int floor = seaLevel - 1;
@@ -281,7 +281,7 @@ namespace RealisticRivers.Planner
                 var depths = new int[allLines[i].Count];
                 for (int p = 0; p < depths.Length; p++)
                 {
-                    depths[p] = Math.Max(1, (int)Math.Round(RiverHydraulics.Depth(RiverHydraulics.Discharge(allLines[i][p].AreaKm2))));
+                    depths[p] = RiverHydraulics.ChannelDepth(RiverHydraulics.Discharge(allLines[i][p].AreaKm2), world.DeepWater);
                 }
 
                 WaterProfile.Compute(surface[i], depths, seaLevel - 1, out estimate[i], out _);

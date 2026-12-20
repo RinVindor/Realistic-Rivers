@@ -173,9 +173,14 @@ namespace RealisticRivers.Landscape
         /// block or two higher, as the larger valleys are still a little shallower when the run stops); a window builds
         /// in about a quarter of the time at 6. 1 gives the land of worlds made before 0.9.28.
         /// </param>
-        public LandscapeWorld(int seed, double landformScale, SeaMask seaMask, int pace = 1, bool dryLand = false, bool valleys = false, Continents continents = null, Bedrock bedrock = null, Glaciers glaciers = null, bool sediment = false, bool lakes = false, int widePace = 1)
+        /// <param name="deepLakes">
+        /// With <paramref name="lakes"/>, basins are dug deeper (see <see cref="Landscape.Lakes.DeepGain"/>), so lakes stand
+        /// deep in their middles instead of a few blocks.
+        /// </param>
+        public LandscapeWorld(int seed, double landformScale, SeaMask seaMask, int pace = 1, bool dryLand = false, bool valleys = false, Continents continents = null, Bedrock bedrock = null, Glaciers glaciers = null, bool sediment = false, bool lakes = false, int widePace = 1, bool deepLakes = false)
         {
             Lakes = lakes;
+            DeepLakes = lakes && deepLakes;
             this.widePace = Math.Max(1, widePace);
             Sediment = sediment;
             Glaciers = glaciers;
@@ -212,6 +217,9 @@ namespace RealisticRivers.Landscape
 
         /// <summary>Whether rivers lay down sediment (see the constructor).</summary>
         public bool Sediment { get; }
+
+        /// <summary>Whether lake basins are dug deeper (see the constructor).</summary>
+        public bool DeepLakes { get; }
 
         /// <summary>Whether tiles keep lakes above sea level (see the constructor).</summary>
         public bool Lakes { get; }
@@ -888,7 +896,7 @@ namespace RealisticRivers.Landscape
                 }
 
                 int margin = TileBlend / 2;
-                Landscape.Lakes.Dig(n, originX, originZ, TileCell, sim.Heights, outlet, Glaciers != null ? ice : null, seed, TileHalo + margin, TileHalo + TileCore - margin);
+                Landscape.Lakes.Dig(n, originX, originZ, TileCell, sim.Heights, outlet, Glaciers != null ? ice : null, seed, TileHalo + margin, TileHalo + TileCore - margin, DeepLakes ? Landscape.Lakes.DeepGain : 1);
                 FlowRouting.Route(n, n, sim.Heights, outlet, false, null, out filled, out _, out _);
             }
 

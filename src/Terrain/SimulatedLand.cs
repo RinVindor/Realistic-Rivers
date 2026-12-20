@@ -58,7 +58,8 @@ namespace RealisticRivers.Terrain
         /// <param name="wavyCoasts">The ocean map is read through <see cref="OceanWarp"/> (see <see cref="Planner.WorldRiverSettings.WavyCoasts"/>).</param>
         /// <param name="lakes">Lakes above sea level (see <see cref="Planner.WorldRiverSettings.RaisedLakes"/>).</param>
         /// <param name="widePace">Simulated time per wide window step (see <see cref="Planner.WorldRiverSettings.WidePace"/>).</param>
-        public SimulatedLand(VanillaWorldgenSettings settings, int pace, bool oceanCoasts, bool valleyFloors = false, bool plateRock = false, bool fjords = false, bool tallLand = false, bool sediment = false, bool waveCoasts = false, bool wavyCoasts = false, bool lakes = false, int widePace = 1)
+        /// <param name="deepWater">Lakes are dug deeper (see <see cref="Planner.WorldRiverSettings.DeepWater"/>; the sea's depth comes from <see cref="Continents"/>).</param>
+        public SimulatedLand(VanillaWorldgenSettings settings, int pace, bool oceanCoasts, bool valleyFloors = false, bool plateRock = false, bool fjords = false, bool tallLand = false, bool sediment = false, bool waveCoasts = false, bool wavyCoasts = false, bool lakes = false, int widePace = 1, bool deepWater = false)
         {
             this.wavyCoasts = wavyCoasts;
             this.tallLand = tallLand;
@@ -73,12 +74,12 @@ namespace RealisticRivers.Terrain
             plateOceans = settings.PlateOceans;
             Bedrock bedrock = plateRock ? new Bedrock(new Plates(settings.Seed, settings.LandformScale), settings.PlateOceans, settings.Seed) : null;
             Glaciers glaciers = fjords ? new Glaciers(SeaLevelTemperature, verticalScale, tallLand) : null;
-            World = new LandscapeWorld(settings.Seed, settings.LandformScale, SeaMask, pace, oceanCoasts, valleyFloors, settings.PlateOceans, bedrock, glaciers, sediment, lakes, widePace);
+            World = new LandscapeWorld(settings.Seed, settings.LandformScale, SeaMask, pace, oceanCoasts, valleyFloors, settings.PlateOceans, bedrock, glaciers, sediment, lakes, widePace, deepWater);
             Pace = pace;
             if (waveCoasts && plateOceans != null)
             {
                 Continents continents = plateOceans;
-                Shores = new Shores(settings.Seed, ShoreGrid, (x, z) => continents.OceanValueAt(x, z), valleyFloors ? World.StreamAt : null);
+                Shores = new Shores(settings.Seed, ShoreGrid, (x, z) => continents.SeaValueAt(x, z), valleyFloors ? World.StreamAt : null);
             }
         }
 
@@ -222,7 +223,7 @@ namespace RealisticRivers.Terrain
         /// The game's mean temperature at sea level at a block position, in °C, from its climate map (for
         /// <see cref="Glaciers"/>; read a few cells around the point so the climate generator's smoothing has room).
         /// </summary>
-        private double SeaLevelTemperature(double x, double z)
+        public double SeaLevelTemperature(double x, double z)
         {
             int scale = TerraGenConfig.climateMapScale;
             int cx = (int)Math.Floor(x / scale);
@@ -284,7 +285,11 @@ namespace RealisticRivers.Terrain
                 {
                     int cx = (int)Math.Floor((originX + (double)x * step) / scale);
                     int cz = (int)Math.Floor((originZ + (double)z * step) / scale);
-                    sea[z * size + x] = rowNoise.OceanGen.GenLayer(cx, cz, 1, 1)[0] * oceanBlocksPerUnit > SeaDepthBlocks;
+                    // The plates' open sea is read without a deep shelf, so deeper water does not move the land.
+                    int value = plateOceans != null
+                        ? plateOceans.SeaValueAt((double)cx * Continents.OceanCell, (double)cz * Continents.OceanCell)
+                        : rowNoise.OceanGen.GenLayer(cx, cz, 1, 1)[0];
+                    sea[z * size + x] = value * oceanBlocksPerUnit > SeaDepthBlocks;
                 }
             });
 
