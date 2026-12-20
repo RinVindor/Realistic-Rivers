@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.9.32
+- Farseer 1.4.0 starts on game 1.23. Farseer was made for 1.22 and, on 1.23, never creates the table its far-terrain database needs, so it stopped at start with "no such table: region" (the game changed the method Farseer used to create it). When Farseer is installed and needs it, this mod now creates the table for Farseer, using Farseer's own code, just before Farseer opens its database. The fix turns itself off once Farseer is updated for the new game method (or on 1.22, where Farseer's own code runs), and does nothing without Farseer. With 0.9.31's terrain sampler hook, Farseer's horizon then shows the mod's own land.
+
 ## 0.9.31
 - Far terrain drawn from Algernon's Terrain Sampler now shows this world's land. The sampler (a library other mods use to read terrain they have not generated) predicts heights from the game's own terrain formula, so in worlds on the mod's own land, mods such as Farseer drew hills, valleys and seas on the horizon that were not there. When the sampler is installed and the world uses the mod's own land, its column height (`GetBlockColumnHeight`, also behind its `/terrainsampler columnheight` command) now returns the height of the own land's surface, or a lake's water level where a lake above sea level covers the column. Worlds on the game's terrain are left alone, and nothing changes without the sampler. The sampler's detailed `SampleColumn` still reads the game's formula (Farseer does not use it). Far land not yet built is built (and cached) when it is first sampled, on the sampler's callers' threads.
 
