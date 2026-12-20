@@ -396,6 +396,165 @@ namespace RealisticRivers.Landscape
             return 0.6 * level + features + bends;
         }
 
+        /// <summary>The plate setting that feeds volcanoes at a position (see <see cref="VolcanismAt"/>).</summary>
+        public enum VolcanicSetting
+        {
+            /// <summary>No volcanoes.</summary>
+            None,
+
+            /// <summary>A chain of volcanic islands where two oceanic plates push into each other.</summary>
+            IslandArc,
+
+            /// <summary>A line of volcanoes on a continent, inland of the range where an oceanic plate sinks under it.</summary>
+            ContinentalArc,
+
+            /// <summary>A plume under the ocean floor, building broad shield volcanoes.</summary>
+            OceanHotspot,
+
+            /// <summary>A plume under a continent, building huge calderas.</summary>
+            LandHotspot,
+
+            /// <summary>A continent pulled apart, with fields of small cones and a few larger volcanoes on its floor and shoulders.</summary>
+            Rift,
+        }
+
+        /// <summary>
+        /// Distance inland of the boundary, as a share of the plates' belt half-width, at which a continental arc's
+        /// volcanoes stand: the volcanic front lies where the sinking plate is about 100 km deep, behind the coastal range.
+        /// </summary>
+        public const double ArcOffset = 2.2;
+
+        /// <summary>Half-width of the band a continental arc's volcanoes stand in, as a share of the belt half-width.</summary>
+        public const double ArcSpread = 0.55;
+
+        /// <summary>
+        /// Which plate setting feeds volcanoes at a position, and how strongly, 0 to about 1: island arcs where the
+        /// island uplift of <see cref="Raw"/> stands, continental arcs a few km inland of the range where an oceanic plate
+        /// pushes into a continent, plumes under the ocean (the hotspot islands of <see cref="Raw"/>) and, more rarely,
+        /// under continents, and rifts where continents pull apart. Where several overlap, the strongest is given. Uses
+        /// the same plates, crust and noise as the coasts, so arcs and hotspots line up with the islands they raise.
+        /// </summary>
+        /// <remarks>
+        /// Volcanic arcs on the overriding plate above subduction zones, island arcs at ocean-ocean convergence,
+        /// intraplate hotspots and rift volcanism: Kearey, Klepeis and Vine, "Global Tectonics", 3rd ed., 2009, ch. 6,
+        /// 7 and 9; Schmincke, "Volcanism", 2004, ch. 2 to 5. The distances and strengths are tuned on map previews.
+        /// </remarks>
+        public (VolcanicSetting Setting, double Strength) VolcanismAt(double x, double z)
+        {
+            if (allLand)
+            {
+                return (VolcanicSetting.None, 0);
+            }
+
+            Span<double> distances = stackalloc double[Plates.Neighbours];
+            plates.Around(x, z, distances, out int cellX, out int cellZ, out double best);
+            Span<double> crust = stackalloc double[Plates.Neighbours];
+            double reach = plates.BeltWidth / 2;
+            double weights = 0;
+            double level = 0;
+            for (int i = 0; i < Plates.Neighbours; i++)
+            {
+                double near = distances[i] - best;
+                if (near > 6 * reach)
+                {
+                    continue;
+                }
+
+                crust[i] = Crust(cellX + (i % 5) - 2, cellZ + (i / 5) - 2);
+                double weight = Math.Exp(-near / reach);
+                weights += weight;
+                level += weight * crust[i];
+            }
+
+            level /= weights;
+
+            // The second nearest plate: a continental arc lies inside the nearest plate, a few km from its boundary with it.
+            double second = double.MaxValue;
+            for (int i = 0; i < Plates.Neighbours; i++)
+            {
+                if (distances[i] > best && distances[i] < second)
+                {
+                    second = distances[i];
+                }
+            }
+
+            VolcanicSetting setting = VolcanicSetting.None;
+            double strength = 0;
+            void Offer(VolcanicSetting kind, double value)
+            {
+                if (value > strength)
+                {
+                    strength = value;
+                    setting = kind;
+                }
+            }
+
+            for (int i = 0; i < Plates.Neighbours; i++)
+            {
+                if (distances[i] - best > 6 * reach)
+                {
+                    continue;
+                }
+
+                int ix = cellX + (i % 5) - 2;
+                int iz = cellZ + (i / 5) - 2;
+                for (int j = i + 1; j < Plates.Neighbours; j++)
+                {
+                    double pairNear = distances[i] + distances[j] - 2 * best;
+                    if (pairNear > 6 * reach)
+                    {
+                        continue;
+                    }
+
+                    int jx = cellX + (j % 5) - 2;
+                    int jz = cellZ + (j / 5) - 2;
+                    double closing = plates.Closing(ix, iz, jx, jz);
+                    double toBoundary = Math.Abs(distances[j] - distances[i]) / 2;
+                    double pair = Math.Exp(-pairNear / reach);
+                    double oceanic = (1 - crust[i]) * (1 - crust[j]) / 4;
+                    double continental = (1 + crust[i]) * (1 + crust[j]) / 4;
+                    if (closing > 0.2)
+                    {
+                        if (oceanic > 0)
+                        {
+                            // The island arc's own belt and island noise, as Raw raises it.
+                            double width = 0.3 * plates.BeltWidth;
+                            double belt = Math.Exp(-(toBoundary / width) * (toBoundary / width)) * pair;
+                            double islands = Math.Max(0, ValueNoise.Sample(seed + 41, x, z, 0.2 * plates.Spacing) - 0.5) * 4;
+                            Offer(VolcanicSetting.IslandArc, oceanic * Math.Min(1, closing - 0.2) * belt * Math.Min(1, islands));
+                        }
+
+                        // A continental plate meeting an oceanic one: the arc stands on the continent's side.
+                        int land = crust[i] >= crust[j] ? i : j;
+                        int sea = land == i ? j : i;
+                        double mixed = (1 + crust[land]) * (1 - crust[sea]) / 4;
+                        if (mixed > 0 && distances[land] <= distances[sea])
+                        {
+                            // Weighted by how surely the point lies in the continental plate and the oceanic one is its
+                            // neighbour across the nearest boundary (the arc stands too far inland for the pair weight).
+                            double off = (toBoundary - ArcOffset * plates.BeltWidth) / (ArcSpread * plates.BeltWidth);
+                            double across = Math.Exp(-(distances[land] - best) / reach) * Math.Exp(-(distances[sea] - second) / reach);
+                            Offer(VolcanicSetting.ContinentalArc, mixed * Math.Min(1, 1.5 * (closing - 0.2)) * Math.Exp(-off * off) * across);
+                        }
+                    }
+                    else if (closing < -0.8 && continental > 0)
+                    {
+                        // A rift, a little wider than the sag Raw cuts, so cones stand on its shoulders too.
+                        double width = 0.5 * plates.BeltWidth;
+                        double belt = Math.Exp(-(toBoundary / width) * (toBoundary / width)) * pair;
+                        Offer(VolcanicSetting.Rift, continental * Math.Min(1, 1.5 * (-closing - 0.8)) * belt * 0.7);
+                    }
+                }
+            }
+
+            // The ocean's plumes are Raw's hotspot islands; plumes under continents are rarer and broader.
+            double plume = Math.Max(0, ValueNoise.Sample(seed + 43, x, z, 0.15 * plates.Spacing) - 0.8) * 9;
+            Offer(VolcanicSetting.OceanHotspot, Math.Min(1, plume * Math.Max(0, -level)));
+            double landPlume = Math.Max(0, ValueNoise.Sample(seed + 47, x, z, 0.4 * plates.Spacing) - 0.88) * 14;
+            Offer(VolcanicSetting.LandHotspot, Math.Min(1, landPlume * Math.Max(0, level)));
+            return (setting, strength);
+        }
+
         /// <summary>
         /// A plate's crust, as <see cref="Raw"/> weighs it: 1 for continental, -1 for oceanic, with a short smooth step
         /// between for plates near the threshold.

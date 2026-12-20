@@ -42,6 +42,14 @@ namespace RealisticRivers.Terrain
         private readonly ThreadLocal<WorldgenNoiseSet> noiseSets;
         private readonly Continents plateOceans;
         private readonly bool wavyCoasts;
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<long, int> craterLevels = new System.Collections.Concurrent.ConcurrentDictionary<long, int>();
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<long, double> volcanoFloors = new System.Collections.Concurrent.ConcurrentDictionary<long, double>();
+
+        /// <summary>No crater lake (see <see cref="CraterLevel"/>).</summary>
+        private const int NoLake = int.MinValue;
+
+        /// <summary>Share of the room above sea level up to which volcanoes stand at their full height; higher summits are eased down to fit.</summary>
+        private const double VolcanoKneeShare = 0.92;
 
         /// <param name="settings">The game's world generation settings, read by the river planner.</param>
         /// <param name="pace">Simulated time per tile step (see <see cref="Planner.WorldRiverSettings.LandPace"/>).</param>
@@ -59,7 +67,11 @@ namespace RealisticRivers.Terrain
         /// <param name="lakes">Lakes above sea level (see <see cref="Planner.WorldRiverSettings.RaisedLakes"/>).</param>
         /// <param name="widePace">Simulated time per wide window step (see <see cref="Planner.WorldRiverSettings.WidePace"/>).</param>
         /// <param name="deepWater">Lakes are dug deeper (see <see cref="Planner.WorldRiverSettings.DeepWater"/>; the sea's depth comes from <see cref="Continents"/>).</param>
-        public SimulatedLand(VanillaWorldgenSettings settings, int pace, bool oceanCoasts, bool valleyFloors = false, bool plateRock = false, bool fjords = false, bool tallLand = false, bool sediment = false, bool waveCoasts = false, bool wavyCoasts = false, bool lakes = false, int widePace = 1, bool deepWater = false)
+        /// <param name="volcanoAmount">
+        /// How many volcanoes stand on the land (see <see cref="Planner.WorldRiverSettings.Volcanoes"/>), 1 by default; 0
+        /// for none. Only on worlds whose sea comes from the plates.
+        /// </param>
+        public SimulatedLand(VanillaWorldgenSettings settings, int pace, bool oceanCoasts, bool valleyFloors = false, bool plateRock = false, bool fjords = false, bool tallLand = false, bool sediment = false, bool waveCoasts = false, bool wavyCoasts = false, bool lakes = false, int widePace = 1, bool deepWater = false, double volcanoAmount = 0)
         {
             this.wavyCoasts = wavyCoasts;
             this.tallLand = tallLand;
@@ -81,7 +93,15 @@ namespace RealisticRivers.Terrain
                 Continents continents = plateOceans;
                 Shores = new Shores(settings.Seed, ShoreGrid, (x, z) => continents.SeaValueAt(x, z), valleyFloors ? World.StreamAt : null);
             }
+
+            if (volcanoAmount > 0 && plateOceans != null)
+            {
+                Volcanoes = new Volcanoes(settings.Seed, plateOceans, verticalScale, volcanoAmount, VolcanoSiteAllowed);
+            }
         }
+
+        /// <summary>The volcanoes on the land, or null on worlds without them.</summary>
+        public Volcanoes Volcanoes { get; }
 
         /// <summary>The coasts the waves shape, or null on worlds without them.</summary>
         public Shores Shores { get; }
@@ -119,18 +139,39 @@ namespace RealisticRivers.Terrain
         /// <param name="shores">Whether the waves shape the coast (see <see cref="Shores"/>), where the world has them.</param>
         public (int Ground, int LakeTop, bool SeaWater, Shores.Material Shore) Column(int x, int z, double oceanBlocks, bool shores = true)
         {
-            (int ground, int lakeTop, bool seaWater, Shores.Material shore, _) = Build(x, z, oceanBlocks, shores);
-            return (ground, lakeTop, seaWater, shore);
+            Built built = Build(x, z, oceanBlocks, shores, true);
+            return (built.Ground, built.LakeTop, built.SeaWater, built.Shore);
+        }
+
+        /// <summary>
+        /// <see cref="Column"/>, and the volcanic rock of the column's top blocks, if a volcano stands there (see
+        /// <see cref="Landscape.Volcanoes"/>): loose cinder on young cinder cones is laid as shingle (gravel).
+        /// </summary>
+        public (int Ground, int LakeTop, bool SeaWater, Shores.Material Shore, Volcanoes.Rock Rock, int RockDepth) FillColumn(int x, int z, double oceanBlocks)
+        {
+            Built built = Build(x, z, oceanBlocks, true, true);
+            return (built.Ground, built.LakeTop, built.SeaWater, built.Shore, built.Rock, built.RockDepth);
         }
 
         /// <summary>A column's ground (in blocks) and the coastal landform it is part of, if any (see <see cref="Landscape.Shores.Feature"/>).</summary>
         public (int Ground, Shores.Feature Feature) ShoreAt(int x, int z, double oceanBlocks)
         {
-            (int ground, _, _, _, Shores.Feature feature) = Build(x, z, oceanBlocks, true);
-            return (ground, feature);
+            Built built = Build(x, z, oceanBlocks, true, true);
+            return (built.Ground, built.Feature);
         }
 
-        private (int Ground, int LakeTop, bool SeaWater, Shores.Material Shore, Shores.Feature Feature) Build(int x, int z, double oceanBlocks, bool shores)
+        private struct Built
+        {
+            public int Ground;
+            public int LakeTop;
+            public bool SeaWater;
+            public Shores.Material Shore;
+            public Shores.Feature Feature;
+            public Volcanoes.Rock Rock;
+            public int RockDepth;
+        }
+
+        private Built Build(int x, int z, double oceanBlocks, bool shores, bool craterLakes)
         {
             (double ground, double lake, double relief, double fjordShare) = World.ShapedWithFjords(x, z);
             bool fjord = ground < -LandscapeWorld.FjordDepth && fjordShare > FjordShare;
@@ -158,6 +199,23 @@ namespace RealisticRivers.Terrain
             // Near and under the sea the game's ocean map deepens the floor, as in the game's own terrain.
             double floor = seaLevel + fitted - oceanBlocks;
             bool seaWater = fjord;
+
+            // Volcanoes stand on the land (and rise from the sea floor), before the waves shape the coast around them.
+            Volcanoes.Column volcano = default;
+            if (Volcanoes != null && !fjord)
+            {
+                volcano = Volcanoes.At(x, z);
+                if (volcano.Flatten > 0)
+                {
+                    floor += volcano.Flatten * (VolcanoFloor(volcano.Volcano) - floor);
+                }
+
+                if (volcano.Raise != 0)
+                {
+                    floor += EaseUnderTop(floor + volcano.Raise) - EaseUnderTop(floor);
+                }
+            }
+
             Shores.Material material = Landscape.Shores.Material.None;
             Shores.Feature feature = Landscape.Shores.Feature.None;
             if (shores && Shores != null && !fjord)
@@ -176,7 +234,182 @@ namespace RealisticRivers.Terrain
                 lakeTop = Math.Max(groundY, (int)Math.Floor(seaLevel + Fit(lake)));
             }
 
-            return (groundY, lakeTop, seaWater, material, feature);
+            if (craterLakes && volcano.InCrater && World.Lakes && !seaWater)
+            {
+                int level = CraterLevel(volcano.Volcano);
+                if (level > groundY)
+                {
+                    lakeTop = Math.Max(lakeTop, level);
+                }
+            }
+
+            Volcanoes.Rock rock = volcano.Rock;
+            if (volcano.Scoria && material == Landscape.Shores.Material.None && lakeTop == groundY && groundY >= seaLevel)
+            {
+                material = Landscape.Shores.Material.Gravel;
+            }
+
+            return new Built { Ground = groundY, LakeTop = lakeTop, SeaWater = seaWater, Shore = material, Feature = feature, Rock = rock, RockDepth = volcano.RockDepth };
+        }
+
+        /// <summary>
+        /// A height in world blocks with summits eased under the top of the world: unchanged up to
+        /// <see cref="VolcanoKneeShare"/> of the room above sea level, then flattening towards the top. Volcanoes are added
+        /// through it, so a cone on high land is squeezed only as much as it must be.
+        /// </summary>
+        private double EaseUnderTop(double y)
+        {
+            double room = mapSizeY - Headroom - seaLevel;
+            double knee = VolcanoKneeShare * room;
+            double h = y - seaLevel;
+            if (h <= knee)
+            {
+                return y;
+            }
+
+            return seaLevel + knee + (room - knee) * Math.Tanh((h - knee) / (room - knee));
+        }
+
+        /// <summary>
+        /// The level a caldera's floor is laid at before its own shape is added, in world blocks: the mean height of the
+        /// land it swallowed, without the volcano and the block-scale roughness.
+        /// </summary>
+        private double VolcanoFloor(Volcanoes.Volcano volcano)
+        {
+            return volcanoFloors.GetOrAdd(volcano.Id, key =>
+            {
+                double sum = 0;
+                int count = 0;
+                for (int k = 0; k < 25; k++)
+                {
+                    double angle = 2 * Math.PI * (k % 8) / 8 + 0.4 * (k / 8);
+                    double r = k == 24 ? 0 : volcano.CraterRadius * (0.25 + 0.25 * (k / 8));
+                    double px = volcano.X + Math.Cos(angle) * r;
+                    double pz = volcano.Z + Math.Sin(angle) * r;
+                    (double ground, _, _, _) = World.ShapedWithFjords(px, pz);
+                    sum += seaLevel + Fit(World.DryLand ? Math.Max(ground, 0) : ground) - plateOceans.OceanValueAt(px, pz) * oceanBlocksPerUnit;
+                    count++;
+                }
+
+                return sum / count;
+            });
+        }
+
+        /// <summary>
+        /// The level of a crater's or caldera's lake, in world blocks, or <see cref="NoLake"/>: part way up from the
+        /// lowest ground inside to the lowest point of the rim (the lowest of the highest ground along rays out of it),
+        /// so the water never reaches over the rim. Craters near the sea or with too low a rim keep no lake.
+        /// </summary>
+        private int CraterLevel(Volcanoes.Volcano volcano)
+        {
+            if (volcano == null)
+            {
+                return NoLake;
+            }
+
+            return craterLevels.GetOrAdd(volcano.Id, key =>
+            {
+                const int rays = 32;
+                const int steps = 14;
+                double rimRadius = volcano.CraterRadius;
+                double rimLow = double.MaxValue;
+                for (int k = 0; k < rays; k++)
+                {
+                    double angle = 2 * Math.PI * k / rays;
+                    double rayHigh = double.MinValue;
+                    for (int s = 0; s <= steps; s++)
+                    {
+                        double r = rimRadius * (0.75 + 0.6 * s / steps);
+                        int px = (int)Math.Round(volcano.X + Math.Cos(angle) * r);
+                        int pz = (int)Math.Round(volcano.Z + Math.Sin(angle) * r);
+                        if (plateOceans.OceanValueAt(px, pz) > 0)
+                        {
+                            return NoLake;
+                        }
+
+                        rayHigh = Math.Max(rayHigh, Build(px, pz, 0, false, false).Ground);
+                    }
+
+                    rimLow = Math.Min(rimLow, rayHigh);
+                }
+
+                double floorLow = double.MaxValue;
+                for (int k = 0; k < 25; k++)
+                {
+                    double angle = 2 * Math.PI * (k % 8) / 8 + 0.3 * (k / 8);
+                    double r = k == 24 ? 0 : rimRadius * (0.2 + 0.25 * (k / 8));
+                    int px = (int)Math.Round(volcano.X + Math.Cos(angle) * r);
+                    int pz = (int)Math.Round(volcano.Z + Math.Sin(angle) * r);
+                    floorLow = Math.Min(floorLow, Build(px, pz, 0, false, false).Ground);
+                }
+
+                if (rimLow < seaLevel + 3 || rimLow - floorLow < 4)
+                {
+                    return NoLake;
+                }
+
+                double level = floorLow + volcano.LakeFill * (rimLow - floorLow);
+                return (int)Math.Floor(Math.Min(level, rimLow - 2));
+            });
+        }
+
+        /// <summary>
+        /// Whether a volcano may stand where it was placed: not in a lake or fjord, and not over a big stream, which it
+        /// would dam (the river planner would then send the river over its flank); cinder cones on a stream are left out.
+        /// </summary>
+        private bool VolcanoSiteAllowed(Volcanoes.Volcano volcano)
+        {
+            (double ground, double lake, _, double fjordShare) = World.ShapedWithFjords(volcano.X, volcano.Z);
+            if (lake > ground + 0.5 || ground < -LandscapeWorld.FjordDepth && fjordShare > FjordShare)
+            {
+                return false;
+            }
+
+            // A volcano needs room under the top of the world: on high land it stands lower, and where even half of it
+            // would not fit it is left out.
+            double baseHeight = Fit(Math.Max(ground, 0)) - plateOceans.OceanValueAt(volcano.X, volcano.Z) * oceanBlocksPerUnit;
+            double room = VolcanoKneeShare * (mapSizeY - Headroom - seaLevel) - baseHeight;
+            if (!Landscape.Volcanoes.FitUnder(volcano, room))
+            {
+                return false;
+            }
+
+            if (volcano.Kind == Landscape.Volcanoes.Kind.CinderField)
+            {
+                // Cones under the sea are left out, and so are cones on a stream.
+                var kept = new System.Collections.Generic.List<Volcanoes.Cone>();
+                foreach (Volcanoes.Cone cone in volcano.Cones)
+                {
+                    if (plateOceans.OceanValueAt(cone.X, cone.Z) > 0)
+                    {
+                        continue;
+                    }
+
+                    (double distance, double area) = World.StreamAt(cone.X, cone.Z);
+                    if (area < 0.5 || distance > cone.Radius + 24)
+                    {
+                        kept.Add(cone);
+                    }
+                }
+
+                volcano.Cones = kept.ToArray();
+                return kept.Count > 0;
+            }
+
+            if (!World.Valleys)
+            {
+                return true;
+            }
+
+            // Hotspot volcanoes are wide enough to build their own drainage; arc and rift volcanoes keep off big streams.
+            if (volcano.Radius > Landscape.Volcanoes.SmallReach)
+            {
+                return true;
+            }
+
+            (double streamDistance, double streamArea) = World.StreamAt(volcano.X, volcano.Z);
+            double core = volcano.Kind == Landscape.Volcanoes.Kind.Caldera ? 1.1 * volcano.CraterRadius : 0.35 * volcano.Radius;
+            return streamArea < 2 || streamDistance > core;
         }
 
         /// <summary>
@@ -212,7 +445,8 @@ namespace RealisticRivers.Terrain
                     double oceanBlocks = (top * (1 - tz) + bottom * tz) * oceanBlocksPerUnit;
                     (double ground, _, _, double fjordShare) = World.ShapedWithFjords(bx, bz);
                     bool fjord = ground < -LandscapeWorld.FjordDepth && fjordShare > FjordShare;
-                    result[z * size + x] = (float)(Fit(World.DryLand && !fjord ? Math.Max(ground, 0) : ground) - oceanBlocks);
+                    double raise = Volcanoes != null && !fjord ? Volcanoes.At(bx, bz).Raise : 0;
+                    result[z * size + x] = (float)(Fit(World.DryLand && !fjord ? Math.Max(ground, 0) : ground) - oceanBlocks + raise);
                 }
             });
 
