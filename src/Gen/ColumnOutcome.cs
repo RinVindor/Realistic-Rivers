@@ -81,6 +81,12 @@ namespace RealisticRivers.Gen
         /// <summary>Own-land lakes beside the river get a bank up to their surface.</summary>
         public bool BankedLakes;
 
+        /// <summary>
+        /// The plan knows own land's lakes above sea level: where a river meets one at the lake's own level (it runs into,
+        /// across or out of it), the lake's water is left as it is, with no channel cut into its floor and no bank.
+        /// </summary>
+        public bool RaisedLakes;
+
         /// <summary>Nothing of the river goes into salt water: mouths open straight into the sea.</summary>
         public bool OpenSeaMouths;
 
@@ -260,6 +266,12 @@ namespace RealisticRivers.Gen
 
             ColumnOutcome unchanged = Unchanged(groundY);
             unchanged.River = river;
+            if (rules.RaisedLakes && MeetsRaisedLake(read, river, rules.SeaLevel))
+            {
+                // A lake above sea level that the river runs into, across or out of at its own level: the lake stays.
+                return unchanged;
+            }
+
             Shape shape = Shape.Decide(river, groundY, rules.SeaLevel, rules.PondBanks, fillHere, rules.MarshFlow, rules.OpenIntoWater, rules.OpenLakeMouths);
             if (rules.BankedLakes && read.RainY > groundY && groundY >= rules.SeaLevel - 1 && river.Found && !river.InChannel && !river.InLake)
             {
@@ -317,6 +329,15 @@ namespace RealisticRivers.Gen
             }
 
             return carve;
+        }
+
+        /// <summary>
+        /// Whether a column lies under a lake above sea level whose surface is within a block of the reaching river's water,
+        /// so the river and the lake meet at one level. A river standing higher or lower beside a lake still gets a bank.
+        /// </summary>
+        public static bool MeetsRaisedLake(ColumnRead read, RiverColumn river, int seaLevel)
+        {
+            return river.Found && read.RainY > read.GroundY && read.GroundY >= seaLevel - 1 && Math.Abs(river.WaterY - read.RainY) <= 1;
         }
 
         /// <summary>The water a river column holds: still on lakes and where the flow direction is unknown, rapid on steep reaches.</summary>

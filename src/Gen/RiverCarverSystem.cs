@@ -145,6 +145,7 @@ namespace RealisticRivers.Gen
                 Waterfalls = planner.World.WholePonds,
                 MarshFlow = planner.World.MarshFlow,
                 BankedLakes = planner.World.OwnTerrain && planner.World.BankedLakes,
+                RaisedLakes = planner.World.OwnTerrain && planner.World.RaisedLakes,
                 OpenSeaMouths = planner.World.OpenSeaMouths && saltWaterBlockId != 0,
                 OpenIntoWater = planner.World.OpenIntoWater,
                 OpenLakeMouths = planner.World.OpenLakeMouths,
