@@ -164,9 +164,9 @@ namespace RealisticRivers.Landscape
         /// <param name="widePace">
         /// As <paramref name="pace"/>, for the wide windows: they run this many times fewer, longer steps. Their ranges,
         /// valleys and rivers stay where they were, and the land stays within a few blocks of the step-by-step result
-        /// (offline previews: 2 to 5 blocks on average, peaks a few blocks higher, as the larger valleys are still a
-        /// little shallower when the run stops); a window builds in about a quarter of the time at 4. 1 gives the land
-        /// of worlds made before 0.9.27.
+        /// (offline previews over 60 km: 1.5 to 2.5 blocks apart on average, the middle of the land and the peaks a
+        /// block or two higher, as the larger valleys are still a little shallower when the run stops); a window builds
+        /// in about a quarter of the time at 6. 1 gives the land of worlds made before 0.9.27.
         /// </param>
         public LandscapeWorld(int seed, double landformScale, SeaMask seaMask, int pace = 1, bool dryLand = false, bool valleys = false, Continents continents = null, Bedrock bedrock = null, Glaciers glaciers = null, bool sediment = false, int widePace = 1)
         {

@@ -178,11 +178,11 @@ namespace RealisticRivers.Planner
 
         /// <summary>
         /// Simulated time per step of the own land's wide windows (about 98 km each, see
-        /// <see cref="Landscape.LandscapeWorld"/>): 4 builds each window in about a quarter of the time, with the same
+        /// <see cref="Landscape.LandscapeWorld"/>): 6 builds each window in about a quarter of the time, with the same
         /// ranges, valleys and rivers and the land within a few blocks of the step-by-step result. Worlds whose settings
         /// were locked before this existed keep 1, so their land is unchanged.
         /// </summary>
-        public int WidePace { get; set; } = 4;
+        public int WidePace { get; set; } = 6;
 
         /// <summary>
         /// On the mod's own land, coasts and sea depth come from the game's ocean map alone (the simulation's land stops
