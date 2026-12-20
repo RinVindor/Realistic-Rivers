@@ -320,6 +320,15 @@ namespace RealisticRivers.Planner
         public double VolcanoAmount { get; set; } = 1;
 
         /// <summary>
+        /// On the mod's own land with ice-age glaciers (<see cref="Fjords"/>), the smaller landforms the glaciers left (see
+        /// <see cref="Landscape.GlacialLandforms"/> and <see cref="Landscape.GlacialDeposits"/>): cirques with tarns at the
+        /// heads of glacial valleys, side valleys hanging above the troughs with waterfalls, moraines along where the ice
+        /// ended (damming lakes where they cross a valley), and drumlins and eskers on ground the ice flowed over. Worlds
+        /// whose settings were locked before this existed have none.
+        /// </summary>
+        public bool GlacialLandforms { get; set; } = true;
+
+        /// <summary>
         /// Rivers leave the sea as it is: where a river's course runs out over salt water, no river water, bed or banks
         /// are laid in the sea, so a mouth opens straight into it instead of running on between two thin strips of land.
         /// Worlds whose settings were locked before this existed keep those strips.

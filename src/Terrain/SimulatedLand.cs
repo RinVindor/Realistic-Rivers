@@ -104,6 +104,66 @@ namespace RealisticRivers.Terrain
         /// <summary>The volcanoes on the land, or null on worlds without them.</summary>
         public Volcanoes Volcanoes { get; }
 
+        /// <summary>The drumlins and eskers the ice left, or null on worlds without them.</summary>
+        public GlacialDeposits Deposits { get; }
+
+        /// <summary>
+        /// The glacial landform at a column, if any: a cirque, hanging valley or moraine of the tiles, or a drumlin or
+        /// esker laid on top (reported as <see cref="GlacialLandforms.Form"/> values above <see cref="GlacialLandforms.Form.Moraine"/>:
+        /// 4 drumlin, 5 esker). None on worlds without glacial landforms.
+        /// </summary>
+        public int GlacialAt(int x, int z)
+        {
+            if (!World.GlacialForms)
+            {
+                return 0;
+            }
+
+            if (Deposits != null)
+            {
+                GlacialDeposits.Kind kind = DepositAt(x, z, World.ShapedWithFjords(x, z)).Kind;
+                if (kind != GlacialDeposits.Kind.None)
+                {
+                    return 3 + (int)kind;
+                }
+            }
+
+            return (int)World.GlacialFormAt(x, z);
+        }
+
+        /// <summary>
+        /// The drumlin or esker at a column, in world blocks: only on dry land outside lakes and fjords, fading out beside
+        /// streams (which have cut through them).
+        /// </summary>
+        private GlacialDeposits.Column DepositAt(int x, int z, (double Ground, double Lake, double Relief, double Fjord) shaped)
+        {
+            if (Deposits == null || shaped.Ground < 1 || shaped.Lake > shaped.Ground + 0.01 || shaped.Fjord > FjordShare)
+            {
+                return default;
+            }
+
+            GlacialDeposits.Column column = Deposits.At(x, z);
+            if (column.Raise <= 0)
+            {
+                return column;
+            }
+
+            (double distance, double area) = World.Valleys ? World.StreamAt(x, z) : (double.MaxValue, 0);
+            if (area > 0)
+            {
+                // Streams have cut a gap as wide as a few times their channel.
+                double gap = 6 + 4 * Math.Sqrt(area);
+                double keep = Math.Clamp((distance - gap) / 24, 0, 1);
+                column.Raise *= keep * keep * (3 - 2 * keep);
+                if (column.Raise < 0.5)
+                {
+                    column.Kind = GlacialDeposits.Kind.None;
+                }
+            }
+
+            return column;
+        }
+
         /// <summary>The coasts the waves shape, or null on worlds without them.</summary>
         public Shores Shores { get; }
 
@@ -195,6 +255,12 @@ namespace RealisticRivers.Terrain
                 }
 
                 fitted += bumps * Math.Max(0, share);
+            }
+
+            // Drumlins and eskers stand on the land the ice flowed over.
+            if (Deposits != null)
+            {
+                fitted += DepositAt(x, z, (ground, lake, relief, fjordShare)).Raise;
             }
 
             // Near and under the sea the game's ocean map deepens the floor, as in the game's own terrain.

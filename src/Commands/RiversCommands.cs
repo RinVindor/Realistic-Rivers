@@ -75,7 +75,7 @@ namespace RealisticRivers.Commands
                     .HandleWith(OnMouth)
                 .EndSubCommand()
                 .BeginSubCommand("goto")
-                    .WithDescription("Teleports you to the nearest mountain summit, plateau, valley floor or fjord shore around you, or (on worlds with coasts shaped by waves) the nearest beach, sea cliff, barrier island, lagoon or estuary, or the shore of the nearest lake above sea level, or (on worlds with volcanoes) the nearest volcano, caldera or cinder cone field, searching out to this many km (the land there is built first, a few seconds for each new 16 km tile)")
+                    .WithDescription("Teleports you to the nearest mountain summit, plateau, valley floor or fjord shore around you, or (on worlds with coasts shaped by waves) the nearest beach, sea cliff, barrier island, lagoon or estuary, or the shore of the nearest lake above sea level, or (on worlds with volcanoes) the nearest volcano, caldera or cinder cone field, or (on worlds with glacial landforms) the nearest cirque, hanging valley, moraine, drumlin or esker, searching out to this many km (the land there is built first, a few seconds for each new 16 km tile)")
                     .RequiresPlayer()
                     .WithArgs(parsers.WordRange("kind", GotoKinds), parsers.OptionalInt("radiusKm", 4))
                     .HandleWith(OnGoto)
@@ -309,6 +309,13 @@ namespace RealisticRivers.Commands
                 report.AppendLine(line >= RealisticRivers.Landscape.Glaciers.NoIce
                     ? $"Ice age: too warm here for glaciers (sea-level temperature {glaciers.SeaLevelTemperatureAt(pos.X, pos.Z):0.#} °C today)."
                     : $"Ice age: snow line about {(glaciers.Stretched ? RealisticRivers.Landscape.Relief.Stretch(line) : line) * (planner.Settings.MapSizeY / 256.0):0} blocks above sea level (sea-level temperature {glaciers.SeaLevelTemperatureAt(pos.X, pos.Z):0.#} °C today){(fjord > 0.25 ? "; this is a fjord" : string.Empty)}.");
+                if (iced.Land.World.GlacialForms)
+                {
+                    double ice = iced.Land.World.IceAt(pos.X, pos.Z);
+                    int form = iced.Land.GlacialAt(pos.X, pos.Z);
+                    string[] names = { null, "a cirque", "a hanging valley", "a moraine", "a drumlin", "an esker" };
+                    report.AppendLine($"Ice-age ice here: {(ice > 0.5 ? $"about {ice * (planner.Settings.MapSizeY / 256.0):0} blocks thick" : "none")}{(form > 0 && form < names.Length ? $"; you are on {names[form]}" : string.Empty)}.");
+                }
             }
 
             if (planner.Ground is RealisticRivers.Terrain.OwnLandGround silted && silted.Land.World.Sediment)
@@ -402,11 +409,24 @@ namespace RealisticRivers.Commands
             ["estuary"] = RealisticRivers.Landscape.Shores.Feature.Estuary,
         };
 
+        /// <summary>
+        /// Glacial landforms <c>goto</c> finds on worlds with them, by the name typed: the values
+        /// <see cref="RealisticRivers.Terrain.SimulatedLand.GlacialAt"/> gives.
+        /// </summary>
+        private static readonly System.Collections.Generic.Dictionary<string, int> GlacialKinds = new System.Collections.Generic.Dictionary<string, int>
+        {
+            ["cirque"] = (int)RealisticRivers.Landscape.GlacialLandforms.Form.Cirque,
+            ["hanging"] = (int)RealisticRivers.Landscape.GlacialLandforms.Form.HangingValley,
+            ["moraine"] = (int)RealisticRivers.Landscape.GlacialLandforms.Form.Moraine,
+            ["drumlin"] = 4,
+            ["esker"] = 5,
+        };
+
         /// <summary>Volcano kinds <c>goto</c> finds on worlds with volcanoes: any volcano, a caldera, or a cinder cone field.</summary>
         private static readonly string[] VolcanoKinds = { "volcano", "caldera", "cinder" };
 
         /// <summary>Kinds of place <c>goto</c> takes you to (declared after the shore kinds it lists, which must exist first).</summary>
-        private static readonly string[] GotoKinds = LandformSearch.Names.Concat(ShoreKinds.Keys).Append("lake").Concat(VolcanoKinds).ToArray();
+        private static readonly string[] GotoKinds = LandformSearch.Names.Concat(ShoreKinds.Keys).Append("lake").Concat(VolcanoKinds).Concat(GlacialKinds.Keys).ToArray();
 
         /// <summary>Most coastal points a shore search looks at closely before giving up.</summary>
         private const int ShoreChecks = 400;
@@ -712,6 +732,96 @@ namespace RealisticRivers.Commands
             return TextCommandResult.Success($"Looking for a {kindName} within {radius / 1000} km; this can take a minute.");
         }
 
+        /// <summary>
+        /// Finds the nearest glacial landform of a kind: cirques, hanging valleys and moraines from the tiles' grid of
+        /// landforms; drumlins and eskers by a close look around the points that lay under the ice, nearest first.
+        /// </summary>
+        private TextCommandResult GotoGlacial(TextCommandCallingArgs args, IServerPlayer player, string kindName, int wanted)
+        {
+            if (!(planner.Ground is RealisticRivers.Terrain.OwnLandGround own) || !own.Land.World.GlacialForms)
+            {
+                return TextCommandResult.Error("This world's land has no glacial landforms: they need the mod's own terrain with ice-age glaciers, on worlds whose river settings were locked from 0.9.35 on.");
+            }
+
+            int radius = Math.Clamp((int)args[1], 1, 16) * 1000;
+            int groupId = args.Caller.FromChatGroupId;
+            BlockPos pos = args.Caller.Pos.AsBlockPos;
+            Vec3d target = null;
+            bool deposit = wanted > (int)RealisticRivers.Landscape.GlacialLandforms.Form.Moraine;
+            planner.RunInBackground(() =>
+            {
+                RealisticRivers.Terrain.SimulatedLand land = own.Land;
+                int size = 2 * (radius / GotoStep) + 1;
+                int originX = pos.X - size / 2 * GotoStep;
+                int originZ = pos.Z - size / 2 * GotoStep;
+                own.Prepare(originX, originZ, originX + (size - 1) * GotoStep, originZ + (size - 1) * GotoStep);
+                var candidates = new System.Collections.Concurrent.ConcurrentBag<(double Distance, int X, int Z)>();
+                System.Threading.Tasks.Parallel.For(0, size, z =>
+                {
+                    for (int x = 0; x < size; x++)
+                    {
+                        int bx = originX + x * GotoStep;
+                        int bz = originZ + z * GotoStep;
+                        bool hit = deposit
+                            ? land.World.IceAt(bx, bz) >= RealisticRivers.Landscape.GlacialDeposits.EskerIce * 0.5
+                            : (int)land.World.GlacialFormAt(bx, bz) == wanted;
+                        if (hit)
+                        {
+                            double dx = x - size / 2;
+                            double dz = z - size / 2;
+                            candidates.Add((dx * dx + dz * dz, bx, bz));
+                        }
+                    }
+                });
+
+                var sorted = candidates.ToList();
+                sorted.Sort();
+                int checks = 0;
+                foreach ((double _, int cx, int cz) in sorted)
+                {
+                    if (++checks > ShoreChecks)
+                    {
+                        break;
+                    }
+
+                    // A dry spot of the landform near the grid point (not in a cirque's tarn, nor a stream's gap).
+                    for (int dz = -2; dz <= 2; dz++)
+                    {
+                        for (int dx = -2; dx <= 2; dx++)
+                        {
+                            int sx = cx + dx * 16;
+                            int sz = cz + dz * 16;
+                            if (land.GlacialAt(sx, sz) != wanted)
+                            {
+                                continue;
+                            }
+
+                            GroundColumn column = own.At(sx, sz);
+                            if (column.InLake || column.SaltWater || column.Height < own.SeaLevel)
+                            {
+                                continue;
+                            }
+
+                            target = new Vec3d(sx + 0.5, column.Height + 2, sz + 0.5);
+                            double distance = Math.Sqrt((double)(sx - pos.X) * (sx - pos.X) + (double)(sz - pos.Z) * (sz - pos.Z));
+                            return $"Teleporting {distance / 1000:0.#} km to a{(kindName == "esker" ? "n" : string.Empty)} {(kindName == "hanging" ? "hanging valley" : kindName)} at x {sx}, z {sz}, ground y {column.Height}. If the land there is not generated yet it is made as it loads.";
+                        }
+                    }
+                }
+
+                return $"No {(kindName == "hanging" ? "hanging valley" : kindName)} found within {radius / 1000} km of you. Glacial landforms lie where the ice-age glaciers were: cold mountains, and in cold climates the lowlands too. Try a larger radius (up to 16).";
+            }, message =>
+            {
+                Reply(player, groupId, message);
+                if (target != null)
+                {
+                    player.Entity.TeleportTo(target);
+                }
+            });
+
+            return TextCommandResult.Success($"Looking for a{(kindName == "esker" ? "n" : string.Empty)} {(kindName == "hanging" ? "hanging valley" : kindName)} within {radius / 1000} km; this can take a minute.");
+        }
+
         private TextCommandResult OnGoto(TextCommandCallingArgs args)
         {
             string kindName = (string)args[0];
@@ -740,6 +850,11 @@ namespace RealisticRivers.Commands
             if (VolcanoKinds.Contains(kindName))
             {
                 return GotoVolcano(args, player, kindName);
+            }
+
+            if (GlacialKinds.TryGetValue(kindName, out int glacialKind))
+            {
+                return GotoGlacial(args, player, kindName, glacialKind);
             }
 
             var kind = (LandformSearch.Kind)Array.IndexOf(LandformSearch.Names, kindName);

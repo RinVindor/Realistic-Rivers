@@ -74,7 +74,7 @@ namespace RealisticRivers.Terrain
 
                 int count = reader.ReadInt32();
                 int stored = reader.ReadInt32();
-                if (count < 1 || count > 4 || stored != length)
+                if (count < 1 || count > 6 || stored != length)
                 {
                     return null;
                 }

@@ -183,6 +183,7 @@ namespace RealisticRivers.Landscape
         /// </param>
         public LandscapeWorld(int seed, double landformScale, SeaMask seaMask, int pace = 1, bool dryLand = false, bool valleys = false, Continents continents = null, Bedrock bedrock = null, Glaciers glaciers = null, bool sediment = false, bool lakes = false, int widePace = 1, bool deepLakes = false, bool lakeBowls = false)
         {
+            GlacialForms = glaciers != null && glacialForms;
             Lakes = lakes;
             DeepLakes = lakes && deepLakes;
             LakeBowls = lakes && lakeBowls;
@@ -219,6 +220,9 @@ namespace RealisticRivers.Landscape
 
         /// <summary>Where the ice-age glaciers were, or null where the land has none (see the constructor).</summary>
         public Glaciers Glaciers { get; }
+
+        /// <summary>Whether tiles get cirques, hanging valleys and moraines and keep the ice's thickness (see the constructor).</summary>
+        public bool GlacialForms { get; }
 
         /// <summary>Whether rivers lay down sediment (see the constructor).</summary>
         public bool Sediment { get; }
@@ -423,6 +427,97 @@ namespace RealisticRivers.Landscape
             return WideAlluviumAt(x, z);
         }
 
+        /// <summary>
+        /// Thickness of the ice-age ice over a block position, in simulated blocks, as the tiles' glaciers left it (0
+        /// without <see cref="GlacialForms"/>, and where there was no ice).
+        /// </summary>
+        public double IceAt(double x, double z)
+        {
+            if (!GlacialForms)
+            {
+                return 0;
+            }
+
+            (x, z) = Warped(x, z);
+            return TileLayerAt(x, z, g => g.Ice, false);
+        }
+
+        /// <summary>The glacial landform a block position is part of (see <see cref="GlacialLandforms.Form"/>; none without <see cref="GlacialForms"/>).</summary>
+        public GlacialLandforms.Form GlacialFormAt(double x, double z)
+        {
+            if (!GlacialForms)
+            {
+                return GlacialLandforms.Form.None;
+            }
+
+            (x, z) = Warped(x, z);
+            return (GlacialLandforms.Form)(int)Math.Round(TileLayerAt(x, z, g => g.Forms, true));
+        }
+
+        /// <summary>
+        /// A value the tiles keep at their corners at a (warped) block position: blended across tiles as their heights
+        /// are, or with <paramref name="nearest"/> the nearest corner's value of the tile with the most weight there.
+        /// </summary>
+        private double TileLayerAt(double x, double z, Func<Grid, float[]> layer, bool nearest)
+        {
+            double span = (double)TileCell * TileCore;
+            double half = TileCell * TileBlend / 2.0;
+            int gx = (int)Math.Floor(x / span);
+            int gz = (int)Math.Floor(z / span);
+            double share = 0;
+            double total = 0;
+            double heaviest = 0;
+            double pick = 0;
+            for (int dz = -1; dz <= 1; dz++)
+            {
+                double wz = Weight(z - (gz + dz) * span, span, half);
+                if (wz <= 0)
+                {
+                    continue;
+                }
+
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    double wx = Weight(x - (gx + dx) * span, span, half);
+                    if (wx <= 0)
+                    {
+                        continue;
+                    }
+
+                    Grid g = TileAt(gx + dx, gz + dz);
+                    float[] values = layer(g);
+                    double lx = (x - g.OriginX) / TileCell;
+                    double lz = (z - g.OriginZ) / TileCell;
+                    if (values != null)
+                    {
+                        if (nearest)
+                        {
+                            if (wx * wz > heaviest)
+                            {
+                                heaviest = wx * wz;
+                                int cx = Math.Clamp((int)Math.Round(lx), 0, g.Size - 1);
+                                int cz = Math.Clamp((int)Math.Round(lz), 0, g.Size - 1);
+                                pick = values[cz * g.Size + cx];
+                            }
+                        }
+                        else
+                        {
+                            share += wx * wz * g.Linear(values, lx, lz);
+                        }
+                    }
+
+                    total += wx * wz;
+                }
+            }
+
+            if (nearest)
+            {
+                return pick;
+            }
+
+            return total > 0 ? share / total : 0;
+        }
+
         /// <summary>Thickness of the sediment the wide layer laid at a block position, in blocks (0 without <see cref="Sediment"/>).</summary>
         private double WideAlluviumAt(double x, double z)
         {
@@ -620,7 +715,8 @@ namespace RealisticRivers.Landscape
             {
                 float[][] stored = store.Load(key, size * size);
                 bool window = kind == "w";
-                if (stored != null && stored.Length >= (Sediment ? 2 : 1) && stored.Length <= (window ? 2 : 3) + (Sediment ? 1 : 0))
+                int glacial = !window && GlacialForms ? 2 : 0;
+                if (stored != null && stored.Length >= (Sediment ? 2 : 1) + glacial && stored.Length <= (window ? 2 : 3) + (Sediment ? 1 : 0) + glacial)
                 {
                     Interlocked.Increment(ref gridsLoaded);
                     int core = window ? WideCore : TileCore;
@@ -628,7 +724,17 @@ namespace RealisticRivers.Landscape
                     int cell = window ? WideCell : TileCell;
 
                     // A window keeps its heights and, with glaciers, its fjords; a tile its heights, lake surfaces and fjords.
-                    // With sediment, the sediment's thickness comes last in both.
+                    // With sediment, the sediment's thickness comes next in both; with glacial landforms a tile's ice and
+                    // forms come last.
+                    float[] iceLayer = null;
+                    float[] formLayer = null;
+                    if (glacial > 0)
+                    {
+                        iceLayer = stored[stored.Length - 2];
+                        formLayer = stored[stored.Length - 1];
+                        Array.Resize(ref stored, stored.Length - 2);
+                    }
+
                     float[] alluvium = null;
                     if (Sediment)
                     {
@@ -638,7 +744,7 @@ namespace RealisticRivers.Landscape
 
                     float[] filled = !window && stored.Length >= 2 ? stored[1] : null;
                     float[] fjords = window ? (stored.Length == 2 ? stored[1] : null) : (stored.Length == 3 ? stored[2] : null);
-                    return new Grid(size, ((double)gx * core - halo) * cell, ((double)gz * core - halo) * cell, stored[0], filled, seed, fjords, alluvium);
+                    return new Grid(size, ((double)gx * core - halo) * cell, ((double)gz * core - halo) * cell, stored[0], filled, seed, fjords, alluvium, iceLayer, formLayer);
                 }
             }
 
@@ -671,6 +777,12 @@ namespace RealisticRivers.Landscape
             if (Sediment)
             {
                 arrays.Add(grid.Alluvium ?? new float[size * size]);
+            }
+
+            if (kind == "t" && GlacialForms)
+            {
+                arrays.Add(grid.Ice ?? new float[size * size]);
+                arrays.Add(grid.Forms ?? new float[size * size]);
             }
 
             store?.Save(key, arrays.ToArray());
@@ -880,6 +992,7 @@ namespace RealisticRivers.Landscape
             }
 
             Array.Clear(sim.Uplift);
+            float[] iceLine = sim.IceLine;
             sim.IceLine = null;
 
             // Fjords are held through the settling steps, or they would silt up like lakes to their lowest rim.
@@ -894,6 +1007,21 @@ namespace RealisticRivers.Landscape
             }
 
             float[] filled = sim.Filled;
+            float[] forms = null;
+            if (GlacialForms)
+            {
+                // Cirques, hanging valleys and moraines, only where no neighbouring tile blends in, so each is whole.
+                var outlet = new bool[n * n];
+                for (int i = 0; i < outlet.Length; i++)
+                {
+                    outlet[i] = sim.IsSea[i] || sim.Pinned[i];
+                }
+
+                int margin = TileBlend / 2;
+                forms = GlacialLandforms.Shape(n, originX, originZ, TileCell, sim.Heights, outlet, iceLine, ice, seed, TileHalo + margin, TileHalo + TileCore - margin);
+                FlowRouting.Route(n, n, sim.Heights, outlet, false, null, out filled, out _, out _);
+            }
+
             if (Lakes)
             {
                 // Basins dug behind sills hold lakes; only where no neighbouring tile blends in, so each lake is whole.
@@ -914,7 +1042,7 @@ namespace RealisticRivers.Landscape
 
             Interlocked.Increment(ref tilesBuilt);
             Interlocked.Add(ref tileMilliseconds, clock.ElapsedMilliseconds);
-            return new Grid(n, originX, originZ, sim.Heights, filled, seed, fjords, alluvium);
+            return new Grid(n, originX, originZ, sim.Heights, filled, seed, fjords, alluvium, GlacialForms ? ice : null, forms);
         }
 
         /// <summary>
@@ -1058,8 +1186,10 @@ namespace RealisticRivers.Landscape
         {
             private readonly Lazy<ValleyNetwork> valleys;
 
-            public Grid(int size, double originX, double originZ, float[] heights, float[] filled, int seed, float[] fjords = null, float[] alluvium = null)
+            public Grid(int size, double originX, double originZ, float[] heights, float[] filled, int seed, float[] fjords = null, float[] alluvium = null, float[] ice = null, float[] forms = null)
             {
+                Ice = ice;
+                Forms = forms;
                 Fjords = fjords;
                 Alluvium = alluvium;
                 Size = size;
@@ -1113,6 +1243,12 @@ namespace RealisticRivers.Landscape
 
                 return level;
             }
+
+            /// <summary>With glacial landforms (tiles only): the ice-age ice's thickness at each corner, in simulated blocks.</summary>
+            public float[] Ice { get; }
+
+            /// <summary>With glacial landforms (tiles only): the <see cref="GlacialLandforms.Form"/> each corner is part of.</summary>
+            public float[] Forms { get; }
 
             /// <summary>With glaciers: 1 at corners that are fjord (see <see cref="ShapedWithFjords"/>), else 0.</summary>
             public float[] Fjords { get; }
