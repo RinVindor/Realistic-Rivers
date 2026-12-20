@@ -42,6 +42,13 @@ namespace RealisticRivers.Terrain
         /// </summary>
         private readonly System.Collections.Concurrent.ConcurrentDictionary<long, Landscape.Shores.Material[]> shoreMaterials = new System.Collections.Concurrent.ConcurrentDictionary<long, Landscape.Shores.Material[]>();
 
+        /// <summary>
+        /// The volcanic rock of the chunk columns filled but not yet given their rock (see <see cref="VolcanicRockSystem"/>),
+        /// by chunk column: per column the rock (<see cref="Landscape.Volcanoes.Rock"/>) in the top 4 bits and the depth
+        /// in blocks below; only columns with a volcano are listed.
+        /// </summary>
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<long, ushort[]> volcanicRock = new System.Collections.Concurrent.ConcurrentDictionary<long, ushort[]>();
+
         /// <summary>Whether the game's terrain step has been replaced in this world.</summary>
         public bool Active { get; private set; }
 
@@ -266,6 +273,7 @@ namespace RealisticRivers.Terrain
             var salt = new bool[ChunkSize * ChunkSize];
             var frozen = new bool[ChunkSize * ChunkSize];
             Landscape.Shores.Material[] shore = null;
+            ushort[] rock = null;
             int lowest = mapSizeY;
             (int X, int Z, int Radius)[] storyAreas = story.Current();
             for (int i = 0; i < heights.Length; i++)
@@ -283,7 +291,9 @@ namespace RealisticRivers.Terrain
                 float oceanBlocks = oceanValue * oceanBlocksPerUnit;
                 bool seaWater;
                 Landscape.Shores.Material material;
-                (heights[i], lakeTops[i], seaWater, material) = land.Column(x, z, oceanBlocks);
+                Landscape.Volcanoes.Rock volcanic;
+                int rockDepth;
+                (heights[i], lakeTops[i], seaWater, material, volcanic, rockDepth) = land.FillColumn(x, z, oceanBlocks);
                 if (storyAreas.Length > 0)
                 {
                     // Story locations stand on land the game forced there, so their level comes from the land with no ocean.
@@ -293,7 +303,14 @@ namespace RealisticRivers.Terrain
                         heights[i] = levelled;
                         lakeTops[i] = levelled;
                         material = Landscape.Shores.Material.None;
+                        volcanic = Landscape.Volcanoes.Rock.None;
                     }
+                }
+
+                if (volcanic != Landscape.Volcanoes.Rock.None)
+                {
+                    rock ??= new ushort[ChunkSize * ChunkSize];
+                    rock[i] = (ushort)(((int)volcanic << 12) | Math.Clamp(rockDepth, 1, 4095));
                 }
                 lowest = Math.Min(lowest, heights[i]);
 
@@ -376,6 +393,25 @@ namespace RealisticRivers.Terrain
 
                 shoreMaterials[((long)chunkX << 32) | (uint)chunkZ] = shore;
             }
+
+            if (rock != null)
+            {
+                if (volcanicRock.Count > 20000)
+                {
+                    volcanicRock.Clear();
+                }
+
+                volcanicRock[((long)chunkX << 32) | (uint)chunkZ] = rock;
+            }
+        }
+
+        /// <summary>
+        /// Takes the volcanic rock of a chunk column's columns (indexed z * 32 + x; see <see cref="volcanicRock"/>), or
+        /// null if no volcano stands on it (or it was not filled this session).
+        /// </summary>
+        public ushort[] TakeVolcanicRock(int chunkX, int chunkZ)
+        {
+            return volcanicRock.TryRemove(((long)chunkX << 32) | (uint)chunkZ, out ushort[] rock) ? rock : null;
         }
 
         /// <summary>

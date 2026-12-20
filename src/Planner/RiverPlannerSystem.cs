@@ -339,9 +339,35 @@ namespace RealisticRivers.Planner
                 return new VanillaGround(Sampler, erodible: !World.OwnTerrain);
             }
 
-            var land = new SimulatedLand(Settings, World.LandPace, World.OceanCoasts, World.ValleyFloors, World.PlateRock, World.Fjords, World.TallLand, World.Sediment, World.WaveCoasts, World.WavyCoasts, World.RaisedLakes, World.WidePace, World.DeepWater);
+            var land = new SimulatedLand(Settings, World.LandPace, World.OceanCoasts, World.ValleyFloors, World.PlateRock, World.Fjords, World.TallLand, World.Sediment, World.WaveCoasts, World.WavyCoasts, World.RaisedLakes, World.WidePace, World.DeepWater, World.Volcanoes && World.PlateCoasts ? Landscape.Volcanoes.AmountFor(World.VolcanoAmount, Settings.GeologicActivity) : 0);
             land.World.Store = LandCache.For(sapi, Settings.Seed, Settings.LandformScale, World.LandPace, World.OceanCoasts, Settings.PlateOceans != null, World.PlateRock, World.Fjords, World.Fjords && World.TallLand, World.Sediment, World.RaisedLakes, World.WidePace, World.RaisedLakes && World.DeepWater);
+            UseVolcanicHeat(land);
             return new OwnLandGround(Sampler, land, World.WavyCoasts, Config.EffectiveThreads());
+        }
+
+        /// <summary>
+        /// On land with volcanoes, wraps the game's climate generator so the regions the game makes from now on have
+        /// their geologic activity raised around the volcanoes (see <see cref="VolcanicHeatLayer"/>): the game's hot springs
+        /// and cave lava gather there. Runs while the world generators start, before any region is made.
+        /// </summary>
+        private void UseVolcanicHeat(SimulatedLand land)
+        {
+            if (land.Volcanoes == null)
+            {
+                return;
+            }
+
+            GenMaps maps = sapi.ModLoader.GetModSystem<GenMaps>();
+            if (maps?.climateGen == null)
+            {
+                sapi.Logger.Warning("[realisticrivers] The game's climate map generator was not found; hot springs will not gather at volcanoes.");
+                return;
+            }
+
+            if (maps.climateGen is not VolcanicHeatLayer)
+            {
+                maps.climateGen = new VolcanicHeatLayer(Settings.Seed + 2311, maps.climateGen, land.Volcanoes);
+            }
         }
 
         /// <summary>Plans the tiles around online players before their chunks are generated, so chunk generation rarely waits.</summary>
