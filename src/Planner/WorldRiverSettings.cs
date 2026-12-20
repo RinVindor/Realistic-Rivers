@@ -12,7 +12,7 @@ namespace RealisticRivers.Planner
         public const string SaveKey = "realisticrivers:worldsettings";
 
         /// <summary>Layout version of the stored settings.</summary>
-        public const int CurrentVersion = 45;
+        public const int CurrentVersion = 46;
 
         public int Version { get; set; } = CurrentVersion;
 
@@ -513,7 +513,7 @@ namespace RealisticRivers.Planner
                 settings.WavyCoasts = false;
             }
 
-            if (settings.Version < 45)
+            if (settings.Version < 46)
             {
                 // Locked before cirques, hanging valleys, moraines, drumlins and eskers: land there has none.
                 settings.GlacialLandforms = false;
