@@ -177,10 +177,15 @@ namespace RealisticRivers.Landscape
         /// With <paramref name="lakes"/>, basins are dug deeper (see <see cref="Landscape.Lakes.DeepGain"/>), so lakes stand
         /// deep in their middles instead of a few blocks.
         /// </param>
-        public LandscapeWorld(int seed, double landformScale, SeaMask seaMask, int pace = 1, bool dryLand = false, bool valleys = false, Continents continents = null, Bedrock bedrock = null, Glaciers glaciers = null, bool sediment = false, bool lakes = false, int widePace = 1, bool deepLakes = false)
+        /// <param name="lakeBowls">
+        /// With <paramref name="lakes"/>, basins too deep for the room above the sea keep a sloping bed (see
+        /// <see cref="Landscape.Lakes.BowlKnee"/>) instead of a flat floor just above sea level.
+        /// </param>
+        public LandscapeWorld(int seed, double landformScale, SeaMask seaMask, int pace = 1, bool dryLand = false, bool valleys = false, Continents continents = null, Bedrock bedrock = null, Glaciers glaciers = null, bool sediment = false, bool lakes = false, int widePace = 1, bool deepLakes = false, bool lakeBowls = false)
         {
             Lakes = lakes;
             DeepLakes = lakes && deepLakes;
+            LakeBowls = lakes && lakeBowls;
             this.widePace = Math.Max(1, widePace);
             Sediment = sediment;
             Glaciers = glaciers;
@@ -220,6 +225,9 @@ namespace RealisticRivers.Landscape
 
         /// <summary>Whether lake basins are dug deeper (see the constructor).</summary>
         public bool DeepLakes { get; }
+
+        /// <summary>Whether deep basins keep a sloping bed (see the constructor's lakeBowls).</summary>
+        public bool LakeBowls { get; }
 
         /// <summary>Whether tiles keep lakes above sea level (see the constructor).</summary>
         public bool Lakes { get; }
@@ -896,7 +904,7 @@ namespace RealisticRivers.Landscape
                 }
 
                 int margin = TileBlend / 2;
-                Landscape.Lakes.Dig(n, originX, originZ, TileCell, sim.Heights, outlet, Glaciers != null ? ice : null, seed, TileHalo + margin, TileHalo + TileCore - margin, DeepLakes ? Landscape.Lakes.DeepGain : 1);
+                Landscape.Lakes.Dig(n, originX, originZ, TileCell, sim.Heights, outlet, Glaciers != null ? ice : null, seed, TileHalo + margin, TileHalo + TileCore - margin, DeepLakes ? Landscape.Lakes.DeepGain : 1, LakeBowls);
                 FlowRouting.Route(n, n, sim.Heights, outlet, false, null, out filled, out _, out _);
             }
 

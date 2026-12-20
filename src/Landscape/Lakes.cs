@@ -64,6 +64,13 @@ namespace RealisticRivers.Landscape
         /// <summary>Lowest lake floor, in simulated blocks above sea level: lakes are fresh water standing above the sea, never reaching below it.</summary>
         public const float MinFloor = 0.5f;
 
+        /// <summary>
+        /// With bowls (see <see cref="Dig"/>), the share of the room between a lake's level and <see cref="MinFloor"/>
+        /// down to which a basin keeps the depths it was dug to; deeper than that, depths are drawn together so the
+        /// deepest point just reaches the lowest floor and the bed slopes on down to it instead of lying flat.
+        /// </summary>
+        public const float BowlKnee = 0.5f;
+
         /// <summary>Height, in simulated blocks, that ground beside lower land outside a basin keeps over the lake, so the water does not run out there.</summary>
         private const float RimHeight = 0.3f;
 
@@ -88,7 +95,11 @@ namespace RealisticRivers.Landscape
         /// <param name="ice">Thickness of the ice-age ice over each cell, in blocks, or null where there were no glaciers.</param>
         /// <param name="seed">World seed.</param>
         /// <param name="gain">How many times deeper than its reach a basin is dug: 1, or <see cref="DeepGain"/>.</param>
-        public static int Dig(int n, double originX, double originZ, int cellBlocks, float[] heights, bool[] outlet, float[] ice, int seed, int ownedMin, int ownedMax, float gain = 1)
+        /// <param name="bowls">
+        /// Basins dug deeper than <see cref="MinFloor"/> allows keep a sloping bed (see <see cref="BowlKnee"/>) instead of
+        /// a flat floor at <see cref="MinFloor"/>. False gives the lakes of worlds made before 0.9.36.
+        /// </param>
+        public static int Dig(int n, double originX, double originZ, int cellBlocks, float[] heights, bool[] outlet, float[] ice, int seed, int ownedMin, int ownedMax, float gain = 1, bool bowls = false)
         {
             int count = n * n;
             FlowRouting.Route(n, n, heights, outlet, false, null, out float[] filled, out int[] receivers, out int[] order);
@@ -185,7 +196,7 @@ namespace RealisticRivers.Landscape
                         Outcome outcome = Outcome.Refused;
                         for (int attempt = 0; attempt <= Retries; attempt++)
                         {
-                            outcome = TryDig(n, site, depth, gain, heights, outlet, receivers, donorStart, donors, claimed, inBasin, distance, basin, queue, ownedMin, ownedMax, lakeId++);
+                            outcome = TryDig(n, site, depth, gain, bowls, heights, outlet, receivers, donorStart, donors, claimed, inBasin, distance, basin, queue, ownedMin, ownedMax, lakeId++);
                             if (outcome != Outcome.TooBig)
                             {
                                 break;
@@ -250,7 +261,7 @@ namespace RealisticRivers.Landscape
             Refused,
         }
 
-        private static Outcome TryDig(int n, int site, float depth, float gain, float[] heights, bool[] outlet, int[] receivers, int[] donorStart, int[] donors, bool[] claimed, int[] inBasin, int[] distance, List<int> basin, Queue<int> queue, int ownedMin, int ownedMax, int lakeId)
+        private static Outcome TryDig(int n, int site, float depth, float gain, bool bowls, float[] heights, bool[] outlet, int[] receivers, int[] donorStart, int[] donors, bool[] claimed, int[] inBasin, int[] distance, List<int> basin, Queue<int> queue, int ownedMin, int ownedMax, int lakeId)
         {
             float level = heights[site];
             basin.Clear();
@@ -292,13 +303,38 @@ namespace RealisticRivers.Landscape
             }
 
             var lowered = new float[basin.Count];
-            int deep = 0;
+            float lowest = float.MaxValue;
             for (int b = 0; b < basin.Count; b++)
             {
                 int cell = basin[b];
                 double ramp = Smooth((distance[cell] - 1.0) / SillRamp);
                 double cut = ramp * gain * Math.Clamp(depth - (heights[cell] - level), 0, depth);
-                lowered[b] = Math.Max(MinFloor, heights[cell] - (float)cut);
+                lowered[b] = heights[cell] - (float)cut;
+                lowest = Math.Min(lowest, lowered[b]);
+            }
+
+            if (bowls && lowest < MinFloor)
+            {
+                // Too deep for the room above the sea: keep the shallows as dug and draw the deeper depths together, so
+                // the bed still falls to one deepest point instead of lying flat wherever it would reach below the floor.
+                float room = level - MinFloor;
+                float knee = room * BowlKnee;
+                float squeeze = (room - knee) / (level - lowest - knee);
+                for (int b = 0; b < basin.Count; b++)
+                {
+                    float below = level - lowered[b];
+                    if (below > knee)
+                    {
+                        lowered[b] = level - (knee + (below - knee) * squeeze);
+                    }
+                }
+            }
+
+            int deep = 0;
+            for (int b = 0; b < basin.Count; b++)
+            {
+                int cell = basin[b];
+                lowered[b] = Math.Max(MinFloor, lowered[b]);
                 if (LeaksAt(n, cell, level, heights, inBasin, lakeId))
                 {
                     // Lowered only as far as just above the lake, so the shore is not a step but the water stays in.

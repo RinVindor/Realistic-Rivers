@@ -72,6 +72,20 @@ namespace RealisticRivers.Terrain
             }
         }
 
+        /// <summary>Whether a column lies within an area's radius (on the levelled ground itself, not its easing edge).</summary>
+        public static bool Inside(int x, int z, (int X, int Z, int Radius)[] areas)
+        {
+            foreach ((int cx, int cz, int radius) in areas)
+            {
+                if ((double)(x - cx) * (x - cx) + (double)(z - cz) * (z - cz) <= (double)radius * radius)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         /// <summary>
         /// Ground height after levelling for story areas: inside an area the height at its centre, easing back to
         /// <paramref name="height"/> over <see cref="EaseBlocks"/> beyond its radius.

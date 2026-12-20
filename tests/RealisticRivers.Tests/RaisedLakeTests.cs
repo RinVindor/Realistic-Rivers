@@ -42,7 +42,7 @@ namespace RealisticRivers.Tests
         }
 
         /// <summary>A valley running down along x into a sea at the low end, with side slopes and a little roughness.</summary>
-        private static float[] Valley(int n, out bool[] outlet)
+        private static float[] Valley(int n, out bool[] outlet, double fall = 0.5)
         {
             var heights = new float[n * n];
             outlet = new bool[n * n];
@@ -52,7 +52,7 @@ namespace RealisticRivers.Tests
                 {
                     int i = z * n + x;
                     outlet[i] = x == 0;
-                    heights[i] = outlet[i] ? -5 : (float)(2 + 0.5 * x + 1.5 * Math.Abs(z - n / 2) + 0.3 * ValueNoise.Sample(7, x * 64, z * 64, 300));
+                    heights[i] = outlet[i] ? -5 : (float)(2 + fall * x + 1.5 * Math.Abs(z - n / 2) + 0.3 * ValueNoise.Sample(7, x * 64, z * 64, 300));
                 }
             }
 
@@ -132,6 +132,45 @@ namespace RealisticRivers.Tests
 
             Assert.True(deepMax > 1.25 * plainMax, $"deepest {deepMax} vs {plainMax}");
             Assert.InRange(deepCells, plainCells, 2 * plainCells + 4);
+        }
+
+        [Fact]
+        public void DeepBasinsSlopeDownInsteadOfLyingFlatAboveTheSea()
+        {
+            const int n = 96;
+            float[] ice = new float[n * n];
+            Array.Fill(ice, 10f);
+            // A gently falling valley, its lakes only a few blocks above the sea.
+            float[] flat = Valley(n, out bool[] outlet, 0.2);
+            float[] bowl = Valley(n, out _, 0.2);
+            float[] before = Valley(n, out _, 0.2);
+            Lakes.Dig(n, 0, 0, 64, flat, outlet, ice, 4242, 16, 80, Lakes.DeepGain);
+            Lakes.Dig(n, 0, 0, 64, bowl, outlet, ice, 4242, 16, 80, Lakes.DeepGain, bowls: true);
+            FlowRouting.Route(n, n, flat, outlet, false, null, out float[] flatFilled, out _, out _);
+            FlowRouting.Route(n, n, bowl, outlet, false, null, out float[] bowlFilled, out _, out _);
+
+            int flatFloor = 0, bowlFloor = 0, flatCells = 0, bowlCells = 0;
+            for (int i = 0; i < n * n; i++)
+            {
+                Assert.True(bowl[i] == before[i] || bowl[i] >= Lakes.MinFloor);
+                if (flatFilled[i] > flat[i] + LandscapeWorld.LakeDepth)
+                {
+                    flatCells++;
+                    flatFloor += flat[i] <= Lakes.MinFloor + 0.01f ? 1 : 0;
+                }
+
+                if (bowlFilled[i] > bowl[i] + LandscapeWorld.LakeDepth)
+                {
+                    bowlCells++;
+                    bowlFloor += bowl[i] <= Lakes.MinFloor + 0.01f ? 1 : 0;
+                }
+            }
+
+            // The valley's lakes are deep enough to reach the floor; as bowls only their deepest points touch it, and
+            // the shores stay where they were.
+            Assert.True(flatFloor > 10, $"{flatFloor} of {flatCells} lake cells on the floor without bowls");
+            Assert.True(bowlFloor * 4 < flatFloor, $"{bowlFloor} vs {flatFloor} cells on the floor");
+            Assert.InRange(bowlCells, flatCells * 3 / 4, flatCells + 4);
         }
 }
 }
