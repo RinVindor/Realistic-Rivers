@@ -41,7 +41,13 @@ namespace RealisticRivers.Vanilla
             return (float)(top * (1 - tz) + bottom * tz);
         }
 
-        private static double Shift(int seed, int x, int z)
+        /// <summary>The position block x, z reads the ocean map at, in blocks.</summary>
+        public static (double X, double Z) Shifted(double x, double z, int seed)
+        {
+            return (x + Shift(seed + 631, x, z), z + Shift(seed + 637, x, z));
+        }
+
+        private static double Shift(int seed, double x, double z)
         {
             double broad = ValueNoise.Sample(seed, x, z, 420) - 0.5;
             double fine = ValueNoise.Sample(seed + 3, x, z, 110) - 0.5;

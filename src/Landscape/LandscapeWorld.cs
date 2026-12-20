@@ -244,19 +244,74 @@ namespace RealisticRivers.Landscape
         /// </summary>
         public (double Ground, double Lake, double Relief, double Fjord) ShapedWithFjords(double x, double z)
         {
-            if (Valleys)
+            (x, z) = Warped(x, z);
+            return BlendAll(x, z, TileCell, TileCore, TileBlend, TileAt, (gx, gz) => Ready(tiles, gx, gz), true);
+        }
+
+        /// <summary>
+        /// The position tile land is read at for a block position: with valleys, gently shifted by noise, which bends the
+        /// grid's valleys and ridges that would otherwise run straight along its rows and diagonals for many cells; the
+        /// same everywhere, so tiles still agree.
+        /// </summary>
+        private (double X, double Z) Warped(double x, double z)
+        {
+            if (!Valleys)
             {
-                // The grid's valleys and ridges run straight along its rows and diagonals for many cells; reading it at
-                // gently shifted positions bends them, the same way everywhere, so tiles still agree.
-                double shiftX = WarpBlocks * 2 * (ValueNoise.Sample(seed + 941, x, z, WarpWavelength) - 0.5)
-                    + FineWarpBlocks * 2 * (ValueNoise.Sample(seed + 943, x, z, FineWarpWavelength) - 0.5);
-                double shiftZ = WarpBlocks * 2 * (ValueNoise.Sample(seed + 942, x, z, WarpWavelength) - 0.5)
-                    + FineWarpBlocks * 2 * (ValueNoise.Sample(seed + 944, x, z, FineWarpWavelength) - 0.5);
-                x += shiftX;
-                z += shiftZ;
+                return (x, z);
             }
 
-            return BlendAll(x, z, TileCell, TileCore, TileBlend, TileAt, (gx, gz) => Ready(tiles, gx, gz), true);
+            double shiftX = WarpBlocks * 2 * (ValueNoise.Sample(seed + 941, x, z, WarpWavelength) - 0.5)
+                + FineWarpBlocks * 2 * (ValueNoise.Sample(seed + 943, x, z, FineWarpWavelength) - 0.5);
+            double shiftZ = WarpBlocks * 2 * (ValueNoise.Sample(seed + 942, x, z, WarpWavelength) - 0.5)
+                + FineWarpBlocks * 2 * (ValueNoise.Sample(seed + 944, x, z, FineWarpWavelength) - 0.5);
+            return (x + shiftX, z + shiftZ);
+        }
+
+        /// <summary>
+        /// The stream nearest a block position among those whose shaped valleys reach it (see
+        /// <see cref="ValleyNetwork.Nearest"/>): distance from its line in blocks and its drainage area in km², or
+        /// (<see cref="double.MaxValue"/>, 0) where none does or valleys are not shaped. Read from every tile that
+        /// shares the position, so it does not jump at tile edges.
+        /// </summary>
+        public (double Distance, double AreaKm2) StreamAt(double x, double z)
+        {
+            if (!Valleys)
+            {
+                return (double.MaxValue, 0);
+            }
+
+            (x, z) = Warped(x, z);
+            double span = (double)TileCell * TileCore;
+            double half = TileCell * TileBlend / 2.0;
+            int gx = (int)Math.Floor(x / span);
+            int gz = (int)Math.Floor(z / span);
+            double best = double.MaxValue;
+            double area = 0;
+            for (int dz = -1; dz <= 1; dz++)
+            {
+                if (Weight(z - (gz + dz) * span, span, half) <= 0)
+                {
+                    continue;
+                }
+
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    if (Weight(x - (gx + dx) * span, span, half) <= 0)
+                    {
+                        continue;
+                    }
+
+                    Grid g = TileAt(gx + dx, gz + dz);
+                    (double distance, double a) = g.Valleys.Nearest((x - g.OriginX) / TileCell, (z - g.OriginZ) / TileCell);
+                    if (distance < best)
+                    {
+                        best = distance;
+                        area = a;
+                    }
+                }
+            }
+
+            return (best, area);
         }
 
         /// <summary>

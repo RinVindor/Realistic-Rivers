@@ -38,6 +38,13 @@ _Avoid_: silt (that is lakes filling up in the simulation)
 **Terrace**:
 A step of flat ground along a valley side on **own land**, left where a river cut back down into its own fill (`ValleyNetwork`): on sediment, and on gentle reaches of rivers from 2 km², along some stretches of valley and not others.
 
+**Shore** (wave-shaped coast):
+The coast of **own land** as the waves reshape it (`Landscape/Shores.cs`), laid over the land near the water line as chunks are filled: beaches and dunes on low coasts, sea cliffs with platforms, stacks and shingle coves where high ground faces the waves, barrier islands with lagoons and bay-mouth bars on shallow seas, estuaries where big rivers meet the sea. Needs continents from the plates. Worlds locked before 0.9.26 have none.
+_Avoid_: beach (only one kind of shore), coastline (the water line itself, before or after the waves)
+
+**Exposure**:
+How open the sea before a shore is to the waves, 0 to 1 (`Shores.ExposureAt`): from the fetch: how far the sea runs from the shore in each direction before meeting land (up to 3 km, or to deep open sea). Strong on headlands and open coasts, weak in bays and straits.
+
 **Stretch**:
 How **own land**'s simulated heights are raised before they are fitted to the world (`Landscape/Relief.cs`): low ground keeps about its height, higher ground is raised more and more, so hills and ranges stand tall while coasts and valley floors stay low. Worlds locked before 0.9.24 have none.
 _Avoid_: exaggeration, vertical scale (that is the world height / 256 factor applied after it)

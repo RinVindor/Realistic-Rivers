@@ -41,6 +41,7 @@ namespace RealisticRivers.Terrain
         private readonly float oceanBlocksPerUnit;
         private readonly ThreadLocal<WorldgenNoiseSet> noiseSets;
         private readonly Continents plateOceans;
+        private readonly bool wavyCoasts;
 
         /// <param name="settings">The game's world generation settings, read by the river planner.</param>
         /// <param name="pace">Simulated time per tile step (see <see cref="Planner.WorldRiverSettings.LandPace"/>).</param>
@@ -50,8 +51,14 @@ namespace RealisticRivers.Terrain
         /// <param name="fjords">Ice-age glaciers and fjords (see <see cref="Planner.WorldRiverSettings.Fjords"/>).</param>
         /// <param name="tallLand">Higher ground stretched taller (see <see cref="Planner.WorldRiverSettings.TallLand"/>).</param>
         /// <param name="sediment">Rivers lay down sediment (see <see cref="Planner.WorldRiverSettings.Sediment"/>).</param>
-        public SimulatedLand(VanillaWorldgenSettings settings, int pace, bool oceanCoasts, bool valleyFloors = false, bool plateRock = false, bool fjords = false, bool tallLand = false, bool sediment = false)
+        /// <param name="waveCoasts">
+        /// Coasts shaped by the waves (see <see cref="Planner.WorldRiverSettings.WaveCoasts"/>); only on worlds whose sea
+        /// comes from the plates.
+        /// </param>
+        /// <param name="wavyCoasts">The ocean map is read through <see cref="OceanWarp"/> (see <see cref="Planner.WorldRiverSettings.WavyCoasts"/>).</param>
+        public SimulatedLand(VanillaWorldgenSettings settings, int pace, bool oceanCoasts, bool valleyFloors = false, bool plateRock = false, bool fjords = false, bool tallLand = false, bool sediment = false, bool waveCoasts = false, bool wavyCoasts = false)
         {
+            this.wavyCoasts = wavyCoasts;
             this.tallLand = tallLand;
             Seed = settings.Seed;
             seaLevel = settings.SeaLevel;
@@ -66,7 +73,15 @@ namespace RealisticRivers.Terrain
             Glaciers glaciers = fjords ? new Glaciers(SeaLevelTemperature, verticalScale, tallLand) : null;
             World = new LandscapeWorld(settings.Seed, settings.LandformScale, SeaMask, pace, oceanCoasts, valleyFloors, settings.PlateOceans, bedrock, glaciers, sediment);
             Pace = pace;
+            if (waveCoasts && plateOceans != null)
+            {
+                Continents continents = plateOceans;
+                Shores = new Shores(settings.Seed, ShoreGrid, (x, z) => continents.OceanValueAt(x, z), valleyFloors ? World.StreamAt : null);
+            }
         }
+
+        /// <summary>The coasts the waves shape, or null on worlds without them.</summary>
+        public Shores Shores { get; }
 
         /// <summary>World seed the land is made from.</summary>
         public int Seed { get; }
@@ -83,17 +98,36 @@ namespace RealisticRivers.Terrain
         /// <param name="x">Block x.</param>
         /// <param name="z">Block z.</param>
         /// <param name="oceanBlocks">The game's ocean value at the column, scaled to blocks as the game scales it.</param>
-        public int HeightAt(int x, int z, double oceanBlocks)
+        /// <param name="shores">Whether the waves shape the coast (see <see cref="Shores"/>), where the world has them.</param>
+        public int HeightAt(int x, int z, double oceanBlocks, bool shores = true)
         {
-            return Column(x, z, oceanBlocks).Ground;
+            return Column(x, z, oceanBlocks, shores).Ground;
         }
 
         /// <summary>
         /// Ground height of a column and the top of any lake water over it (equal to the ground when there is none), in
-        /// blocks, and whether the column lies in a fjord: sea water over a valley glaciers carved below sea level, which
-        /// the ocean map calls land.
+        /// blocks; whether water over it is the sea's although the ocean map may call it land (a fjord: a valley glaciers
+        /// carved below sea level; or a shore the waves shaped: a lagoon, an estuary, a beach's shoreface); and what the
+        /// waves laid on top of it.
         /// </summary>
-        public (int Ground, int LakeTop, bool Fjord) Column(int x, int z, double oceanBlocks)
+        /// <param name="x">Block x.</param>
+        /// <param name="z">Block z.</param>
+        /// <param name="oceanBlocks">The game's ocean value at the column, scaled to blocks as the game scales it.</param>
+        /// <param name="shores">Whether the waves shape the coast (see <see cref="Shores"/>), where the world has them.</param>
+        public (int Ground, int LakeTop, bool SeaWater, Shores.Material Shore) Column(int x, int z, double oceanBlocks, bool shores = true)
+        {
+            (int ground, int lakeTop, bool seaWater, Shores.Material shore, _) = Build(x, z, oceanBlocks, shores);
+            return (ground, lakeTop, seaWater, shore);
+        }
+
+        /// <summary>A column's ground (in blocks) and the coastal landform it is part of, if any (see <see cref="Landscape.Shores.Feature"/>).</summary>
+        public (int Ground, Shores.Feature Feature) ShoreAt(int x, int z, double oceanBlocks)
+        {
+            (int ground, _, _, _, Shores.Feature feature) = Build(x, z, oceanBlocks, true);
+            return (ground, feature);
+        }
+
+        private (int Ground, int LakeTop, bool SeaWater, Shores.Material Shore, Shores.Feature Feature) Build(int x, int z, double oceanBlocks, bool shores)
         {
             (double ground, double lake, double relief, double fjordShare) = World.ShapedWithFjords(x, z);
             bool fjord = ground < -LandscapeWorld.FjordDepth && fjordShare > FjordShare;
@@ -120,6 +154,18 @@ namespace RealisticRivers.Terrain
 
             // Near and under the sea the game's ocean map deepens the floor, as in the game's own terrain.
             double floor = seaLevel + fitted - oceanBlocks;
+            bool seaWater = fjord;
+            Shores.Material material = Landscape.Shores.Material.None;
+            Shores.Feature feature = Landscape.Shores.Feature.None;
+            if (shores && Shores != null && !fjord)
+            {
+                Shores.Column shore = Shores.At(x, z, floor - seaLevel);
+                floor = seaLevel + shore.Ground;
+                seaWater = shore.Sea;
+                material = shore.Material;
+                feature = shore.Feature;
+            }
+
             int groundY = (int)Math.Clamp(Math.Round(floor), seaLevel * DeepestFloorShare, mapSizeY - Headroom);
             int lakeTop = groundY;
             if (lake > ground + 0.75 && ground > 0)
@@ -127,7 +173,47 @@ namespace RealisticRivers.Terrain
                 lakeTop = Math.Max(groundY, (int)Math.Floor(seaLevel + Fit(lake)));
             }
 
-            return (groundY, lakeTop, fjord);
+            return (groundY, lakeTop, seaWater, material, feature);
+        }
+
+        /// <summary>
+        /// The ground without shores on a square of sample points, in blocks relative to sea level (see
+        /// <see cref="Landscape.Shores.HeightGrid"/>): the land fitted to the world's height, less the ocean map's depth
+        /// read the way the terrain filler reads it, without the block-scale roughness.
+        /// </summary>
+        private float[] ShoreGrid(double originX, double originZ, int step, int size)
+        {
+            // The ocean map's cells over the square and the farthest the coasts' shift reaches, in one pass.
+            int cell = Continents.OceanCell;
+            double reach = wavyCoasts ? OceanWarp.MaxShift : 0;
+            int startX = (int)Math.Floor((originX - reach) / cell);
+            int startZ = (int)Math.Floor((originZ - reach) / cell);
+            int cells = (int)Math.Ceiling(((size - 1.0) * step + 2 * reach) / cell) + 3;
+            int[] ocean = noiseSets.Value.OceanGen.GenLayer(startX, startZ, cells, cells);
+            var result = new float[size * size];
+            System.Threading.Tasks.Parallel.For(0, size, z =>
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    double bx = originX + (double)x * step;
+                    double bz = originZ + (double)z * step;
+                    (double sx, double sz) = wavyCoasts ? OceanWarp.Shifted(bx, bz, Seed) : (bx, bz);
+                    double fx = Math.Clamp(sx / cell - startX, 0, cells - 1.001);
+                    double fz = Math.Clamp(sz / cell - startZ, 0, cells - 1.001);
+                    int x0 = (int)fx;
+                    int z0 = (int)fz;
+                    double tx = fx - x0;
+                    double tz = fz - z0;
+                    double top = ocean[z0 * cells + x0] * (1 - tx) + ocean[z0 * cells + x0 + 1] * tx;
+                    double bottom = ocean[(z0 + 1) * cells + x0] * (1 - tx) + ocean[(z0 + 1) * cells + x0 + 1] * tx;
+                    double oceanBlocks = (top * (1 - tz) + bottom * tz) * oceanBlocksPerUnit;
+                    (double ground, _, _, double fjordShare) = World.ShapedWithFjords(bx, bz);
+                    bool fjord = ground < -LandscapeWorld.FjordDepth && fjordShare > FjordShare;
+                    result[z * size + x] = (float)(Fit(World.DryLand && !fjord ? Math.Max(ground, 0) : ground) - oceanBlocks);
+                }
+            });
+
+            return result;
         }
 
         /// <summary>
