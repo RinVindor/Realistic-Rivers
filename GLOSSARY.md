@@ -31,6 +31,13 @@ _Avoid_: snow, ice blocks (the game places those itself)
 **Fjord**:
 A glacial trough on **own land** that ends below sea level, so the sea fills it although the ocean map calls it land. Its water is salt water and rivers end at it as at the sea.
 
+**Sediment** (alluvium):
+What rivers lay down on **own land** where they leave ground that rises fast for ground that barely rises (`Landscape/Sediment.cs`): alluvial fans at range fronts, valley floors and basins filled flat. Laid on the wide layer; tiles keep it smooth, and valley floors on it are wider. Worlds locked before 0.9.25 have none.
+_Avoid_: silt (that is lakes filling up in the simulation)
+
+**Terrace**:
+A step of flat ground along a valley side on **own land**, left where a river cut back down into its own fill (`ValleyNetwork`): on sediment, and on gentle reaches of rivers from 2 km², along some stretches of valley and not others.
+
 **Stretch**:
 How **own land**'s simulated heights are raised before they are fitted to the world (`Landscape/Relief.cs`): low ground keeps about its height, higher ground is raised more and more, so hills and ranges stand tall while coasts and valley floors stay low. Worlds locked before 0.9.24 have none.
 _Avoid_: exaggeration, vertical scale (that is the world height / 256 factor applied after it)
