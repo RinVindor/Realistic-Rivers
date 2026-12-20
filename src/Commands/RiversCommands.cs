@@ -91,7 +91,7 @@ namespace RealisticRivers.Commands
                     .HandleWith(OnTerrain)
                 .EndSubCommand()
                 .BeginSubCommand(RiverPlannerSystem.WorldMapTarget)
-                    .WithDescription("Saves a map of the land already generated around you (relief, water and its depth, snow, temperature) with a report and a CSV to the game's data folder (RealisticRivers/worldmap). Radius in blocks, up to 4096; add 'generate' to generate missing chunks too")
+                    .WithDescription("Saves a map of the land already generated around you (relief, water and its depth, snow, temperature) with a report and a CSV to the game's data folder (RealisticRivers/worldmap). Radius in blocks, up to 4096; add 'generate' to generate missing chunks too, or 'explored' (with any radius) to map every area of the world generated so far")
                     .WithArgs(parsers.OptionalInt("radiusBlocks", WorldMapExport.DefaultRadius), parsers.OptionalWord("generate"))
                     .HandleWith(OnWorldMap)
                 .EndSubCommand()
@@ -851,9 +851,10 @@ namespace RealisticRivers.Commands
         {
             string mode = args[1] as string;
             bool generate = string.Equals(mode, "generate", StringComparison.OrdinalIgnoreCase);
-            if (!string.IsNullOrEmpty(mode) && !generate)
+            bool explored = string.Equals(mode, "explored", StringComparison.OrdinalIgnoreCase);
+            if (!string.IsNullOrEmpty(mode) && !generate && !explored)
             {
-                return TextCommandResult.Error("The second word can only be 'generate'.");
+                return TextCommandResult.Error("The second word can only be 'generate' or 'explored'.");
             }
 
             IServerPlayer player = args.Caller.Player as IServerPlayer;
@@ -862,7 +863,7 @@ namespace RealisticRivers.Commands
             EntityPos spawn = api.World.DefaultSpawnPosition;
             int x = (int)(position?.X ?? spawn?.X ?? api.World.BlockAccessor.MapSizeX / 2);
             int z = (int)(position?.Z ?? spawn?.Z ?? api.World.BlockAccessor.MapSizeZ / 2);
-            var export = new WorldMapExport(api, (int)args[0], generate, message =>
+            var export = new WorldMapExport(api, explored ? 0 : (int)args[0], generate, message =>
             {
                 api.Logger.Notification("[realisticrivers] {0}", message);
                 Reply(player, groupId, message);

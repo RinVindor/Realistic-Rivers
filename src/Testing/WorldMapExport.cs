@@ -54,6 +54,20 @@ namespace RealisticRivers.Testing
         private readonly ICoreServerAPI api;
         private readonly int radius;
         private readonly bool generate;
+        private readonly bool explored;
+
+        /// <summary>
+        /// With a radius of 0, the map covers every area of the world that has been generated: the map regions (512
+        /// blocks) the save holds, found by spreading out from the world spawn and the online players across regions
+        /// up to <see cref="ExploredGapRegions"/> apart.
+        /// </summary>
+        public bool Explored => explored;
+
+        /// <summary>Explored areas this many map regions apart (or fewer) are still found from one another.</summary>
+        private const int ExploredGapRegions = 2;
+
+        /// <summary>Most map regions the explored search looks at (about 10,000 km² of the world).</summary>
+        private const int MaxExploredRegions = 40000;
         private readonly Action<string> report;
         private readonly Action onFinished;
 
@@ -116,11 +130,13 @@ namespace RealisticRivers.Testing
             Ice,
         }
 
+        /// <param name="radiusBlocks">Blocks mapped in each direction; 0 maps every explored area instead (see <see cref="Explored"/>).</param>
         public WorldMapExport(ICoreServerAPI api, int radiusBlocks, bool generate, Action<string> report, Action onFinished)
         {
             this.api = api;
-            radius = Math.Clamp(radiusBlocks, ChunkSize, MaxRadius);
-            this.generate = generate;
+            explored = radiusBlocks <= 0;
+            radius = explored ? 0 : Math.Clamp(radiusBlocks, ChunkSize, MaxRadius);
+            this.generate = generate && !explored;
             this.report = report;
             this.onFinished = onFinished;
         }
@@ -136,6 +152,21 @@ namespace RealisticRivers.Testing
             int firstChunkZ = Math.Max(0, (z - radius) / ChunkSize);
             int lastChunkX = Math.Min(api.World.BlockAccessor.MapSizeX / ChunkSize - 1, (x + radius - 1) / ChunkSize);
             int lastChunkZ = Math.Min(api.World.BlockAccessor.MapSizeZ / ChunkSize - 1, (z + radius - 1) / ChunkSize);
+            List<(int X, int Z)> regions = null;
+            int chunksPerRegion = api.WorldManager.RegionSize / ChunkSize;
+            if (explored)
+            {
+                regions = ExploredRegions(x, z);
+                if (regions.Count == 0)
+                {
+                    regions.Add((x / api.WorldManager.RegionSize, z / api.WorldManager.RegionSize));
+                }
+
+                firstChunkX = regions.Min(r => r.X) * chunksPerRegion;
+                firstChunkZ = regions.Min(r => r.Z) * chunksPerRegion;
+                lastChunkX = (regions.Max(r => r.X) + 1) * chunksPerRegion - 1;
+                lastChunkZ = (regions.Max(r => r.Z) + 1) * chunksPerRegion - 1;
+            }
             originX = firstChunkX * ChunkSize;
             originZ = firstChunkZ * ChunkSize;
             side = Math.Max(lastChunkX - firstChunkX + 1, lastChunkZ - firstChunkZ + 1) * ChunkSize;
@@ -162,11 +193,27 @@ namespace RealisticRivers.Testing
             }
 
             columns = new List<(int X, int Z)>();
-            for (int chunkZ = firstChunkZ; chunkZ <= lastChunkZ; chunkZ++)
+            if (regions != null)
             {
-                for (int chunkX = firstChunkX; chunkX <= lastChunkX; chunkX++)
+                foreach ((int regionX, int regionZ) in regions)
                 {
-                    columns.Add((chunkX, chunkZ));
+                    for (int chunkZ = regionZ * chunksPerRegion; chunkZ < (regionZ + 1) * chunksPerRegion; chunkZ++)
+                    {
+                        for (int chunkX = regionX * chunksPerRegion; chunkX < (regionX + 1) * chunksPerRegion; chunkX++)
+                        {
+                            columns.Add((chunkX, chunkZ));
+                        }
+                    }
+                }
+            }
+            else
+            {
+                for (int chunkZ = firstChunkZ; chunkZ <= lastChunkZ; chunkZ++)
+                {
+                    for (int chunkX = firstChunkX; chunkX <= lastChunkX; chunkX++)
+                    {
+                        columns.Add((chunkX, chunkZ));
+                    }
                 }
             }
 
@@ -221,6 +268,73 @@ namespace RealisticRivers.Testing
                     }
                 });
             }
+        }
+
+        /// <summary>
+        /// The map regions the save holds around the world spawn, the online players and a start position, spreading
+        /// from each one found to those up to <see cref="ExploredGapRegions"/> away.
+        /// </summary>
+        private List<(int X, int Z)> ExploredRegions(int x, int z)
+        {
+            int regionSize = api.WorldManager.RegionSize;
+            int regionsX = api.World.BlockAccessor.MapSizeX / regionSize;
+            int regionsZ = api.World.BlockAccessor.MapSizeZ / regionSize;
+            var seen = new HashSet<long>();
+            var found = new List<(int X, int Z)>();
+            var queue = new Queue<(int X, int Z)>();
+            void Look(int regionX, int regionZ)
+            {
+                if (regionX < 0 || regionZ < 0 || regionX >= regionsX || regionZ >= regionsZ || seen.Count >= MaxExploredRegions || !seen.Add(Key(regionX, regionZ)))
+                {
+                    return;
+                }
+
+                if (api.WorldManager.BlockingTestMapRegionExists(regionX, regionZ))
+                {
+                    found.Add((regionX, regionZ));
+                    queue.Enqueue((regionX, regionZ));
+                }
+            }
+
+            var starts = new List<(double X, double Z)> { (x, z) };
+            EntityPos spawn = api.World.DefaultSpawnPosition;
+            if (spawn != null)
+            {
+                starts.Add((spawn.X, spawn.Z));
+            }
+
+            foreach (IPlayer player in api.World.AllOnlinePlayers)
+            {
+                if (player.Entity?.Pos != null)
+                {
+                    starts.Add((player.Entity.Pos.X, player.Entity.Pos.Z));
+                }
+            }
+
+            foreach ((double startX, double startZ) in starts)
+            {
+                for (int dz = -ExploredGapRegions; dz <= ExploredGapRegions; dz++)
+                {
+                    for (int dx = -ExploredGapRegions; dx <= ExploredGapRegions; dx++)
+                    {
+                        Look((int)(startX / regionSize) + dx, (int)(startZ / regionSize) + dz);
+                    }
+                }
+            }
+
+            while (queue.Count > 0)
+            {
+                (int regionX, int regionZ) = queue.Dequeue();
+                for (int dz = -ExploredGapRegions; dz <= ExploredGapRegions; dz++)
+                {
+                    for (int dx = -ExploredGapRegions; dx <= ExploredGapRegions; dx++)
+                    {
+                        Look(regionX + dx, regionZ + dz);
+                    }
+                }
+            }
+
+            return found;
         }
 
         private void StartBatches(List<(int X, int Z)> toRead)
@@ -554,7 +668,7 @@ namespace RealisticRivers.Testing
             api.Event.UnregisterGameTickListener(watchdog);
             string folder = Path.Combine(api.GetOrCreateDataPath(RiversCommands.DataFolder), Folder);
             Directory.CreateDirectory(folder);
-            string name = $"worldmap_{api.WorldManager.SaveGame.Seed}_{centreX}_{centreZ}_r{radius}";
+            string name = explored ? $"worldmap_{api.WorldManager.SaveGame.Seed}_explored" : $"worldmap_{api.WorldManager.SaveGame.Seed}_{centreX}_{centreZ}_r{radius}";
             var written = new List<string>();
             try
             {
@@ -796,7 +910,7 @@ namespace RealisticRivers.Testing
             lines.AppendLine(culture, $"World map {name}, made {DateTime.Now:yyyy-MM-dd HH:mm} local time by Realistic Rivers {api.ModLoader.GetMod(RealisticRiversSystem.ModId)?.Info?.Version}.");
             lines.AppendLine(culture, $"Seed {api.WorldManager.SaveGame.Seed}; world {api.World.BlockAccessor.MapSizeX} x {api.World.BlockAccessor.MapSizeZ} blocks, height {mapHeight}, sea level {seaLevel}.");
             lines.AppendLine(own != null && own.Active ? "Terrain: the mod's own land." : $"Terrain: the game's own ({own?.InactiveReason ?? "own terrain system missing"}).");
-            lines.AppendLine(culture, $"Area: x {originX} to {originX + side - 1}, z {originZ} to {originZ + side - 1} ({side} x {side} blocks) around x {centreX}, z {centreZ}.");
+            lines.AppendLine(culture, $"Area: x {originX} to {originX + side - 1}, z {originZ} to {originZ + side - 1} ({side} x {side} blocks) {(explored ? "covering every generated map region found from the spawn and the players" : $"around x {centreX}, z {centreZ}")}.");
             lines.AppendLine(culture, $"Images: {pixels} x {pixels} pixels, 1 pixel = {scale} block{(scale > 1 ? "s" : "")}; pixel (px, py) is block x = {originX} + px*{scale}, z = {originZ} + py*{scale}. North (-z) is up, east (+x) right. Grid lines every {GridBlocks} blocks, on multiples of {GridBlocks}.");
             int readCount = read.Count(r => r);
             lines.AppendLine(culture, $"Generated: {columnsRead} chunk columns read, {100.0 * readCount / read.Length:0.0}% of the area ({(generate ? "missing chunks were generated" : "only chunks already generated; the rest is the dark checker pattern")}); {columnsUnfinished} chunk columns still being generated were left out (blank).");
