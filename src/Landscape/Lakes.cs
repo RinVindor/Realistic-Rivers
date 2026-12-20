@@ -64,6 +64,16 @@ namespace RealisticRivers.Landscape
         /// <summary>Lowest lake floor, in simulated blocks above sea level: lakes are fresh water standing above the sea, never reaching below it.</summary>
         public const float MinFloor = 0.5f;
 
+        /// <summary>
+        /// With bowls (see <see cref="Dig"/>), the share of the room between a lake's level and <see cref="MinFloor"/>
+        /// down to which a basin keeps the depths it was dug to; deeper than that, depths are drawn together so the
+        /// deepest point just reaches the lowest floor and the bed slopes on down to it instead of lying flat.
+        /// </summary>
+        public const float BowlKnee = 0.5f;
+
+        /// <summary>Least depth, in simulated blocks beyond a lake's own least depth, that a bowl keeps under a lake's shore cells (see <see cref="Bowl"/>).</summary>
+        public const float BowlShoreDepth = 0.25f;
+
         /// <summary>Height, in simulated blocks, that ground beside lower land outside a basin keeps over the lake, so the water does not run out there.</summary>
         private const float RimHeight = 0.3f;
 
@@ -88,7 +98,11 @@ namespace RealisticRivers.Landscape
         /// <param name="ice">Thickness of the ice-age ice over each cell, in blocks, or null where there were no glaciers.</param>
         /// <param name="seed">World seed.</param>
         /// <param name="gain">How many times deeper than its reach a basin is dug: 1, or <see cref="DeepGain"/>.</param>
-        public static int Dig(int n, double originX, double originZ, int cellBlocks, float[] heights, bool[] outlet, float[] ice, int seed, int ownedMin, int ownedMax, float gain = 1)
+        /// <param name="bowls">
+        /// Basins dug deeper than <see cref="MinFloor"/> allows keep a sloping bed (see <see cref="BowlKnee"/>) instead of
+        /// a flat floor at <see cref="MinFloor"/>. False gives the lakes of worlds made before 0.9.36.
+        /// </param>
+        public static int Dig(int n, double originX, double originZ, int cellBlocks, float[] heights, bool[] outlet, float[] ice, int seed, int ownedMin, int ownedMax, float gain = 1, bool bowls = false)
         {
             int count = n * n;
             FlowRouting.Route(n, n, heights, outlet, false, null, out float[] filled, out int[] receivers, out int[] order);
@@ -185,7 +199,7 @@ namespace RealisticRivers.Landscape
                         Outcome outcome = Outcome.Refused;
                         for (int attempt = 0; attempt <= Retries; attempt++)
                         {
-                            outcome = TryDig(n, site, depth, gain, heights, outlet, receivers, donorStart, donors, claimed, inBasin, distance, basin, queue, ownedMin, ownedMax, lakeId++);
+                            outcome = TryDig(n, site, depth, gain, bowls, heights, outlet, receivers, donorStart, donors, claimed, inBasin, distance, basin, queue, ownedMin, ownedMax, lakeId++);
                             if (outcome != Outcome.TooBig)
                             {
                                 break;
@@ -250,7 +264,7 @@ namespace RealisticRivers.Landscape
             Refused,
         }
 
-        private static Outcome TryDig(int n, int site, float depth, float gain, float[] heights, bool[] outlet, int[] receivers, int[] donorStart, int[] donors, bool[] claimed, int[] inBasin, int[] distance, List<int> basin, Queue<int> queue, int ownedMin, int ownedMax, int lakeId)
+        private static Outcome TryDig(int n, int site, float depth, float gain, bool bowls, float[] heights, bool[] outlet, int[] receivers, int[] donorStart, int[] donors, bool[] claimed, int[] inBasin, int[] distance, List<int> basin, Queue<int> queue, int ownedMin, int ownedMax, int lakeId)
         {
             float level = heights[site];
             basin.Clear();
@@ -292,13 +306,38 @@ namespace RealisticRivers.Landscape
             }
 
             var lowered = new float[basin.Count];
-            int deep = 0;
+            float lowest = float.MaxValue;
             for (int b = 0; b < basin.Count; b++)
             {
                 int cell = basin[b];
                 double ramp = Smooth((distance[cell] - 1.0) / SillRamp);
                 double cut = ramp * gain * Math.Clamp(depth - (heights[cell] - level), 0, depth);
-                lowered[b] = Math.Max(MinFloor, heights[cell] - (float)cut);
+                lowered[b] = heights[cell] - (float)cut;
+                lowest = Math.Min(lowest, lowered[b]);
+            }
+
+            if (bowls && lowest < MinFloor)
+            {
+                // Too deep for the room above the sea: keep the shallows as dug and draw the deeper depths together, so
+                // the bed still falls to one deepest point instead of lying flat wherever it would reach below the floor.
+                float room = level - MinFloor;
+                float knee = room * BowlKnee;
+                float squeeze = (room - knee) / (level - lowest - knee);
+                for (int b = 0; b < basin.Count; b++)
+                {
+                    float below = level - lowered[b];
+                    if (below > knee)
+                    {
+                        lowered[b] = level - (knee + (below - knee) * squeeze);
+                    }
+                }
+            }
+
+            int deep = 0;
+            for (int b = 0; b < basin.Count; b++)
+            {
+                int cell = basin[b];
+                lowered[b] = Math.Max(MinFloor, lowered[b]);
                 if (LeaksAt(n, cell, level, heights, inBasin, lakeId))
                 {
                     // Lowered only as far as just above the lake, so the shore is not a step but the water stays in.
@@ -328,6 +367,169 @@ namespace RealisticRivers.Landscape
             }
 
             return Outcome.Dug;
+        }
+
+        /// <summary>
+        /// Shapes every lake on a grid as a bowl: each lake's bed may lie no lower than a parabola falling from its shore to
+        /// its middle (the cell farthest from the shore), where it reaches <see cref="MinFloor"/>; ground already above
+        /// that stays. Lakes whose ground the land's settling left flat (it is held at sea level where erosion would cut
+        /// lower) then slope down to one deepest point, as a real lake bed does, instead of lying flat 20 to 30 blocks
+        /// under the surface. Every lake cell stays at least <see cref="BowlShoreDepth"/> under the surface, so the shores
+        /// do not move, and no ground rises above the water, so the lakes' levels and outlets stay as they were.
+        /// </summary>
+        /// <param name="n">Cells per side.</param>
+        /// <param name="heights">Heights in simulated blocks above sea level; raised where a lake's bed lies below its bowl.</param>
+        /// <param name="filled">Water levels (each cell's ground or the level of the lake over it).</param>
+        /// <param name="lakeDepth">Least depth of water that makes a cell a lake.</param>
+        /// <returns>Number of cells raised.</returns>
+        public static int Bowl(int n, float[] heights, float[] filled, double lakeDepth)
+        {
+            int count = n * n;
+            var distance = new float[count];
+            var lake = new bool[count];
+            for (int i = 0; i < count; i++)
+            {
+                lake[i] = filled[i] > heights[i] + lakeDepth;
+                distance[i] = lake[i] ? float.MaxValue : 0;
+            }
+
+            // Distance from the shore in cells (a two-pass chamfer); the grid's edge is not a shore.
+            const float Side = 1f;
+            const float Diagonal = 1.4142135f;
+            for (int z = 0; z < n; z++)
+            {
+                for (int x = 0; x < n; x++)
+                {
+                    int i = z * n + x;
+                    if (!lake[i])
+                    {
+                        continue;
+                    }
+
+                    float d = distance[i];
+                    if (x > 0)
+                    {
+                        d = Math.Min(d, distance[i - 1] + Side);
+                    }
+
+                    if (z > 0)
+                    {
+                        d = Math.Min(d, distance[i - n] + Side);
+                    }
+
+                    if (x > 0 && z > 0)
+                    {
+                        d = Math.Min(d, distance[i - n - 1] + Diagonal);
+                    }
+
+                    if (x < n - 1 && z > 0)
+                    {
+                        d = Math.Min(d, distance[i - n + 1] + Diagonal);
+                    }
+
+                    distance[i] = d;
+                }
+            }
+
+            for (int z = n - 1; z >= 0; z--)
+            {
+                for (int x = n - 1; x >= 0; x--)
+                {
+                    int i = z * n + x;
+                    if (!lake[i])
+                    {
+                        continue;
+                    }
+
+                    float d = distance[i];
+                    if (x < n - 1)
+                    {
+                        d = Math.Min(d, distance[i + 1] + Side);
+                    }
+
+                    if (z < n - 1)
+                    {
+                        d = Math.Min(d, distance[i + n] + Side);
+                    }
+
+                    if (x < n - 1 && z < n - 1)
+                    {
+                        d = Math.Min(d, distance[i + n + 1] + Diagonal);
+                    }
+
+                    if (x > 0 && z < n - 1)
+                    {
+                        d = Math.Min(d, distance[i + n - 1] + Diagonal);
+                    }
+
+                    distance[i] = d;
+                }
+            }
+
+            // Each lake (cells joined side by side at one level) and the farthest any of its cells lies from the shore.
+            var lakeOf = new int[count];
+            Array.Fill(lakeOf, -1);
+            var farthest = new List<float>();
+            var queue = new Queue<int>();
+            for (int start = 0; start < count; start++)
+            {
+                if (!lake[start] || lakeOf[start] >= 0)
+                {
+                    continue;
+                }
+
+                int id = farthest.Count;
+                float most = 0;
+                lakeOf[start] = id;
+                queue.Enqueue(start);
+                while (queue.Count > 0)
+                {
+                    int i = queue.Dequeue();
+                    most = Math.Max(most, distance[i] == float.MaxValue ? 0 : distance[i]);
+                    int x = i % n;
+                    int z = i / n;
+                    for (int k = 0; k < 4; k++)
+                    {
+                        int nx = x + (k == 0 ? 1 : k == 1 ? -1 : 0);
+                        int nz = z + (k == 2 ? 1 : k == 3 ? -1 : 0);
+                        if (nx < 0 || nz < 0 || nx >= n || nz >= n)
+                        {
+                            continue;
+                        }
+
+                        int j = nz * n + nx;
+                        if (lake[j] && lakeOf[j] < 0 && Math.Abs(filled[j] - filled[i]) < 0.01f)
+                        {
+                            lakeOf[j] = id;
+                            queue.Enqueue(j);
+                        }
+                    }
+                }
+
+                farthest.Add(most);
+            }
+
+            int raised = 0;
+            float shoreDepth = (float)lakeDepth + BowlShoreDepth;
+            for (int i = 0; i < count; i++)
+            {
+                if (!lake[i] || distance[i] == float.MaxValue)
+                {
+                    continue;
+                }
+
+                float level = filled[i];
+                float room = level - MinFloor;
+                double t = Math.Min(1, distance[i] / Math.Max(1f, farthest[lakeOf[i]]));
+                float bed = level - Math.Max(shoreDepth, room * (float)(t * (2 - t)));
+                if (bed > heights[i] && bed < level - (float)lakeDepth)
+                {
+                    heights[i] = bed;
+                    raised++;
+                }
+            }
+
+            return raised;
         }
 
         /// <summary>Whether a basin cell touches ground outside the basin lower than the lake's level, where the water would run out around the sill.</summary>

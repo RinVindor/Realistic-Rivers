@@ -35,6 +35,7 @@ namespace RealisticRivers.Terrain
         private int failuresLogged;
         private long chunksFilled;
         private bool wavyCoasts;
+        private bool storyShores;
 
         /// <summary>
         /// What the waves laid on the chunk columns filled but not yet given their soil (see <see cref="ShoreMaterialSystem"/>),
@@ -85,6 +86,13 @@ namespace RealisticRivers.Terrain
             api.Event.InitWorldGenerator(OnInitWorldGen, "standard");
         }
 
+        /// <summary>Top of the land with no ocean at a column: a lake's surface where one stands, else the ground.</summary>
+        private int SurfaceAt(int x, int z)
+        {
+            (int ground, int lakeTop, _, _) = land.Column(x, z, 0, false);
+            return Math.Max(ground, lakeTop);
+        }
+
         private void OnInitWorldGen()
         {
             RiverPlannerSystem planner = sapi.ModLoader.GetModSystem<RiverPlannerSystem>();
@@ -109,6 +117,7 @@ namespace RealisticRivers.Terrain
             story = new StoryAreas(sapi);
             land = ground.Land;
             wavyCoasts = ground.WavyCoasts;
+            storyShores = world.StoryShores;
             terrainPass[index] = OnChunkColumnGen;
             Active = true;
             InactiveReason = null;
@@ -297,11 +306,16 @@ namespace RealisticRivers.Terrain
                 if (storyAreas.Length > 0)
                 {
                     // Story locations stand on land the game forced there, so their level comes from the land with no ocean.
-                    int levelled = StoryAreas.Level(x, z, heights[i], storyAreas, (sx, sz) => land.HeightAt(sx, sz, 0, false), seaLevel + 2);
+                    int levelled = storyShores
+                        ? StoryAreas.Level(x, z, heights[i], storyAreas, (sx, sz) => SurfaceAt(sx, sz), seaLevel + 2)
+                        : StoryAreas.Level(x, z, heights[i], storyAreas, (sx, sz) => land.HeightAt(sx, sz, 0, false), seaLevel + 2);
                     if (levelled != heights[i])
                     {
+                        // A lake beside a story location keeps its water over the ground easing down into it; on the
+                        // location itself the ground stays dry.
+                        bool keepLake = storyShores && lakeTops[i] > heights[i] && lakeTops[i] > levelled && !StoryAreas.Inside(x, z, storyAreas);
                         heights[i] = levelled;
-                        lakeTops[i] = levelled;
+                        lakeTops[i] = keepLake ? lakeTops[i] : levelled;
                         material = Landscape.Shores.Material.None;
                         volcanic = Landscape.Volcanoes.Rock.None;
                     }

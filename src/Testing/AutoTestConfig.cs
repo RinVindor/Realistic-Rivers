@@ -26,7 +26,7 @@ namespace RealisticRivers.Testing
         /// <summary>Rings of 16 km tiles the delta and deltascan targets look through (1 = the spawn tile and the eight around it).</summary>
         public int DeltaSearchTiles { get; set; } = 1;
 
-        /// <summary>Blocks in each direction the worldmap target maps (only chunks already generated, e.g. by the targets before it).</summary>
+        /// <summary>Blocks in each direction the worldmap target maps (only chunks already generated, e.g. by the targets before it); 0 maps every area of the world generated so far.</summary>
         public int WorldMapRadius { get; set; } = 1024;
 
         /// <summary>Stop the server when the test run has written its report.</summary>

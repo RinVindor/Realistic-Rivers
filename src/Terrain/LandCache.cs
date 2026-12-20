@@ -33,7 +33,7 @@ namespace RealisticRivers.Terrain
         public string Folder => folder;
 
         /// <summary>The cache for this world's land, or null if its folder cannot be made.</summary>
-        public static LandCache For(ICoreServerAPI sapi, int seed, double landformScale, int pace, bool dryLand, bool plateCoasts, bool plateRock = false, bool glaciers = false, bool stretchedIce = false, bool sediment = false, bool lakes = false, int widePace = 1, bool deepLakes = false, bool glacialForms = false)
+        public static LandCache For(ICoreServerAPI sapi, int seed, double landformScale, int pace, bool dryLand, bool plateCoasts, bool plateRock = false, bool glaciers = false, bool stretchedIce = false, bool sediment = false, bool lakes = false, int widePace = 1, bool deepLakes = false, bool lakeBowls = false)
         {
             try
             {
@@ -43,7 +43,7 @@ namespace RealisticRivers.Terrain
                     world = world.Replace(bad, '_');
                 }
 
-                string signature = $"{seed}_{landformScale:0.###}_{pace}{(dryLand ? "d" : string.Empty)}{(plateCoasts ? "c" : string.Empty)}{(plateRock ? "r" : string.Empty)}{(glaciers ? "g" : string.Empty)}{(stretchedIce ? "t" : string.Empty)}{(sediment ? "s" : string.Empty)}{(lakes ? "l" : string.Empty)}{(deepLakes ? "e" : string.Empty)}{(glacialForms ? "m" : string.Empty)}{(widePace > 1 ? $"w{widePace}" : string.Empty)}_v{LandVersion}".Replace(',', '.');
+                string signature = $"{seed}_{landformScale:0.###}_{pace}{(dryLand ? "d" : string.Empty)}{(plateCoasts ? "c" : string.Empty)}{(plateRock ? "r" : string.Empty)}{(glaciers ? "g" : string.Empty)}{(stretchedIce ? "t" : string.Empty)}{(sediment ? "s" : string.Empty)}{(lakes ? "l" : string.Empty)}{(deepLakes ? "e" : string.Empty)}{(lakeBowls ? "b" : string.Empty)}{(widePace > 1 ? $"w{widePace}" : string.Empty)}_v{LandVersion}".Replace(',', '.');
                 string folder = Path.Combine(sapi.GetOrCreateDataPath(Commands.RiversCommands.DataFolder), "Land", world + "_" + signature);
                 Directory.CreateDirectory(folder);
                 return new LandCache(sapi, folder);

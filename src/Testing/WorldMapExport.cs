@@ -11,6 +11,7 @@ using RealisticRivers.Commands;
 using RealisticRivers.Core;
 using RealisticRivers.Planner;
 using RealisticRivers.Terrain;
+using RealisticRivers.Vanilla;
 using Vintagestory.API.Common;
 using Vintagestory.API.Common.Entities;
 using Vintagestory.API.MathTools;
@@ -41,12 +42,12 @@ namespace RealisticRivers.Testing
         private const int ClimateStep = 16;
 
         /// <summary>Chunk columns loaded and read together; small enough that reading one batch is not a long pause.</summary>
-        private const int BatchColumns = 64;
+        private const int BatchColumns = 16;
 
         private const int StallLimitSeconds = 120;
 
         /// <summary>Water deeper than this is not followed further down.</summary>
-        private const int MaxDepthScan = 160;
+        private const int MaxDepthScan = 400;
 
         /// <summary>Grid lines on the maps every this many blocks.</summary>
         private const int GridBlocks = 512;
@@ -54,6 +55,20 @@ namespace RealisticRivers.Testing
         private readonly ICoreServerAPI api;
         private readonly int radius;
         private readonly bool generate;
+        private readonly bool explored;
+
+        /// <summary>
+        /// With a radius of 0, the map covers every area of the world that has been generated: the map regions (512
+        /// blocks) the save holds, found by spreading out from the world spawn and the online players across regions
+        /// up to <see cref="ExploredGapRegions"/> apart.
+        /// </summary>
+        public bool Explored => explored;
+
+        /// <summary>Explored areas this many map regions apart (or fewer) are still found from one another.</summary>
+        private const int ExploredGapRegions = 2;
+
+        /// <summary>Most map regions the explored search looks at (about 10,000 km² of the world).</summary>
+        private const int MaxExploredRegions = 40000;
         private readonly Action<string> report;
         private readonly Action onFinished;
 
@@ -78,6 +93,13 @@ namespace RealisticRivers.Testing
         private float[] temperature;
         private float[] rainfall;
 
+        // At the temperature sample spots, on the mod's own land: the ground and lake top the land simulation gives.
+        private SimulatedLand land;
+        private int[] modelGround;
+        private int[] modelLakeTop;
+        private int[] worldGround;
+        private int[] worldWaterTop;
+
         private readonly Dictionary<int, WaterKind> fluidKinds = new();
         private readonly Dictionary<int, bool> snowBlocks = new();
 
@@ -91,6 +113,7 @@ namespace RealisticRivers.Testing
         private int batchExpected;
         private int batchLoaded;
         private int columnsRead;
+        private int columnsUnfinished;
         private long watchdog;
         private DateTime lastProgress;
         private DateTime startedAt;
@@ -108,11 +131,13 @@ namespace RealisticRivers.Testing
             Ice,
         }
 
+        /// <param name="radiusBlocks">Blocks mapped in each direction; 0 maps every explored area instead (see <see cref="Explored"/>).</param>
         public WorldMapExport(ICoreServerAPI api, int radiusBlocks, bool generate, Action<string> report, Action onFinished)
         {
             this.api = api;
-            radius = Math.Clamp(radiusBlocks, ChunkSize, MaxRadius);
-            this.generate = generate;
+            explored = radiusBlocks <= 0;
+            radius = explored ? 0 : Math.Clamp(radiusBlocks, ChunkSize, MaxRadius);
+            this.generate = generate && !explored;
             this.report = report;
             this.onFinished = onFinished;
         }
@@ -124,10 +149,41 @@ namespace RealisticRivers.Testing
             centreZ = z;
             playerPos = player;
             seaLevel = api.World.SeaLevel;
+            if (explored)
+            {
+                // The game answers region tests only asynchronously once the world runs, so the search goes in waves.
+                FindExploredRegions(x, z, regions =>
+                {
+                    if (regions.Count == 0)
+                    {
+                        regions.Add((x / api.WorldManager.RegionSize, z / api.WorldManager.RegionSize));
+                    }
+
+                    Begin(regions);
+                });
+                return;
+            }
+
+            Begin(null);
+        }
+
+        private void Begin(List<(int X, int Z)> regions)
+        {
+            int x = centreX;
+            int z = centreZ;
             int firstChunkX = Math.Max(0, (x - radius) / ChunkSize);
             int firstChunkZ = Math.Max(0, (z - radius) / ChunkSize);
             int lastChunkX = Math.Min(api.World.BlockAccessor.MapSizeX / ChunkSize - 1, (x + radius - 1) / ChunkSize);
             int lastChunkZ = Math.Min(api.World.BlockAccessor.MapSizeZ / ChunkSize - 1, (z + radius - 1) / ChunkSize);
+            int chunksPerRegion = api.WorldManager.RegionSize / ChunkSize;
+            if (regions != null)
+            {
+                firstChunkX = regions.Min(r => r.X) * chunksPerRegion;
+                firstChunkZ = regions.Min(r => r.Z) * chunksPerRegion;
+                lastChunkX = (regions.Max(r => r.X) + 1) * chunksPerRegion - 1;
+                lastChunkZ = (regions.Max(r => r.Z) + 1) * chunksPerRegion - 1;
+            }
+
             originX = firstChunkX * ChunkSize;
             originZ = firstChunkZ * ChunkSize;
             side = Math.Max(lastChunkX - firstChunkX + 1, lastChunkZ - firstChunkZ + 1) * ChunkSize;
@@ -143,13 +199,38 @@ namespace RealisticRivers.Testing
             rainfall = new float[climateSide * climateSide];
             Array.Fill(temperature, float.NaN);
             Array.Fill(rainfall, float.NaN);
+            land = api.ModLoader.GetModSystem<OwnTerrainSystem>()?.Land;
+            if (land != null)
+            {
+                modelGround = new int[climateSide * climateSide];
+                modelLakeTop = new int[climateSide * climateSide];
+                worldGround = new int[climateSide * climateSide];
+                worldWaterTop = new int[climateSide * climateSide];
+                Array.Fill(modelGround, int.MinValue);
+            }
 
             columns = new List<(int X, int Z)>();
-            for (int chunkZ = firstChunkZ; chunkZ <= lastChunkZ; chunkZ++)
+            if (regions != null)
             {
-                for (int chunkX = firstChunkX; chunkX <= lastChunkX; chunkX++)
+                foreach ((int regionX, int regionZ) in regions)
                 {
-                    columns.Add((chunkX, chunkZ));
+                    for (int chunkZ = regionZ * chunksPerRegion; chunkZ < (regionZ + 1) * chunksPerRegion; chunkZ++)
+                    {
+                        for (int chunkX = regionX * chunksPerRegion; chunkX < (regionX + 1) * chunksPerRegion; chunkX++)
+                        {
+                            columns.Add((chunkX, chunkZ));
+                        }
+                    }
+                }
+            }
+            else
+            {
+                for (int chunkZ = firstChunkZ; chunkZ <= lastChunkZ; chunkZ++)
+                {
+                    for (int chunkX = firstChunkX; chunkX <= lastChunkX; chunkX++)
+                    {
+                        columns.Add((chunkX, chunkZ));
+                    }
                 }
             }
 
@@ -204,6 +285,113 @@ namespace RealisticRivers.Testing
                     }
                 });
             }
+        }
+
+        /// <summary>
+        /// Finds the map regions the save holds around the world spawn, the online players and a start position,
+        /// spreading from each one found to those up to <see cref="ExploredGapRegions"/> away, and hands them to
+        /// <paramref name="onFound"/> on the main thread.
+        /// </summary>
+        private void FindExploredRegions(int x, int z, Action<List<(int X, int Z)>> onFound)
+        {
+            int regionSize = api.WorldManager.RegionSize;
+            int regionsX = api.World.BlockAccessor.MapSizeX / regionSize;
+            int regionsZ = api.World.BlockAccessor.MapSizeZ / regionSize;
+            var seen = new HashSet<long>();
+            var found = new List<(int X, int Z)>();
+            var wave = new List<(int X, int Z)>();
+
+            void Around(int regionX, int regionZ)
+            {
+                for (int dz = -ExploredGapRegions; dz <= ExploredGapRegions; dz++)
+                {
+                    for (int dx = -ExploredGapRegions; dx <= ExploredGapRegions; dx++)
+                    {
+                        int rx = regionX + dx;
+                        int rz = regionZ + dz;
+                        if (rx >= 0 && rz >= 0 && rx < regionsX && rz < regionsZ && seen.Count < MaxExploredRegions && seen.Add(Key(rx, rz)))
+                        {
+                            wave.Add((rx, rz));
+                        }
+                    }
+                }
+            }
+
+            var starts = new List<(double X, double Z)> { (x, z) };
+            EntityPos spawn = api.World.DefaultSpawnPosition;
+            if (spawn != null)
+            {
+                starts.Add((spawn.X, spawn.Z));
+            }
+
+            foreach (IPlayer player in api.World.AllOnlinePlayers)
+            {
+                if (player.Entity?.Pos != null)
+                {
+                    starts.Add((player.Entity.Pos.X, player.Entity.Pos.Z));
+                }
+            }
+
+            foreach ((double startX, double startZ) in starts)
+            {
+                Around((int)(startX / regionSize), (int)(startZ / regionSize));
+            }
+
+            void TestWave()
+            {
+                if (finished)
+                {
+                    return;
+                }
+
+                if (wave.Count == 0)
+                {
+                    onFound(found);
+                    return;
+                }
+
+                List<(int X, int Z)> testing = wave.ToList();
+                wave.Clear();
+                var hits = new ConcurrentQueue<(int X, int Z)>();
+                int answered = 0;
+                void Answer((int X, int Z) region, bool exists)
+                {
+                    if (exists)
+                    {
+                        hits.Enqueue(region);
+                    }
+
+                    lastProgress = DateTime.UtcNow;
+                    if (Interlocked.Increment(ref answered) == testing.Count)
+                    {
+                        api.Event.EnqueueMainThreadTask(() =>
+                        {
+                            foreach ((int X, int Z) hit in hits)
+                            {
+                                found.Add(hit);
+                                Around(hit.X, hit.Z);
+                            }
+
+                            TestWave();
+                        }, "realisticrivers-worldmap");
+                    }
+                }
+
+                foreach ((int X, int Z) region in testing)
+                {
+                    (int X, int Z) captured = region;
+                    if (api.WorldManager.GetMapRegion(region.X, region.Z) != null)
+                    {
+                        Answer(captured, true);
+                    }
+                    else
+                    {
+                        api.WorldManager.TestMapRegionExists(region.X, region.Z, exists => Answer(captured, exists));
+                    }
+                }
+            }
+
+            TestWave();
         }
 
         private void StartBatches(List<(int X, int Z)> toRead)
@@ -310,7 +498,13 @@ namespace RealisticRivers.Testing
             foreach ((int X, int Z) column in batch)
             {
                 IMapChunk mapChunk = api.WorldManager.GetMapChunk(column.X, column.Z);
-                if (mapChunk != null)
+                if (mapChunk != null && mapChunk.CurrentPass < EnumWorldGenPass.Done)
+                {
+                    // Still being made (waiting for its neighbours): its height map is there but the world does not
+                    // serve its blocks yet, so its water and snow would read as missing.
+                    columnsUnfinished++;
+                }
+                else if (mapChunk != null)
                 {
                     ReadColumn(blocks, mapChunk, column.X, column.Z, pos);
                     columnsRead++;
@@ -380,7 +574,7 @@ namespace RealisticRivers.Testing
                     }
 
                     int index = localZ * ChunkSize + localX;
-                    (int groundY, int top, WaterKind kind, bool snowy) = ReadSpot(blocks, pos, x, z, mapChunk.WorldGenTerrainHeightMap[index]);
+                    (int groundY, int top, WaterKind kind, bool snowy) = ReadSpot(blocks, pos, x, z, mapChunk.WorldGenTerrainHeightMap[index], mapChunk.RainHeightMap[index]);
                     if (pixel)
                     {
                         int at = offsetZ / scale * pixels + offsetX / scale;
@@ -401,15 +595,34 @@ namespace RealisticRivers.Testing
                             temperature[cell] = conditions.Temperature;
                             rainfall[cell] = conditions.WorldgenRainfall;
                         }
+
+                        if (land != null)
+                        {
+                            // The ocean map is left out: inland it changes nothing, and lakes are what this checks.
+                            (modelGround[cell], modelLakeTop[cell], _, _) = land.Column(x, z, 0);
+                            worldGround[cell] = groundY;
+                            worldWaterTop[cell] = top;
+                        }
                     }
                 }
             }
         }
 
         /// <summary>The ground under any water at a column, the top of the water (-1 if dry), the water's kind and snow.</summary>
-        private (int Ground, int Top, WaterKind Kind, bool Snow) ReadSpot(IBlockAccessor blocks, BlockPos pos, int x, int z, int terrainY)
+        private (int Ground, int Top, WaterKind Kind, bool Snow) ReadSpot(IBlockAccessor blocks, BlockPos pos, int x, int z, int terrainY, int rainY)
         {
             int mapTop = api.WorldManager.MapSizeY - 1;
+            if (rainY > terrainY + 1)
+            {
+                // The height map can lag behind the blocks (or sit on the sea floor under ice or plants): where the rain
+                // stops on water, the water is read from its top down.
+                pos.Set(x, Math.Min(rainY, mapTop), z);
+                if (FluidKind(blocks, pos) != WaterKind.None)
+                {
+                    terrainY = rainY;
+                }
+            }
+
             pos.Set(x, Math.Min(terrainY + 1, mapTop), z);
             WaterKind above = FluidKind(blocks, pos);
             pos.Y = terrainY;
@@ -512,7 +725,7 @@ namespace RealisticRivers.Testing
             api.Event.UnregisterGameTickListener(watchdog);
             string folder = Path.Combine(api.GetOrCreateDataPath(RiversCommands.DataFolder), Folder);
             Directory.CreateDirectory(folder);
-            string name = $"worldmap_{api.World.Seed}_{centreX}_{centreZ}_r{radius}";
+            string name = explored ? $"worldmap_{VanillaSeed.WorldgenSeed(api)}_explored" : $"worldmap_{VanillaSeed.WorldgenSeed(api)}_{centreX}_{centreZ}_r{radius}";
             var written = new List<string>();
             try
             {
@@ -752,12 +965,12 @@ namespace RealisticRivers.Testing
             int mapHeight = api.WorldManager.MapSizeY;
             OwnTerrainSystem own = api.ModLoader.GetModSystem<OwnTerrainSystem>();
             lines.AppendLine(culture, $"World map {name}, made {DateTime.Now:yyyy-MM-dd HH:mm} local time by Realistic Rivers {api.ModLoader.GetMod(RealisticRiversSystem.ModId)?.Info?.Version}.");
-            lines.AppendLine(culture, $"Seed {api.World.Seed}; world {api.World.BlockAccessor.MapSizeX} x {api.World.BlockAccessor.MapSizeZ} blocks, height {mapHeight}, sea level {seaLevel}.");
+            lines.AppendLine(culture, $"Seed {VanillaSeed.WorldgenSeed(api)}; world {api.World.BlockAccessor.MapSizeX} x {api.World.BlockAccessor.MapSizeZ} blocks, height {mapHeight}, sea level {seaLevel}.");
             lines.AppendLine(own != null && own.Active ? "Terrain: the mod's own land." : $"Terrain: the game's own ({own?.InactiveReason ?? "own terrain system missing"}).");
-            lines.AppendLine(culture, $"Area: x {originX} to {originX + side - 1}, z {originZ} to {originZ + side - 1} ({side} x {side} blocks) around x {centreX}, z {centreZ}.");
+            lines.AppendLine(culture, $"Area: x {originX} to {originX + side - 1}, z {originZ} to {originZ + side - 1} ({side} x {side} blocks) {(explored ? "covering every generated map region found from the spawn and the players" : $"around x {centreX}, z {centreZ}")}.");
             lines.AppendLine(culture, $"Images: {pixels} x {pixels} pixels, 1 pixel = {scale} block{(scale > 1 ? "s" : "")}; pixel (px, py) is block x = {originX} + px*{scale}, z = {originZ} + py*{scale}. North (-z) is up, east (+x) right. Grid lines every {GridBlocks} blocks, on multiples of {GridBlocks}.");
             int readCount = read.Count(r => r);
-            lines.AppendLine(culture, $"Generated: {columnsRead} chunk columns read, {100.0 * readCount / read.Length:0.0}% of the area ({(generate ? "missing chunks were generated" : "only chunks already generated; the rest is the dark checker pattern")}).");
+            lines.AppendLine(culture, $"Generated: {columnsRead} chunk columns read, {100.0 * readCount / read.Length:0.0}% of the area ({(generate ? "missing chunks were generated" : "only chunks already generated; the rest is the dark checker pattern")}); {columnsUnfinished} chunk columns still being generated were left out (blank).");
             lines.AppendLine("Map colours: land by height above sea (green 0, yellow-green 40, tan 90, brown 150, grey 220, white 300+), lit from the north-west; snow on the ground is whitened. Water by depth: sea blue (light 1 block, navy 40+), lakes and other still or game water lighter blue (navy 24+), the mod's river water cyan (deep teal 16+), ice pale. Red cross in a ring: the player; yellow cross: the world's spawn.");
             lines.AppendLine("Climate map: temperature at the surface (purple -25, blue -10, pale 0, green 8, yellow 16, orange 24, red 32 C), black line at 0 C.");
             lines.AppendLine();
@@ -852,7 +1065,7 @@ namespace RealisticRivers.Testing
                 int at = deepest[kind];
                 lines.AppendLine(culture, $"{label}: {100.0 * list.Count / readCount:0.0}% of columns; depth median {list[list.Count / 2]}, mean {list.Average():0.0}, 90th percentile {list[(int)(list.Count * 0.9)]}, deepest {list[^1]} at /tp ={originX + at % pixels * scale} ={waterTop[at] + 2} ={originZ + at / pixels * scale}.");
                 lines.Append("  Depth bands:");
-                foreach ((int low, int high) in new[] { (1, 1), (2, 2), (3, 4), (5, 8), (9, 16), (17, 32), (33, 64), (65, MaxDepthScan + 1) })
+                foreach ((int low, int high) in new[] { (1, 1), (2, 2), (3, 4), (5, 8), (9, 16), (17, 32), (33, 64), (65, 128), (129, MaxDepthScan + 1) })
                 {
                     int count = list.Count(d => d >= low && d <= high);
                     if (count > 0)
@@ -902,9 +1115,64 @@ namespace RealisticRivers.Testing
                 lines.AppendLine();
             }
 
+            if (land != null)
+            {
+                lines.AppendLine(LandCheck());
+            }
+
             lines.AppendLine();
-            lines.AppendLine(culture, $"CSV ({name}.csv): one row every {ClimateStep} blocks: x, z, ground (top solid block y), water_top (y, or -1), depth, water (none, sea, lake, river, ice), snow, temperature_c, rainfall (0-1).");
+            lines.Append(culture, $"CSV ({name}.csv): one row every {ClimateStep} blocks: x, z, ground (top solid block y), water_top (y, or -1), depth, water (none, sea, lake, river, ice), snow, temperature_c, rainfall (0-1)");
+            lines.AppendLine(land != null ? ", and the mod's own land there: land_ground and land_lake_top (equal to the ground where it has no lake)." : ".");
             return lines.ToString();
+        }
+
+        /// <summary>
+        /// On the mod's own land: where the world's lakes disagree with the land simulation's (a lake the land has but the
+        /// world lacks, or still water the land has none of), which shows chunks made from different land.
+        /// </summary>
+        private string LandCheck()
+        {
+            var culture = CultureInfo.InvariantCulture;
+            int compared = 0;
+            int missing = 0;
+            int extra = 0;
+            int groundOff = 0;
+            var missingSpots = new List<string>();
+            for (int cell = 0; cell < modelGround.Length; cell++)
+            {
+                if (modelGround[cell] == int.MinValue)
+                {
+                    continue;
+                }
+
+                compared++;
+                int x = originX + cell % climateSide * ClimateStep + ClimateStep / 2;
+                int z = originZ + cell / climateSide * ClimateStep + ClimateStep / 2;
+                bool modelLake = modelLakeTop[cell] > modelGround[cell] + 1 && modelGround[cell] >= seaLevel;
+                bool worldWater = worldWaterTop[cell] > worldGround[cell];
+                if (modelLake && !worldWater)
+                {
+                    missing++;
+                    if (missingSpots.Count < 5)
+                    {
+                        missingSpots.Add(string.Create(culture, $"/tp ={x} ={modelLakeTop[cell] + 2} ={z} (lake top {modelLakeTop[cell]}, world ground {worldGround[cell]})"));
+                    }
+                }
+                else if (!modelLake && worldWater && worldGround[cell] >= seaLevel && worldWaterTop[cell] - worldGround[cell] > 3)
+                {
+                    extra++;
+                }
+
+                if (!modelLake && !worldWater && Math.Abs(modelGround[cell] - worldGround[cell]) > 6)
+                {
+                    groundOff++;
+                }
+            }
+
+            string summary = string.Create(culture, $"Land check against the mod's own land at {compared} spots every {ClimateStep} blocks: {missing} where the land has a lake above sea level but the world has no water");
+            summary += missingSpots.Count > 0 ? " (" + string.Join("; ", missingSpots) + ")" : string.Empty;
+            summary += string.Create(culture, $", {extra} with still water over 3 deep above sea level that the land has no lake for, {groundOff} dry spots whose ground is more than 6 blocks off the land's (rivers, story locations and the game's later steps change some ground).");
+            return summary;
         }
 
         private string Spot(string label, double x, double y, double z)
@@ -926,7 +1194,7 @@ namespace RealisticRivers.Testing
         {
             var culture = CultureInfo.InvariantCulture;
             var csv = new StringBuilder();
-            csv.AppendLine("x,z,ground,water_top,depth,water,snow,temperature_c,rainfall");
+            csv.AppendLine("x,z,ground,water_top,depth,water,snow,temperature_c,rainfall" + (land != null ? ",land_ground,land_lake_top" : string.Empty));
             for (int cellZ = 0; cellZ < climateSide; cellZ++)
             {
                 for (int cellX = 0; cellX < climateSide; cellX++)
@@ -942,7 +1210,9 @@ namespace RealisticRivers.Testing
                     float t = temperature[cellZ * climateSide + cellX];
                     float rain = rainfall[cellZ * climateSide + cellX];
                     int depth = waterTop[i] >= 0 ? waterTop[i] - ground[i] : 0;
-                    csv.AppendLine(culture, $"{x},{z},{ground[i]},{waterTop[i]},{depth},{water[i].ToString().ToLowerInvariant()},{(snow[i] ? 1 : 0)},{t:0.0},{rain:0.00}");
+                    int cell = cellZ * climateSide + cellX;
+                    string model = land != null && modelGround[cell] != int.MinValue ? string.Create(culture, $",{modelGround[cell]},{modelLakeTop[cell]}") : land != null ? ",," : string.Empty;
+                    csv.AppendLine(culture, $"{x},{z},{ground[i]},{waterTop[i]},{depth},{water[i].ToString().ToLowerInvariant()},{(snow[i] ? 1 : 0)},{t:0.0},{rain:0.00}{model}");
                 }
             }
 
