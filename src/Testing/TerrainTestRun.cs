@@ -320,6 +320,12 @@ namespace RealisticRivers.Testing
             lines.AppendLine($"Ground height above sea level: lowest {heights.Min() - seaLevel}, mean {heights.Average() - seaLevel:0.0}, highest {heights.Max() - seaLevel}; land {100.0 * land / heights.Length:0.0}% of columns.");
             int highest = Array.IndexOf(ground, heights.Max());
             lines.AppendLine($"Highest point: /tp ={originX + highest % side} ={heights.Max() + 3} ={originZ + highest / side}");
+            string sampler = TerrainSamplerBridge.CompareWithGenerated(ground, side, originX, originZ);
+            if (sampler != null)
+            {
+                lines.AppendLine(sampler);
+            }
+
             var counts = new int[Enum.GetValues(typeof(Cover)).Length];
             foreach (Cover kind in cover)
             {
