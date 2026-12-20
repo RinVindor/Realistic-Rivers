@@ -60,6 +60,18 @@ namespace RealisticRivers.Commands
                     .WithArgs(parsers.OptionalDouble("minWidth", 4))
                     .HandleWith(OnFind)
                 .EndSubCommand()
+                .BeginSubCommand("coast")
+                    .WithDescription("Teleports you to the dry land at the edge of the sea nearest to the world's spawn, searching out to this many km")
+                    .RequiresPlayer()
+                    .WithArgs(parsers.OptionalInt("maxKm", 200))
+                    .HandleWith(OnCoast)
+                .EndSubCommand()
+                .BeginSubCommand("mouth")
+                    .WithDescription("Teleports you to the bank of the river whose mouth into the sea is nearest to the world's spawn, planning the 16 km tiles out to this many rings around spawn (no chunks generated; about ten seconds a tile)")
+                    .RequiresPlayer()
+                    .WithArgs(parsers.OptionalInt("radiusTiles", 2))
+                    .HandleWith(OnMouth)
+                .EndSubCommand()
                 .BeginSubCommand("testrun")
                     .WithDescription("Generates the land around a river in your tile, then saves a map of what was built and a report to the game's data folder. Target: river (nearest), delta, steep, fall, large or edge")
                     .WithArgs(parsers.OptionalInt("radiusChunks", 16), parsers.OptionalDouble("minWidth", 6), parsers.OptionalWordRange("target", RiverTestRun.Targets))
@@ -319,6 +331,71 @@ namespace RealisticRivers.Commands
             });
 
             return TextCommandResult.Success("Searching for a river.");
+        }
+
+        private TextCommandResult OnCoast(TextCommandCallingArgs args)
+        {
+            int maxBlocks = Math.Clamp((int)args[0], 1, 1000) * 1000;
+            return TeleportFromSpawn(args, "Searching for the coast nearest to spawn.", (finder, x, z) =>
+            {
+                ShoreFinder.Spot? spot = finder.NearestCoast(x, z, maxBlocks);
+                return spot == null
+                    ? (null, $"No sea within {maxBlocks / 1000} km of spawn.")
+                    : (spot, $"Teleporting to the coast {spot.Value.Distance / 1000:0.#} km from spawn, at x {spot.Value.X}, z {spot.Value.Z}. If the land there is not generated yet it is made as it loads.");
+            });
+        }
+
+        private TextCommandResult OnMouth(TextCommandCallingArgs args)
+        {
+            int rings = Math.Clamp((int)args[0], 0, 4);
+            return TeleportFromSpawn(args, "Planning the tiles around spawn to find a river mouth; this can take a minute.", (finder, x, z) =>
+            {
+                (ShoreFinder.Spot Spot, double WidthBlocks)? found = finder.NearestMouth(x, z, rings);
+                return found == null
+                    ? (null, $"No planned river reaches the sea within {rings} tile rings of spawn; try a larger radius.")
+                    : (found.Value.Spot, $"Teleporting to the bank of a river {found.Value.WidthBlocks:0.#} blocks wide near its mouth into the sea, {found.Value.Spot.Distance / 1000:0.#} km from spawn, at x {found.Value.Spot.X}, z {found.Value.Spot.Z}. If the land there is not generated yet it is made as it loads.");
+            });
+        }
+
+        /// <summary>Runs a search from the world's spawn in the background, then teleports the calling player to the spot it found.</summary>
+        private TextCommandResult TeleportFromSpawn(TextCommandCallingArgs args, string started, System.Func<ShoreFinder, int, int, (ShoreFinder.Spot? Spot, string Message)> search)
+        {
+            planner.TryStart();
+            if (planner.UnavailableReason != null)
+            {
+                return TextCommandResult.Error("River planner is off: " + planner.UnavailableReason + ".");
+            }
+
+            IServerPlayer player = args.Caller.Player as IServerPlayer;
+            if (player?.Entity == null)
+            {
+                return TextCommandResult.Error("Run this in game.");
+            }
+
+            int groupId = args.Caller.FromChatGroupId;
+            Vintagestory.API.Common.Entities.EntityPos spawn = api.World.DefaultSpawnPosition;
+            int x = spawn != null ? (int)spawn.X : planner.Settings.MapSizeX / 2;
+            int z = spawn != null ? (int)spawn.Z : planner.Settings.MapSizeZ / 2;
+            Vec3d target = null;
+            planner.RunInBackground(() =>
+            {
+                (ShoreFinder.Spot? spot, string message) = search(new ShoreFinder(planner), x, z);
+                if (spot != null)
+                {
+                    target = new Vec3d(spot.Value.X + 0.5, spot.Value.GroundY + 2, spot.Value.Z + 0.5);
+                }
+
+                return message;
+            }, message =>
+            {
+                Reply(player, groupId, message);
+                if (target != null)
+                {
+                    player.Entity.TeleportTo(target);
+                }
+            });
+
+            return TextCommandResult.Success(started);
         }
 
         private TextCommandResult OnTestRun(TextCommandCallingArgs args)

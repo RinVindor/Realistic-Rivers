@@ -39,6 +39,12 @@ namespace RealisticRivers.Vanilla
         /// <summary>A copy of vanilla's forced-land cells (around spawn) at the time the settings were read.</summary>
         public List<XZ> RequireLandAt { get; private set; }
 
+        /// <summary>
+        /// The sea from the plates, on own-terrain worlds that use it (see <see cref="Planner.WorldRiverSettings.PlateCoasts"/>),
+        /// or null for the game's ocean map. Set before any <see cref="WorldgenNoiseSet"/> is made from these settings.
+        /// </summary>
+        public Landscape.Continents PlateOceans { get; set; }
+
         public LandformsWorldProperty Landforms { get; private set; }
         public GeologicProvinces Provinces { get; private set; }
         public RockStrataConfig Strata { get; private set; }

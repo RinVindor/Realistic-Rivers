@@ -50,22 +50,8 @@ namespace RealisticRivers.Landscape
         /// </summary>
         public double UpliftAt(double x, double z)
         {
-            // Bend the boundaries so ranges curve and branch instead of running dead straight.
-            double wx = x + (ValueNoise.Sample(seed + 11, x, z, wander * 2.5) - 0.5) * 2 * wander;
-            double wz = z + (ValueNoise.Sample(seed + 13, x, z, wander * 2.5) - 0.5) * 2 * wander;
-            int cellX = (int)Math.Floor(wx / spacing);
-            int cellZ = (int)Math.Floor(wz / spacing);
-            Span<double> distances = stackalloc double[25];
-            double best = double.MaxValue;
-            for (int k = 0; k < 25; k++)
-            {
-                (double px, double pz) = Centre(cellX + (k % 5) - 2, cellZ + (k / 5) - 2);
-                distances[k] = Math.Sqrt((px - wx) * (px - wx) + (pz - wz) * (pz - wz));
-                if (distances[k] < best)
-                {
-                    best = distances[k];
-                }
-            }
+            Span<double> distances = stackalloc double[Neighbours];
+            Around(x, z, distances, out int cellX, out int cellZ, out double best);
 
             // Every pair of nearby plates adds the belt of their shared boundary, weighted by how close the point is to
             // being between exactly those two, and the background rates blend by closeness. All terms change smoothly
@@ -129,12 +115,61 @@ namespace RealisticRivers.Landscape
             return MaxRate * Math.Tanh(Math.Max(0, rate) / MaxRate);
         }
 
+        /// <summary>Plate cells looked at around a position: the 5 by 5 block of cells around the one it falls in.</summary>
+        internal const int Neighbours = 25;
+
+        /// <summary>Spacing of plate centres at this world's landform scale, in blocks.</summary>
+        internal double Spacing => spacing;
+
+        /// <summary>Half-width of a mountain belt at this world's landform scale, in blocks.</summary>
+        internal double BeltWidth => beltWidth;
+
+        /// <summary>
+        /// The plates around a position: the boundaries are bent first (so ranges and coasts curve), then the distance
+        /// from the bent position to each of the <see cref="Neighbours"/> plate centres around it is written, cell
+        /// (cellX + k % 5 - 2, cellZ + k / 5 - 2) at index k, with the smallest distance.
+        /// </summary>
+        internal void Around(double x, double z, Span<double> distances, out int cellX, out int cellZ, out double best)
+        {
+            // Bend the boundaries so ranges curve and branch instead of running dead straight.
+            double wx = x + (ValueNoise.Sample(seed + 11, x, z, wander * 2.5) - 0.5) * 2 * wander;
+            double wz = z + (ValueNoise.Sample(seed + 13, x, z, wander * 2.5) - 0.5) * 2 * wander;
+            cellX = (int)Math.Floor(wx / spacing);
+            cellZ = (int)Math.Floor(wz / spacing);
+            best = double.MaxValue;
+            for (int k = 0; k < Neighbours; k++)
+            {
+                (double px, double pz) = Centre(cellX + (k % 5) - 2, cellZ + (k / 5) - 2);
+                distances[k] = Math.Sqrt((px - wx) * (px - wx) + (pz - wz) * (pz - wz));
+                if (distances[k] < best)
+                {
+                    best = distances[k];
+                }
+            }
+        }
+
+        /// <summary>
+        /// How fast two plates push into each other across their shared boundary: positive where they converge, negative
+        /// where they pull apart, at most about 2 either way.
+        /// </summary>
+        internal double Closing(int ax, int az, int bx, int bz)
+        {
+            (double cax, double caz) = Centre(ax, az);
+            (double cbx, double cbz) = Centre(bx, bz);
+            double nx = cbx - cax;
+            double nz = cbz - caz;
+            double length = Math.Sqrt(nx * nx + nz * nz);
+            (double vax, double vaz) = Drift(ax, az);
+            (double vbx, double vbz) = Drift(bx, bz);
+            return ((vax - vbx) * nx + (vaz - vbz) * nz) / length;
+        }
+
         private double Background(int cellX, int cellZ)
         {
             return 0.15 + 0.45 * Math.Pow(ValueNoise.Hash(seed + 17, cellX, cellZ), 2);
         }
 
-        private (double X, double Z) Centre(int cellX, int cellZ)
+        internal (double X, double Z) Centre(int cellX, int cellZ)
         {
             double jx = 0.15 + 0.7 * ValueNoise.Hash(seed + 3, cellX, cellZ);
             double jz = 0.15 + 0.7 * ValueNoise.Hash(seed + 5, cellX, cellZ);
