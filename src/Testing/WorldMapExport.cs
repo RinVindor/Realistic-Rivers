@@ -41,12 +41,12 @@ namespace RealisticRivers.Testing
         private const int ClimateStep = 16;
 
         /// <summary>Chunk columns loaded and read together; small enough that reading one batch is not a long pause.</summary>
-        private const int BatchColumns = 64;
+        private const int BatchColumns = 16;
 
         private const int StallLimitSeconds = 120;
 
         /// <summary>Water deeper than this is not followed further down.</summary>
-        private const int MaxDepthScan = 160;
+        private const int MaxDepthScan = 400;
 
         /// <summary>Grid lines on the maps every this many blocks.</summary>
         private const int GridBlocks = 512;
@@ -380,7 +380,7 @@ namespace RealisticRivers.Testing
                     }
 
                     int index = localZ * ChunkSize + localX;
-                    (int groundY, int top, WaterKind kind, bool snowy) = ReadSpot(blocks, pos, x, z, mapChunk.WorldGenTerrainHeightMap[index]);
+                    (int groundY, int top, WaterKind kind, bool snowy) = ReadSpot(blocks, pos, x, z, mapChunk.WorldGenTerrainHeightMap[index], mapChunk.RainHeightMap[index]);
                     if (pixel)
                     {
                         int at = offsetZ / scale * pixels + offsetX / scale;
@@ -407,9 +407,20 @@ namespace RealisticRivers.Testing
         }
 
         /// <summary>The ground under any water at a column, the top of the water (-1 if dry), the water's kind and snow.</summary>
-        private (int Ground, int Top, WaterKind Kind, bool Snow) ReadSpot(IBlockAccessor blocks, BlockPos pos, int x, int z, int terrainY)
+        private (int Ground, int Top, WaterKind Kind, bool Snow) ReadSpot(IBlockAccessor blocks, BlockPos pos, int x, int z, int terrainY, int rainY)
         {
             int mapTop = api.WorldManager.MapSizeY - 1;
+            if (rainY > terrainY + 1)
+            {
+                // The height map can lag behind the blocks (or sit on the sea floor under ice or plants): where the rain
+                // stops on water, the water is read from its top down.
+                pos.Set(x, Math.Min(rainY, mapTop), z);
+                if (FluidKind(blocks, pos) != WaterKind.None)
+                {
+                    terrainY = rainY;
+                }
+            }
+
             pos.Set(x, Math.Min(terrainY + 1, mapTop), z);
             WaterKind above = FluidKind(blocks, pos);
             pos.Y = terrainY;
@@ -512,7 +523,7 @@ namespace RealisticRivers.Testing
             api.Event.UnregisterGameTickListener(watchdog);
             string folder = Path.Combine(api.GetOrCreateDataPath(RiversCommands.DataFolder), Folder);
             Directory.CreateDirectory(folder);
-            string name = $"worldmap_{api.World.Seed}_{centreX}_{centreZ}_r{radius}";
+            string name = $"worldmap_{api.WorldManager.SaveGame.Seed}_{centreX}_{centreZ}_r{radius}";
             var written = new List<string>();
             try
             {
@@ -752,7 +763,7 @@ namespace RealisticRivers.Testing
             int mapHeight = api.WorldManager.MapSizeY;
             OwnTerrainSystem own = api.ModLoader.GetModSystem<OwnTerrainSystem>();
             lines.AppendLine(culture, $"World map {name}, made {DateTime.Now:yyyy-MM-dd HH:mm} local time by Realistic Rivers {api.ModLoader.GetMod(RealisticRiversSystem.ModId)?.Info?.Version}.");
-            lines.AppendLine(culture, $"Seed {api.World.Seed}; world {api.World.BlockAccessor.MapSizeX} x {api.World.BlockAccessor.MapSizeZ} blocks, height {mapHeight}, sea level {seaLevel}.");
+            lines.AppendLine(culture, $"Seed {api.WorldManager.SaveGame.Seed}; world {api.World.BlockAccessor.MapSizeX} x {api.World.BlockAccessor.MapSizeZ} blocks, height {mapHeight}, sea level {seaLevel}.");
             lines.AppendLine(own != null && own.Active ? "Terrain: the mod's own land." : $"Terrain: the game's own ({own?.InactiveReason ?? "own terrain system missing"}).");
             lines.AppendLine(culture, $"Area: x {originX} to {originX + side - 1}, z {originZ} to {originZ + side - 1} ({side} x {side} blocks) around x {centreX}, z {centreZ}.");
             lines.AppendLine(culture, $"Images: {pixels} x {pixels} pixels, 1 pixel = {scale} block{(scale > 1 ? "s" : "")}; pixel (px, py) is block x = {originX} + px*{scale}, z = {originZ} + py*{scale}. North (-z) is up, east (+x) right. Grid lines every {GridBlocks} blocks, on multiples of {GridBlocks}.");
@@ -852,7 +863,7 @@ namespace RealisticRivers.Testing
                 int at = deepest[kind];
                 lines.AppendLine(culture, $"{label}: {100.0 * list.Count / readCount:0.0}% of columns; depth median {list[list.Count / 2]}, mean {list.Average():0.0}, 90th percentile {list[(int)(list.Count * 0.9)]}, deepest {list[^1]} at /tp ={originX + at % pixels * scale} ={waterTop[at] + 2} ={originZ + at / pixels * scale}.");
                 lines.Append("  Depth bands:");
-                foreach ((int low, int high) in new[] { (1, 1), (2, 2), (3, 4), (5, 8), (9, 16), (17, 32), (33, 64), (65, MaxDepthScan + 1) })
+                foreach ((int low, int high) in new[] { (1, 1), (2, 2), (3, 4), (5, 8), (9, 16), (17, 32), (33, 64), (65, 128), (129, MaxDepthScan + 1) })
                 {
                     int count = list.Count(d => d >= low && d <= high);
                     if (count > 0)
