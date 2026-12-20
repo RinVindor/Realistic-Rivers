@@ -56,6 +56,30 @@ namespace RealisticRivers.Core
         }
 
         /// <summary>
+        /// How many times deeper than in a straight reach the bed is scoured in a bend whose centre-line radius is
+        /// <paramref name="radiusOverWidth"/> channel widths, at least 1.
+        /// Source: Thorne (1997), in "Applied Fluvial Geomorphology for River Engineering and Management", maximum bend
+        /// depth over mean crossing depth, D_max / D_mean = 2.07 - 0.19 ln(R_c / W - 2), from bends of rivers in the UK
+        /// and the USA with R_c / W above 2. <see cref="ChannelDepth"/> is already the deepest point of the half-ellipse
+        /// channel, pi/4 of which is its mean, so the factor over it is pi/4 of Thorne's ratio. Not in the source: radii
+        /// tighter than 2.2 widths are read as 2.2 (the formula grows without bound towards 2).
+        /// </summary>
+        public static double BendDepthFactor(double radiusOverWidth)
+        {
+            double ratio = 2.07 - 0.19 * Math.Log(Math.Max(radiusOverWidth, 2.2) - 2);
+            return Math.Max(1, Math.PI / 4 * ratio);
+        }
+
+        /// <summary>
+        /// <see cref="ChannelDepth"/> scaled by <paramref name="factor"/> (from <see cref="BendDepthFactor"/>), in whole
+        /// blocks, at least 1.
+        /// </summary>
+        public static int ChannelDepth(double discharge, bool bankfull, double factor)
+        {
+            return Math.Max(1, (int)Math.Round(Depth(discharge) * (bankfull ? BankfullDepthGain : 1) * Math.Max(1, factor)));
+        }
+
+        /// <summary>
         /// Roughness of a natural channel with some stones and weeds.
         /// Source: Chow (1959), Open-Channel Hydraulics, table 5-6: natural streams, clean and winding, n = 0.033 to
         /// 0.045; 0.035 is used.
