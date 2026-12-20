@@ -98,6 +98,7 @@ namespace RealisticRivers.Testing
         private int batchExpected;
         private int batchLoaded;
         private int columnsRead;
+        private int columnsUnfinished;
         private long watchdog;
         private DateTime lastProgress;
         private DateTime startedAt;
@@ -326,7 +327,13 @@ namespace RealisticRivers.Testing
             foreach ((int X, int Z) column in batch)
             {
                 IMapChunk mapChunk = api.WorldManager.GetMapChunk(column.X, column.Z);
-                if (mapChunk != null)
+                if (mapChunk != null && mapChunk.CurrentPass < EnumWorldGenPass.Done)
+                {
+                    // Still being made (waiting for its neighbours): its height map is there but the world does not
+                    // serve its blocks yet, so its water and snow would read as missing.
+                    columnsUnfinished++;
+                }
+                else if (mapChunk != null)
                 {
                     ReadColumn(blocks, mapChunk, column.X, column.Z, pos);
                     columnsRead++;
@@ -792,7 +799,7 @@ namespace RealisticRivers.Testing
             lines.AppendLine(culture, $"Area: x {originX} to {originX + side - 1}, z {originZ} to {originZ + side - 1} ({side} x {side} blocks) around x {centreX}, z {centreZ}.");
             lines.AppendLine(culture, $"Images: {pixels} x {pixels} pixels, 1 pixel = {scale} block{(scale > 1 ? "s" : "")}; pixel (px, py) is block x = {originX} + px*{scale}, z = {originZ} + py*{scale}. North (-z) is up, east (+x) right. Grid lines every {GridBlocks} blocks, on multiples of {GridBlocks}.");
             int readCount = read.Count(r => r);
-            lines.AppendLine(culture, $"Generated: {columnsRead} chunk columns read, {100.0 * readCount / read.Length:0.0}% of the area ({(generate ? "missing chunks were generated" : "only chunks already generated; the rest is the dark checker pattern")}).");
+            lines.AppendLine(culture, $"Generated: {columnsRead} chunk columns read, {100.0 * readCount / read.Length:0.0}% of the area ({(generate ? "missing chunks were generated" : "only chunks already generated; the rest is the dark checker pattern")}); {columnsUnfinished} chunk columns still being generated were left out (blank).");
             lines.AppendLine("Map colours: land by height above sea (green 0, yellow-green 40, tan 90, brown 150, grey 220, white 300+), lit from the north-west; snow on the ground is whitened. Water by depth: sea blue (light 1 block, navy 40+), lakes and other still or game water lighter blue (navy 24+), the mod's river water cyan (deep teal 16+), ice pale. Red cross in a ring: the player; yellow cross: the world's spawn.");
             lines.AppendLine("Climate map: temperature at the surface (purple -25, blue -10, pale 0, green 8, yellow 16, orange 24, red 32 C), black line at 0 C.");
             lines.AppendLine();
