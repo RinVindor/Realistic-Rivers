@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.9.33
+- Volcanoes on the mod's own land, in new worlds whose sea comes from the plates. They stand where the plates feed them, so they line up with the land the plates already raise:
+  - Island arcs (two ocean plates meeting): chains of steep stratovolcanoes that make up the islands, with a few calderas and cinder cone fields.
+  - Continental arcs (an ocean plate sinking under a continent): a line of large cones 5 to 10 km inland of the coastal range, with calderas and cinder cone fields.
+  - Hotspots: broad shield volcanoes over plumes in the ocean, which build or widen islands, and now and then a huge caldera over a plume under a continent.
+  - Rifts (a continent pulled apart): fields of small cinder cones, a few small shields and stratovolcanoes.
+- Their shapes are laid on the land at block scale, as the waves' coasts are:
+  - Stratovolcanoes are 2 to 4.5 km across, rising up to 105 to 180 blocks above the land around (in a world 384 high), their flanks steepening towards a summit crater.
+  - Shield volcanoes are gentle domes 4 to 12 km across, often with a steep-walled pit crater on top.
+  - Calderas are a ring of cliffs 1.4 to 7 km across around a level floor below the land around; most hold a crater lake, filled part way up to the lowest point of the rim.
+  - Cinder cone fields hold 4 to 10 cones 140 to 340 blocks across, each about half as high as it is wide with a crater on top; young cones are covered in loose cinder (gravel of basalt).
+  - Each volcano is young (smooth, its crater whole), worn (gullies down its sides, a little lower) or old (much lower, cut by deep gullies, its crater gone, and on some old stratovolcanoes only the steep rocky core left standing).
+  - A volcano is built of andesite (arcs, calderas) or basalt (shields, hotspots, rifts, cinder cones): the game's rock strata under it are turned to that rock from its surface down to a few blocks below where the land around lies, before the soil is laid.
+- Volcanoes keep room under the top of the world: on high land they stand lower, and where less than half would fit they are left out. They keep off big streams (which they would dam) and lakes, and cinder cones off small streams and out of the sea. Rivers are planned around and off them, and crater lakes are planned as lakes above sea level.
+- Offline on three seeds over 200 by 200 km (landcover 60%): 60 to 90 volcanoes, about 4% of the land within 3 km of one, none deep inside continents away from rifts and plumes. Each column costs well under a microsecond more to build.
+- `/realisticrivers goto volcano|caldera|cinder [radiusKm]` takes you to the nearest volcano of the kind, and says what it is, how old, what fed it and how high it stands.
+- New config setting `VolcanoAmount` (default 1; 0 for none, up to 3), locked into each new world. Worlds whose river settings were locked before 0.9.33 have no volcanoes (`Volcanoes`, settings version 44). Built land in the land cache is unchanged (volcanoes are laid on it as chunks are made), so no new cache letter.
+
 ## 0.9.31
 - Far terrain drawn from Algernon's Terrain Sampler now shows this world's land. The sampler (a library other mods use to read terrain they have not generated) predicts heights from the game's own terrain formula, so in worlds on the mod's own land, mods such as Farseer drew hills, valleys and seas on the horizon that were not there. When the sampler is installed and the world uses the mod's own land, its column height (`GetBlockColumnHeight`, also behind its `/terrainsampler columnheight` command) now returns the height of the own land's surface, or a lake's water level where a lake above sea level covers the column. Worlds on the game's terrain are left alone, and nothing changes without the sampler. The sampler's detailed `SampleColumn` still reads the game's formula (Farseer does not use it). Far land not yet built is built (and cached) when it is first sampled, on the sampler's callers' threads.
 
