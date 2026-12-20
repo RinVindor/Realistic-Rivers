@@ -36,6 +36,26 @@ namespace RealisticRivers.Core
         }
 
         /// <summary>
+        /// How many times <see cref="Depth"/> the deepest point of a full channel lies below the water, in worlds with
+        /// deep water. <see cref="Depth"/> is the mean depth at the mean flow, but a channel is cut to hold its bankfull
+        /// flow, which is a few times the mean (about 3 times gives 3^0.4, about 1.55 times the depth, by the same
+        /// exponent), and the half-ellipse the channel is carved as (<see cref="ChannelShape.BedTop"/>) has a mean depth of
+        /// pi/4 of its deepest point. 1.55 x 4/pi is about 2. Checked against regional bankfull curves: about 1.1 m mean
+        /// bankfull depth at 100 km² (Dunne and Leopold (1978), "Water in Environmental Planning", fig. 16-18), where this
+        /// gives a 1.4 m deepest point and a 1.1 m mean.
+        /// </summary>
+        public const double BankfullDepthGain = 2;
+
+        /// <summary>
+        /// Deepest point of a channel below its water, in whole blocks, at least 1: the mean depth at the mean flow, or,
+        /// in worlds with deep water, the full channel's (see <see cref="BankfullDepthGain"/>).
+        /// </summary>
+        public static int ChannelDepth(double discharge, bool bankfull)
+        {
+            return Math.Max(1, (int)Math.Round(Depth(discharge) * (bankfull ? BankfullDepthGain : 1)));
+        }
+
+        /// <summary>
         /// Roughness of a natural channel with some stones and weeds.
         /// Source: Chow (1959), Open-Channel Hydraulics, table 5-6: natural streams, clean and winding, n = 0.033 to
         /// 0.045; 0.035 is used.

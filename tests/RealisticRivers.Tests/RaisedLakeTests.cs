@@ -99,5 +99,39 @@ namespace RealisticRivers.Tests
             Lakes.Dig(n, 0, 0, 64, again, outlet, ice, 4242, 16, 80);
             Assert.Equal(heights, again);
         }
-    }
+    
+        [Fact]
+        public void DeepLakesAreDeeperForAboutTheSameShore()
+        {
+            const int n = 96;
+            float[] ice = new float[n * n];
+            Array.Fill(ice, 10f);
+            float[] plain = Valley(n, out bool[] outlet);
+            float[] deep = Valley(n, out _);
+            Lakes.Dig(n, 0, 0, 64, plain, outlet, ice, 4242, 16, 80);
+            Lakes.Dig(n, 0, 0, 64, deep, outlet, ice, 4242, 16, 80, Lakes.DeepGain);
+            FlowRouting.Route(n, n, plain, outlet, false, null, out float[] plainFilled, out _, out _);
+            FlowRouting.Route(n, n, deep, outlet, false, null, out float[] deepFilled, out _, out _);
+
+            double plainMax = 0, deepMax = 0;
+            int plainCells = 0, deepCells = 0;
+            for (int i = 0; i < n * n; i++)
+            {
+                if (plainFilled[i] > plain[i] + LandscapeWorld.LakeDepth)
+                {
+                    plainCells++;
+                    plainMax = Math.Max(plainMax, plainFilled[i] - plain[i]);
+                }
+
+                if (deepFilled[i] > deep[i] + LandscapeWorld.LakeDepth)
+                {
+                    deepCells++;
+                    deepMax = Math.Max(deepMax, deepFilled[i] - deep[i]);
+                }
+            }
+
+            Assert.True(deepMax > 1.25 * plainMax, $"deepest {deepMax} vs {plainMax}");
+            Assert.InRange(deepCells, plainCells, 2 * plainCells + 4);
+        }
+}
 }

@@ -44,6 +44,14 @@ namespace RealisticRivers.Landscape
         /// <summary>Share of the ice's thickness kept for each cell further downstream: glacial lakes reach a few cells past the ice's end (moraines).</summary>
         public const float IceReach = 0.85f;
 
+        /// <summary>
+        /// How much deeper a basin is dug in worlds with deep lakes, for the same reach up the valley: the floor along the
+        /// valley's lowest ground sits this many times the basin's depth below the sill instead of once, so the water's
+        /// middle is deep and only its edges shallow. The shore moves out only a little (the water reaches ground up to
+        /// gain / (1 + gain) of the depth above the sill instead of half). Tuned on offline counts.
+        /// </summary>
+        public const float DeepGain = 1.5f;
+
         /// <summary>Most cells one lake's basin takes.</summary>
         public const int MaxCells = 3000;
 
@@ -79,7 +87,8 @@ namespace RealisticRivers.Landscape
         /// <param name="outlet">Cells water leaves by (the sea, fjords, pinned edges); never dug, and a basin never drains into one.</param>
         /// <param name="ice">Thickness of the ice-age ice over each cell, in blocks, or null where there were no glaciers.</param>
         /// <param name="seed">World seed.</param>
-        public static int Dig(int n, double originX, double originZ, int cellBlocks, float[] heights, bool[] outlet, float[] ice, int seed, int ownedMin, int ownedMax)
+        /// <param name="gain">How many times deeper than its reach a basin is dug: 1, or <see cref="DeepGain"/>.</param>
+        public static int Dig(int n, double originX, double originZ, int cellBlocks, float[] heights, bool[] outlet, float[] ice, int seed, int ownedMin, int ownedMax, float gain = 1)
         {
             int count = n * n;
             FlowRouting.Route(n, n, heights, outlet, false, null, out float[] filled, out int[] receivers, out int[] order);
@@ -176,7 +185,7 @@ namespace RealisticRivers.Landscape
                         Outcome outcome = Outcome.Refused;
                         for (int attempt = 0; attempt <= Retries; attempt++)
                         {
-                            outcome = TryDig(n, site, depth, heights, outlet, receivers, donorStart, donors, claimed, inBasin, distance, basin, queue, ownedMin, ownedMax, lakeId++);
+                            outcome = TryDig(n, site, depth, gain, heights, outlet, receivers, donorStart, donors, claimed, inBasin, distance, basin, queue, ownedMin, ownedMax, lakeId++);
                             if (outcome != Outcome.TooBig)
                             {
                                 break;
@@ -241,7 +250,7 @@ namespace RealisticRivers.Landscape
             Refused,
         }
 
-        private static Outcome TryDig(int n, int site, float depth, float[] heights, bool[] outlet, int[] receivers, int[] donorStart, int[] donors, bool[] claimed, int[] inBasin, int[] distance, List<int> basin, Queue<int> queue, int ownedMin, int ownedMax, int lakeId)
+        private static Outcome TryDig(int n, int site, float depth, float gain, float[] heights, bool[] outlet, int[] receivers, int[] donorStart, int[] donors, bool[] claimed, int[] inBasin, int[] distance, List<int> basin, Queue<int> queue, int ownedMin, int ownedMax, int lakeId)
         {
             float level = heights[site];
             basin.Clear();
@@ -288,7 +297,7 @@ namespace RealisticRivers.Landscape
             {
                 int cell = basin[b];
                 double ramp = Smooth((distance[cell] - 1.0) / SillRamp);
-                double cut = ramp * Math.Clamp(depth - (heights[cell] - level), 0, depth);
+                double cut = ramp * gain * Math.Clamp(depth - (heights[cell] - level), 0, depth);
                 lowered[b] = Math.Max(MinFloor, heights[cell] - (float)cut);
                 if (LeaksAt(n, cell, level, heights, inBasin, lakeId))
                 {
