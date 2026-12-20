@@ -84,6 +84,15 @@ namespace RealisticRivers.Landscape
         /// <summary>Steepness of a stratovolcano's flank profile: the summit slope is about this many times height over radius.</summary>
         public const double StratoCurve = 5;
 
+        /// <summary>Most volcanoes asked for, as a multiple of the default (the config's amount times the world's geologic activity).</summary>
+        public const double MaxAmount = 6;
+
+        /// <summary>The game's geologic activity world setting at its default, "Rare", for which volcanoes are as many as the config's amount says.</summary>
+        public const double DefaultGeologicActivity = 0.05;
+
+        /// <summary>How far a volcano's heat reaches, as a multiple of its radius (see <see cref="HeatAt"/>).</summary>
+        public const double HeatReach = 1.3;
+
         /// <summary>Least depth, in blocks, of the volcanic rock under a volcano's surface.</summary>
         public const int MinRockDepth = 4;
 
@@ -104,7 +113,7 @@ namespace RealisticRivers.Landscape
         /// <param name="seed">World seed.</param>
         /// <param name="continents">The plates' continents, which say where volcanoes are fed.</param>
         /// <param name="verticalScale">World height over 256: volcanoes stand taller in taller worlds.</param>
-        /// <param name="amount">How many volcanoes, 1 by default, 0 for none, up to 3.</param>
+        /// <param name="amount">How many volcanoes, 1 by default, 0 for none, up to <see cref="MaxAmount"/>.</param>
         /// <param name="siteAllowed">
         /// Says whether a volcano may stand where it was placed (for instance, not on a big stream, which it would dam),
         /// or null to allow every site. Called once per volcano, from any thread.
@@ -114,7 +123,7 @@ namespace RealisticRivers.Landscape
             this.seed = seed;
             this.continents = continents;
             this.verticalScale = verticalScale;
-            this.amount = Math.Clamp(amount, 0, 3);
+            this.amount = Math.Clamp(amount, 0, MaxAmount);
             this.siteAllowed = siteAllowed;
         }
 
@@ -287,6 +296,46 @@ namespace RealisticRivers.Landscape
             return new Column(best, top, top.Rock, depth, scoria, inCrater, flatten);
         }
 
+        /// <summary>
+        /// How many volcanoes a world gets, as a multiple of the default: the config's amount, scaled by the game's
+        /// geologic activity world setting around its default ("Rare" keeps the config's amount; "Uncommon" gives about
+        /// 1.4 times as many, "Common" 2 times, "Very common" 2.8 times; "None" gives none), as the square root of the
+        /// setting over its default.
+        /// </summary>
+        public static double AmountFor(double configAmount, double geologicActivity)
+        {
+            if (geologicActivity <= 0 || configAmount <= 0)
+            {
+                return 0;
+            }
+
+            return Math.Min(MaxAmount, configAmount * Math.Sqrt(geologicActivity / DefaultGeologicActivity));
+        }
+
+        /// <summary>
+        /// How hot the ground is under a block position, 0 to 1, from the volcanoes around: 1 on and near a young
+        /// volcano, less on worn and old ones, falling to 0 a little past its foot. The game's hot springs and the lava
+        /// and hot water trickling in its caves gather where this is high (see <c>Vanilla.VolcanicHeatLayer</c>).
+        /// </summary>
+        public double HeatAt(double x, double z)
+        {
+            if (amount <= 0)
+            {
+                return 0;
+            }
+
+            double heat = 0;
+            foreach (Volcano v in PatchAt((int)Math.Floor(x / Patch), (int)Math.Floor(z / Patch)))
+            {
+                double r = Math.Sqrt((x - v.X) * (x - v.X) + (z - v.Z) * (z - v.Z));
+                double strength = v.Age == Age.Young ? 1 : v.Age == Age.Worn ? 0.8 : 0.55;
+                double near = 1 - Smooth((r - 0.7 * v.Radius) / ((HeatReach - 0.7) * v.Radius));
+                heat = Math.Max(heat, strength * near);
+            }
+
+            return heat;
+        }
+
         /// <summary>Every volcano whose centre lies within a distance of a block position, nearest first.</summary>
         public List<Volcano> Near(double x, double z, double radius)
         {
@@ -335,6 +384,8 @@ namespace RealisticRivers.Landscape
         /// </remarks>
         private static void CollectGrid(double minX, double minZ, double maxX, double maxZ, double margin, int cell, double reach, Func<int, int, Volcano> raw, Func<int, int, Volcano> placed, List<Volcano> found)
         {
+            // Listed out to the reach of their heat (see HeatAt), a little past their foot.
+            reach *= HeatReach;
             int x0 = (int)Math.Floor((minX - reach) / cell);
             int x1 = (int)Math.Floor((maxX + reach) / cell);
             int z0 = (int)Math.Floor((minZ - reach) / cell);
@@ -351,7 +402,7 @@ namespace RealisticRivers.Landscape
 
                     double dx = Math.Max(0, Math.Max(minX - v.X, v.X - maxX));
                     double dz = Math.Max(0, Math.Max(minZ - v.Z, v.Z - maxZ));
-                    if ((margin == 0 || dx * dx + dz * dz < (v.Radius + margin) * (v.Radius + margin)) && placed(cx, cz) != null)
+                    if ((margin == 0 || dx * dx + dz * dz < (HeatReach * v.Radius + margin) * (HeatReach * v.Radius + margin)) && placed(cx, cz) != null)
                     {
                         found.Add(v);
                     }

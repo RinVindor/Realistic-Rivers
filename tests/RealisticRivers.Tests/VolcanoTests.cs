@@ -111,6 +111,35 @@ namespace RealisticRivers.Tests
         }
 
         [Fact]
+        public void GeologicActivityScalesHowManyAroundRare()
+        {
+            Assert.Equal(1, Volcanoes.AmountFor(1, 0.05), 6);
+            Assert.Equal(0, Volcanoes.AmountFor(1, 0));
+            Assert.Equal(Math.Sqrt(2), Volcanoes.AmountFor(1, 0.1), 6);
+            Assert.Equal(2, Volcanoes.AmountFor(1, 0.2), 6);
+            Assert.Equal(Volcanoes.MaxAmount, Volcanoes.AmountFor(3, 0.4), 6);
+        }
+
+        [Fact]
+        public void VolcanoesAreHotAndTheLandFarFromThemIsNot()
+        {
+            Volcanoes volcanoes = Make(777);
+            var list = volcanoes.Near(Centre, Centre, 80000);
+            Volcanoes.Volcano young = list.First(v => v.Age == Volcanoes.Age.Young && v.Kind != Volcanoes.Kind.CinderField);
+            Assert.Equal(1, volcanoes.HeatAt(young.X, young.Z), 6);
+            Assert.True(volcanoes.HeatAt(young.X + 0.5 * young.Radius, young.Z) > 0.9);
+            Assert.Equal(0, volcanoes.HeatAt(young.X + 1.5 * young.Radius, young.Z), 6);
+            Volcanoes.Volcano old = list.FirstOrDefault(v => v.Age == Volcanoes.Age.Old);
+            if (old != null)
+            {
+                Assert.True(volcanoes.HeatAt(old.X, old.Z) < 0.6);
+            }
+
+            // Far from any volcano: no heat.
+            Assert.Equal(0, volcanoes.HeatAt(300000, 300000) * (volcanoes.Near(300000, 300000, 8000).Count == 0 ? 1 : 0));
+        }
+
+        [Fact]
         public void ConcaveFlanksAreSteepestAtTheTop()
         {
             double top = Volcanoes.Concave(0) - Volcanoes.Concave(0.05);
