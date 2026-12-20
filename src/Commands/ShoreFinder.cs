@@ -190,15 +190,21 @@ namespace RealisticRivers.Commands
             return best;
         }
 
-        /// <summary>The nearest point of open sea on the ocean map, searched ring by ring outward.</summary>
+        /// <summary>
+        /// The nearest point of open sea, searched ring by ring outward: the ocean map marks where the sea may be, and
+        /// the world's ground confirms it. On own land the map's shallowest values (the edge of a shelf, or a slight dip
+        /// of the plates' crust far inland) can lie under land the simulation raised well above sea level, so a point
+        /// counts only where the ground there is below sea level.
+        /// </summary>
         private (int X, int Z)? NearestSea(WorldgenNoiseSet noise, int startX, int startZ, int maxDistance)
         {
+            IGround ground = planner.Ground;
             int maxRing = maxDistance / CoarseStep;
             float oceanBlocksPerUnit = planner.Settings.MapSizeY / 256 * 0.33333f;
+            var candidates = new List<(int X, int Z, double Distance)>();
             for (int ring = 0; ring <= maxRing; ring++)
             {
-                (int X, int Z)? best = null;
-                double bestDistance = double.MaxValue;
+                candidates.Clear();
                 for (int dz = -ring; dz <= ring; dz++)
                 {
                     int step = Math.Abs(dz) == ring ? 1 : 2 * ring;
@@ -215,19 +221,19 @@ namespace RealisticRivers.Commands
                         int value = noise.OceanGen.GenLayer(x / Continents.OceanCell, z / Continents.OceanCell, 1, 1)[0];
                         if (value * oceanBlocksPerUnit > 2)
                         {
-                            double distance = Distance(x, z, startX, startZ);
-                            if (distance < bestDistance)
-                            {
-                                bestDistance = distance;
-                                best = (x, z);
-                            }
+                            candidates.Add((x, z, Distance(x, z, startX, startZ)));
                         }
                     }
                 }
 
-                if (best != null)
+                candidates.Sort((a, b) => a.Distance.CompareTo(b.Distance));
+                foreach ((int x, int z, _) in candidates)
                 {
-                    return best;
+                    GroundColumn column = ground.At(x, z);
+                    if (column.SaltWater && column.Height < ground.SeaLevel)
+                    {
+                        return (x, z);
+                    }
                 }
             }
 
