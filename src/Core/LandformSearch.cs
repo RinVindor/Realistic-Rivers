@@ -3,11 +3,11 @@ using System;
 namespace RealisticRivers.Core
 {
     /// <summary>
-    /// Finds the nearest mountain summit, plateau or valley floor on a square grid of ground heights around a point.
+    /// Finds the nearest mountain summit, plateau, valley floor or fjord on a square grid of ground heights around a point.
     /// The tests are simple shape rules on the grid, not the game's landform names: a summit is the highest point
     /// around and stands well above sea level and its surroundings; a plateau is high ground that is flat on top and
     /// falls away to lower land nearby; a valley floor is the lowest dry point across a valley whose sides rise well
-    /// above it.
+    /// above it; a fjord is a narrow arm of salt water with dry land close on both sides that rises high above it.
     /// </summary>
     public static class LandformSearch
     {
@@ -17,10 +17,11 @@ namespace RealisticRivers.Core
             Mountain,
             Plateau,
             Valley,
+            Fjord,
         }
 
         /// <summary>Kind names as typed in the command.</summary>
-        public static readonly string[] Names = { "mountain", "plateau", "valley" };
+        public static readonly string[] Names = { "mountain", "plateau", "valley", "fjord" };
 
         /// <summary>Lowest share of the room between sea level and the top of the world that a summit must reach.</summary>
         public const double MountainShare = 0.4;
@@ -55,8 +56,17 @@ namespace RealisticRivers.Core
         /// <summary>Cells from a valley floor its sides are measured at.</summary>
         public const int ValleyReach = 6;
 
+        /// <summary>Most cells from a fjord's water to the shore on each side (so it is at most about twice this wide).</summary>
+        public const int FjordReach = 10;
+
+        /// <summary>Cells beyond each shore of a fjord over which its walls must rise.</summary>
+        public const int FjordWallReach = 6;
+
+        /// <summary>Blocks the walls on both sides of a fjord must rise above sea level.</summary>
+        public const int FjordWalls = 15;
+
         /// <summary>Cells at the grid's edge that are never chosen: the widest reach any test looks around a cell.</summary>
-        public const int Margin = PlateauReach;
+        public const int Margin = FjordReach + FjordWallReach;
 
         /// <summary>
         /// The grid cell of the nearest place of a kind, or null if there is none. The grid is size by size cells,
@@ -68,7 +78,8 @@ namespace RealisticRivers.Core
         /// <param name="size">Cells along a side.</param>
         /// <param name="room">Blocks between sea level and the top of the world.</param>
         /// <param name="kind">What to look for.</param>
-        public static (int X, int Z)? Nearest(float[] heights, bool[] wet, int size, int room, Kind kind)
+        /// <param name="allowed">Cells that may be chosen, or null for any (fjords: only the fjords' own water, not the open sea's).</param>
+        public static (int X, int Z)? Nearest(float[] heights, bool[] wet, int size, int room, Kind kind, bool[] allowed = null)
         {
             int centre = size / 2;
             (int X, int Z)? best = null;
@@ -84,7 +95,7 @@ namespace RealisticRivers.Core
                     }
 
                     double distance = (x - centre) * (x - centre) + (z - centre) * (z - centre);
-                    if (distance >= bestDistance || !Matches(heights, wet, size, room, kind, x, z))
+                    if (distance >= bestDistance || (allowed != null && !allowed[z * size + x]) || !Matches(heights, wet, size, room, kind, x, z))
                     {
                         continue;
                     }
@@ -101,6 +112,12 @@ namespace RealisticRivers.Core
         public static bool Matches(float[] heights, bool[] wet, int size, int room, Kind kind, int x, int z)
         {
             int i = z * size + x;
+            if (kind == Kind.Fjord)
+            {
+                return wet[i] && (Walled(heights, wet, size, x, z, 1, 0) || Walled(heights, wet, size, x, z, 0, 1)
+                    || Walled(heights, wet, size, x, z, 1, 1) || Walled(heights, wet, size, x, z, 1, -1));
+            }
+
             if (wet[i])
             {
                 return false;
@@ -161,6 +178,93 @@ namespace RealisticRivers.Core
                 default:
                     return false;
             }
+        }
+
+        /// <summary>
+        /// Whether, along one axis through a wet cell, dry land lies within <see cref="FjordReach"/> cells on both sides
+        /// and rises at least <see cref="FjordWalls"/> blocks within <see cref="FjordWallReach"/> cells beyond each shore.
+        /// </summary>
+        private static bool Walled(float[] heights, bool[] wet, int size, int x, int z, int dx, int dz)
+        {
+            return Wall(heights, wet, size, x, z, dx, dz) && Wall(heights, wet, size, x, z, -dx, -dz);
+        }
+
+        private static bool Wall(float[] heights, bool[] wet, int size, int x, int z, int dx, int dz)
+        {
+            for (int k = 1; k <= FjordReach; k++)
+            {
+                int sx = x + k * dx;
+                int sz = z + k * dz;
+                if (sx < 0 || sz < 0 || sx >= size || sz >= size)
+                {
+                    return false;
+                }
+
+                if (wet[sz * size + sx])
+                {
+                    continue;
+                }
+
+                for (int w = 0; w <= FjordWallReach; w++)
+                {
+                    int wx = sx + w * dx;
+                    int wz = sz + w * dz;
+                    if (wx < 0 || wz < 0 || wx >= size || wz >= size)
+                    {
+                        return false;
+                    }
+
+                    if (heights[wz * size + wx] >= FjordWalls)
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
+            }
+
+            return false;
+        }
+
+        /// <summary>The dry cell nearest to a cell (by rings around it, up to <see cref="Margin"/>), or null.</summary>
+        public static (int X, int Z)? NearestDry(float[] heights, bool[] wet, int size, int x, int z)
+        {
+            for (int r = 1; r <= Margin; r++)
+            {
+                (int X, int Z)? best = null;
+                double bestDistance = double.MaxValue;
+                for (int dz = -r; dz <= r; dz++)
+                {
+                    for (int dx = -r; dx <= r; dx++)
+                    {
+                        if (Math.Max(Math.Abs(dx), Math.Abs(dz)) != r)
+                        {
+                            continue;
+                        }
+
+                        int cx = x + dx;
+                        int cz = z + dz;
+                        if (cx < 0 || cz < 0 || cx >= size || cz >= size || wet[cz * size + cx] || heights[cz * size + cx] < 1)
+                        {
+                            continue;
+                        }
+
+                        double distance = dx * dx + dz * dz;
+                        if (distance < bestDistance)
+                        {
+                            best = (cx, cz);
+                            bestDistance = distance;
+                        }
+                    }
+                }
+
+                if (best != null)
+                {
+                    return best;
+                }
+            }
+
+            return null;
         }
 
         private static bool Rises(float[] heights, int size, int x, int z, int dx, int dz, float h)

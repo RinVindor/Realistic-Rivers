@@ -24,6 +24,13 @@ _Avoid_: reshaping, cut (for the whole process)
 How hard the rock under **own land** is, from the plates (`Landscape/Bedrock.cs`): an erodibility the landscape simulation wears the land by, so streams cut deep into soft rock and leave hard rock standing. Not the rock blocks the game places, which still come from the game's rock layers.
 _Avoid_: rock strata, rock layers (those are the game's)
 
+**Glaciers**:
+The ice age's glaciers on **own land** (`Landscape/Glaciers.cs`): the snow line at each place comes from the game's sea-level temperature, 7 °C colder. Above it ice builds up and flows down the valleys, cutting them into U-shaped troughs, below sea level where it reaches the sea.
+_Avoid_: snow, ice blocks (the game places those itself)
+
+**Fjord**:
+A glacial trough on **own land** that ends below sea level, so the sea fills it although the ocean map calls it land. Its water is salt water and rivers end at it as at the sea.
+
 ## Rivers
 
 **Tile**:
