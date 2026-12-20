@@ -78,6 +78,13 @@ namespace RealisticRivers.Testing
         private float[] temperature;
         private float[] rainfall;
 
+        // At the temperature sample spots, on the mod's own land: the ground and lake top the land simulation gives.
+        private SimulatedLand land;
+        private int[] modelGround;
+        private int[] modelLakeTop;
+        private int[] worldGround;
+        private int[] worldWaterTop;
+
         private readonly Dictionary<int, WaterKind> fluidKinds = new();
         private readonly Dictionary<int, bool> snowBlocks = new();
 
@@ -143,6 +150,15 @@ namespace RealisticRivers.Testing
             rainfall = new float[climateSide * climateSide];
             Array.Fill(temperature, float.NaN);
             Array.Fill(rainfall, float.NaN);
+            land = api.ModLoader.GetModSystem<OwnTerrainSystem>()?.Land;
+            if (land != null)
+            {
+                modelGround = new int[climateSide * climateSide];
+                modelLakeTop = new int[climateSide * climateSide];
+                worldGround = new int[climateSide * climateSide];
+                worldWaterTop = new int[climateSide * climateSide];
+                Array.Fill(modelGround, int.MinValue);
+            }
 
             columns = new List<(int X, int Z)>();
             for (int chunkZ = firstChunkZ; chunkZ <= lastChunkZ; chunkZ++)
@@ -400,6 +416,14 @@ namespace RealisticRivers.Testing
                         {
                             temperature[cell] = conditions.Temperature;
                             rainfall[cell] = conditions.WorldgenRainfall;
+                        }
+
+                        if (land != null)
+                        {
+                            // The ocean map is left out: inland it changes nothing, and lakes are what this checks.
+                            (modelGround[cell], modelLakeTop[cell], _, _) = land.Column(x, z, 0);
+                            worldGround[cell] = groundY;
+                            worldWaterTop[cell] = top;
                         }
                     }
                 }
@@ -913,9 +937,64 @@ namespace RealisticRivers.Testing
                 lines.AppendLine();
             }
 
+            if (land != null)
+            {
+                lines.AppendLine(LandCheck());
+            }
+
             lines.AppendLine();
-            lines.AppendLine(culture, $"CSV ({name}.csv): one row every {ClimateStep} blocks: x, z, ground (top solid block y), water_top (y, or -1), depth, water (none, sea, lake, river, ice), snow, temperature_c, rainfall (0-1).");
+            lines.Append(culture, $"CSV ({name}.csv): one row every {ClimateStep} blocks: x, z, ground (top solid block y), water_top (y, or -1), depth, water (none, sea, lake, river, ice), snow, temperature_c, rainfall (0-1)");
+            lines.AppendLine(land != null ? ", and the mod's own land there: land_ground and land_lake_top (equal to the ground where it has no lake)." : ".");
             return lines.ToString();
+        }
+
+        /// <summary>
+        /// On the mod's own land: where the world's lakes disagree with the land simulation's (a lake the land has but the
+        /// world lacks, or still water the land has none of), which shows chunks made from different land.
+        /// </summary>
+        private string LandCheck()
+        {
+            var culture = CultureInfo.InvariantCulture;
+            int compared = 0;
+            int missing = 0;
+            int extra = 0;
+            int groundOff = 0;
+            var missingSpots = new List<string>();
+            for (int cell = 0; cell < modelGround.Length; cell++)
+            {
+                if (modelGround[cell] == int.MinValue)
+                {
+                    continue;
+                }
+
+                compared++;
+                int x = originX + cell % climateSide * ClimateStep + ClimateStep / 2;
+                int z = originZ + cell / climateSide * ClimateStep + ClimateStep / 2;
+                bool modelLake = modelLakeTop[cell] > modelGround[cell] + 1 && modelGround[cell] >= seaLevel;
+                bool worldWater = worldWaterTop[cell] > worldGround[cell];
+                if (modelLake && !worldWater)
+                {
+                    missing++;
+                    if (missingSpots.Count < 5)
+                    {
+                        missingSpots.Add(string.Create(culture, $"/tp ={x} ={modelLakeTop[cell] + 2} ={z} (lake top {modelLakeTop[cell]}, world ground {worldGround[cell]})"));
+                    }
+                }
+                else if (!modelLake && worldWater && worldGround[cell] >= seaLevel && worldWaterTop[cell] - worldGround[cell] > 3)
+                {
+                    extra++;
+                }
+
+                if (!modelLake && !worldWater && Math.Abs(modelGround[cell] - worldGround[cell]) > 6)
+                {
+                    groundOff++;
+                }
+            }
+
+            string summary = string.Create(culture, $"Land check against the mod's own land at {compared} spots every {ClimateStep} blocks: {missing} where the land has a lake above sea level but the world has no water");
+            summary += missingSpots.Count > 0 ? " (" + string.Join("; ", missingSpots) + ")" : string.Empty;
+            summary += string.Create(culture, $", {extra} with still water over 3 deep above sea level that the land has no lake for, {groundOff} dry spots whose ground is more than 6 blocks off the land's (rivers, story locations and the game's later steps change some ground).");
+            return summary;
         }
 
         private string Spot(string label, double x, double y, double z)
@@ -937,7 +1016,7 @@ namespace RealisticRivers.Testing
         {
             var culture = CultureInfo.InvariantCulture;
             var csv = new StringBuilder();
-            csv.AppendLine("x,z,ground,water_top,depth,water,snow,temperature_c,rainfall");
+            csv.AppendLine("x,z,ground,water_top,depth,water,snow,temperature_c,rainfall" + (land != null ? ",land_ground,land_lake_top" : string.Empty));
             for (int cellZ = 0; cellZ < climateSide; cellZ++)
             {
                 for (int cellX = 0; cellX < climateSide; cellX++)
@@ -953,7 +1032,9 @@ namespace RealisticRivers.Testing
                     float t = temperature[cellZ * climateSide + cellX];
                     float rain = rainfall[cellZ * climateSide + cellX];
                     int depth = waterTop[i] >= 0 ? waterTop[i] - ground[i] : 0;
-                    csv.AppendLine(culture, $"{x},{z},{ground[i]},{waterTop[i]},{depth},{water[i].ToString().ToLowerInvariant()},{(snow[i] ? 1 : 0)},{t:0.0},{rain:0.00}");
+                    int cell = cellZ * climateSide + cellX;
+                    string model = land != null && modelGround[cell] != int.MinValue ? string.Create(culture, $",{modelGround[cell]},{modelLakeTop[cell]}") : land != null ? ",," : string.Empty;
+                    csv.AppendLine(culture, $"{x},{z},{ground[i]},{waterTop[i]},{depth},{water[i].ToString().ToLowerInvariant()},{(snow[i] ? 1 : 0)},{t:0.0},{rain:0.00}{model}");
                 }
             }
 
