@@ -6,7 +6,7 @@ namespace RealisticRivers
         public const string FileName = "realisticrivers.json";
 
         /// <summary>Layout version of this file; raise it and migrate when a default changes.</summary>
-        public const int CurrentVersion = 7;
+        public const int CurrentVersion = 8;
 
         public int ConfigVersion { get; set; } = CurrentVersion;
 
@@ -24,6 +24,12 @@ namespace RealisticRivers
         /// filled in, banks built against still water). Off leaves those ponds as the game makes them. Locked into each world.
         /// </summary>
         public bool OwnLandPondFixes { get; set; } = true;
+
+        /// <summary>
+        /// With own terrain, how many volcanoes new worlds get: 1 by default, 0 for none, up to 3 (see README). Locked
+        /// into each world.
+        /// </summary>
+        public double VolcanoAmount { get; set; } = 1.0;
 
         /// <summary>Smallest rain-weighted drainage area, in km², that becomes a river. Locked into each world.</summary>
         public double RiverMinDrainageKm2 { get; set; } = 0.5;
@@ -85,7 +91,14 @@ namespace RealisticRivers
             // Version 5 replaced the river marker blocks (DebugMarkRivers) with tinted river water (DebugTintRivers), off.
             // Version 6 added OwnTerrain, off.
             // Version 7 added OwnLandPondFixes, on.
+            // Version 8 added VolcanoAmount, 1.
+            if (ConfigVersion < 8)
+            {
+                VolcanoAmount = 1.0;
+            }
+
             ConfigVersion = CurrentVersion;
+            VolcanoAmount = System.Math.Clamp(VolcanoAmount, 0, 3);
             RiverMinDrainageKm2 = System.Math.Clamp(RiverMinDrainageKm2, 0.05, 1000);
             RiverWidthScale = System.Math.Clamp(RiverWidthScale, 0.1, 10);
             ErosionStrength = System.Math.Clamp(ErosionStrength, 0, 5);

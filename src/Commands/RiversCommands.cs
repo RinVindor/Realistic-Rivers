@@ -75,7 +75,7 @@ namespace RealisticRivers.Commands
                     .HandleWith(OnMouth)
                 .EndSubCommand()
                 .BeginSubCommand("goto")
-                    .WithDescription("Teleports you to the nearest mountain summit, plateau, valley floor or fjord shore around you, or (on worlds with coasts shaped by waves) the nearest beach, sea cliff, barrier island, lagoon or estuary, or the shore of the nearest lake above sea level, or (on worlds with glacial landforms) the nearest cirque, hanging valley, moraine, drumlin or esker, searching out to this many km (the land there is built first, a few seconds for each new 16 km tile)")
+                    .WithDescription("Teleports you to the nearest mountain summit, plateau, valley floor or fjord shore around you, or (on worlds with coasts shaped by waves) the nearest beach, sea cliff, barrier island, lagoon or estuary, or the shore of the nearest lake above sea level, or (on worlds with volcanoes) the nearest volcano, caldera or cinder cone field, or (on worlds with glacial landforms) the nearest cirque, hanging valley, moraine, drumlin or esker, searching out to this many km (the land there is built first, a few seconds for each new 16 km tile)")
                     .RequiresPlayer()
                     .WithArgs(parsers.WordRange("kind", GotoKinds), parsers.OptionalInt("radiusKm", 4))
                     .HandleWith(OnGoto)
@@ -422,8 +422,11 @@ namespace RealisticRivers.Commands
             ["esker"] = 5,
         };
 
+        /// <summary>Volcano kinds <c>goto</c> finds on worlds with volcanoes: any volcano, a caldera, or a cinder cone field.</summary>
+        private static readonly string[] VolcanoKinds = { "volcano", "caldera", "cinder" };
+
         /// <summary>Kinds of place <c>goto</c> takes you to (declared after the shore kinds it lists, which must exist first).</summary>
-        private static readonly string[] GotoKinds = LandformSearch.Names.Concat(ShoreKinds.Keys).Append("lake").Concat(GlacialKinds.Keys).ToArray();
+        private static readonly string[] GotoKinds = LandformSearch.Names.Concat(ShoreKinds.Keys).Append("lake").Concat(VolcanoKinds).Concat(GlacialKinds.Keys).ToArray();
 
         /// <summary>Most coastal points a shore search looks at closely before giving up.</summary>
         private const int ShoreChecks = 400;
@@ -522,6 +525,85 @@ namespace RealisticRivers.Commands
             });
 
             return TextCommandResult.Success("Searching for the nearest lake above sea level.");
+        }
+
+        /// <summary>
+        /// Finds the nearest volcano of a kind (any volcano, a caldera or a cinder cone field) on own land with volcanoes,
+        /// and stands you on it: a stratovolcano's or shield's upper flank, a caldera's rim, or beside a cinder cone, on
+        /// the side facing where you were.
+        /// </summary>
+        private TextCommandResult GotoVolcano(TextCommandCallingArgs args, IServerPlayer player, string kindName)
+        {
+            if (planner.Ground is not RealisticRivers.Terrain.OwnLandGround own || own.Land.Volcanoes == null)
+            {
+                return TextCommandResult.Error("This world's land has no volcanoes: they come with the mod's own terrain with continents from the plates, on worlds whose river settings were locked from 0.9.33 on.");
+            }
+
+            int radius = Math.Clamp((int)args[1], 1, 16) * 1000;
+            int groupId = args.Caller.FromChatGroupId;
+            BlockPos pos = args.Caller.Pos.AsBlockPos;
+            Vec3d target = null;
+            planner.RunInBackground(() =>
+            {
+                RealisticRivers.Landscape.Volcanoes.Volcano found = own.Land.Volcanoes.Near(pos.X, pos.Z, radius).FirstOrDefault(v =>
+                    kindName == "caldera" ? v.Kind == RealisticRivers.Landscape.Volcanoes.Kind.Caldera
+                    : kindName == "cinder" ? v.Kind == RealisticRivers.Landscape.Volcanoes.Kind.CinderField
+                    : true);
+                if (found == null)
+                {
+                    return $"No {(kindName == "cinder" ? "cinder cone field" : kindName)} within {radius / 1000} km of you; try a larger radius (up to 16). Volcanoes stand along island arcs, a few km inland of ranges on coasts where an ocean plate meets a continent, on hotspot islands and in rifts, and are absent from the middle of continents.";
+                }
+
+                double cx = found.X;
+                double cz = found.Z;
+                double reach;
+                switch (found.Kind)
+                {
+                    case RealisticRivers.Landscape.Volcanoes.Kind.Caldera:
+                        reach = found.CraterRadius * 1.08;
+                        break;
+                    case RealisticRivers.Landscape.Volcanoes.Kind.CinderField:
+                        RealisticRivers.Landscape.Volcanoes.Cone cone = found.Cones.OrderBy(c => (c.X - pos.X) * (c.X - pos.X) + (c.Z - pos.Z) * (c.Z - pos.Z)).First();
+                        cx = cone.X;
+                        cz = cone.Z;
+                        reach = cone.Radius * 1.25;
+                        break;
+                    default:
+                        reach = found.Radius * 0.4;
+                        break;
+                }
+
+                double toward = Math.Atan2(pos.Z - cz, pos.X - cx);
+                int bx = (int)Math.Round(cx + Math.Cos(toward) * reach);
+                int bz = (int)Math.Round(cz + Math.Sin(toward) * reach);
+                own.Prepare(bx - 64, bz - 64, bx + 64, bz + 64);
+                GroundColumn here = own.At(bx, bz);
+                GroundColumn top = own.At((int)Math.Round(cx), (int)Math.Round(cz));
+                target = new Vec3d(bx + 0.5, Math.Max(here.Height, here.LakeTop) + 2, bz + 0.5);
+                double distance = Math.Sqrt((double)(bx - pos.X) * (bx - pos.X) + (double)(bz - pos.Z) * (bz - pos.Z));
+                string age = found.Age.ToString().ToLowerInvariant();
+                string setting = found.Setting switch
+                {
+                    RealisticRivers.Landscape.Continents.VolcanicSetting.IslandArc => "an island arc",
+                    RealisticRivers.Landscape.Continents.VolcanicSetting.ContinentalArc => "a continental arc",
+                    RealisticRivers.Landscape.Continents.VolcanicSetting.OceanHotspot => "an ocean hotspot",
+                    RealisticRivers.Landscape.Continents.VolcanicSetting.LandHotspot => "a hotspot under the continent",
+                    _ => "a rift",
+                };
+                string extra = found.Kind == RealisticRivers.Landscape.Volcanoes.Kind.CinderField
+                    ? $"{found.Cones.Length} cones, the one you stand beside {(int)found.Cones.OrderBy(c => (c.X - pos.X) * (c.X - pos.X) + (c.Z - pos.Z) * (c.Z - pos.Z)).First().Height} blocks high"
+                    : $"{found.Radius * 2 / 1000:0.#} km across, its {(found.Kind == RealisticRivers.Landscape.Volcanoes.Kind.Caldera ? "rim" : "summit")} up to {found.Height:0} blocks above the land around{(top.InLake ? $", a lake in its {(found.Kind == RealisticRivers.Landscape.Volcanoes.Kind.Caldera ? "caldera" : "crater")} at y {top.LakeTop}" : string.Empty)}";
+                return $"Teleporting {distance / 1000:0.#} km to a {age} {found.Name} of {setting} at x {(int)cx}, z {(int)cz}: {extra}. If the land there is not generated yet it is made as it loads.";
+            }, message =>
+            {
+                Reply(player, groupId, message);
+                if (target != null)
+                {
+                    player.Entity.TeleportTo(target);
+                }
+            });
+
+            return TextCommandResult.Success($"Searching for the nearest {(kindName == "cinder" ? "cinder cone field" : kindName)}.");
         }
 
         /// <summary>
@@ -763,6 +845,11 @@ namespace RealisticRivers.Commands
             if (kindName == "lake")
             {
                 return GotoLake(args, player);
+            }
+
+            if (VolcanoKinds.Contains(kindName))
+            {
+                return GotoVolcano(args, player, kindName);
             }
 
             if (GlacialKinds.TryGetValue(kindName, out int glacialKind))
