@@ -70,5 +70,21 @@ namespace RealisticRivers.Tests
             WaterProfile.Compute(ground, depths, 0, out int[] water, out _);
             Assert.Equal(water[1], water[2]);
         }
+
+        [Fact]
+        public void BendsAreDeeperTheTighterTheyAre()
+        {
+            Assert.Equal(1, RiverHydraulics.BendDepthFactor(double.PositiveInfinity));
+            Assert.Equal(1, RiverHydraulics.BendDepthFactor(200));
+            double tight = RiverHydraulics.BendDepthFactor(2.5);
+            double gentle = RiverHydraulics.BendDepthFactor(8);
+            Assert.True(tight > gentle && gentle > 1, $"tight {tight}, gentle {gentle}");
+            Assert.InRange(RiverHydraulics.BendDepthFactor(1), 1.8, 1.9);
+
+            // A river of 100 km² is 1 block deep on straight reaches and 2 in a tight bend.
+            double discharge = RiverHydraulics.Discharge(100);
+            Assert.Equal(1, RiverHydraulics.ChannelDepth(discharge, true));
+            Assert.Equal(2, RiverHydraulics.ChannelDepth(discharge, true, RiverHydraulics.BendDepthFactor(3)));
+        }
     }
 }
