@@ -56,7 +56,8 @@ namespace RealisticRivers.Terrain
         /// comes from the plates.
         /// </param>
         /// <param name="wavyCoasts">The ocean map is read through <see cref="OceanWarp"/> (see <see cref="Planner.WorldRiverSettings.WavyCoasts"/>).</param>
-        public SimulatedLand(VanillaWorldgenSettings settings, int pace, bool oceanCoasts, bool valleyFloors = false, bool plateRock = false, bool fjords = false, bool tallLand = false, bool sediment = false, bool waveCoasts = false, bool wavyCoasts = false)
+        /// <param name="widePace">Simulated time per wide window step (see <see cref="Planner.WorldRiverSettings.WidePace"/>).</param>
+        public SimulatedLand(VanillaWorldgenSettings settings, int pace, bool oceanCoasts, bool valleyFloors = false, bool plateRock = false, bool fjords = false, bool tallLand = false, bool sediment = false, bool waveCoasts = false, bool wavyCoasts = false, int widePace = 1)
         {
             this.wavyCoasts = wavyCoasts;
             this.tallLand = tallLand;
@@ -71,7 +72,7 @@ namespace RealisticRivers.Terrain
             plateOceans = settings.PlateOceans;
             Bedrock bedrock = plateRock ? new Bedrock(new Plates(settings.Seed, settings.LandformScale), settings.PlateOceans, settings.Seed) : null;
             Glaciers glaciers = fjords ? new Glaciers(SeaLevelTemperature, verticalScale, tallLand) : null;
-            World = new LandscapeWorld(settings.Seed, settings.LandformScale, SeaMask, pace, oceanCoasts, valleyFloors, settings.PlateOceans, bedrock, glaciers, sediment);
+            World = new LandscapeWorld(settings.Seed, settings.LandformScale, SeaMask, pace, oceanCoasts, valleyFloors, settings.PlateOceans, bedrock, glaciers, sediment, widePace);
             Pace = pace;
             if (waveCoasts && plateOceans != null)
             {

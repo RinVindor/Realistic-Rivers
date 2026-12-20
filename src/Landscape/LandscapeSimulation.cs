@@ -71,6 +71,9 @@ namespace RealisticRivers.Landscape
 
         private static readonly double Sqrt2 = Math.Sqrt(2);
 
+        /// <summary>Bands of rows the per-cell steps that do not depend on each other are split into, run side by side.</summary>
+        private static readonly int RowBands = Math.Clamp(Environment.ProcessorCount / 2, 1, 8);
+
         public LandscapeSimulation(int width, int height, double cellBlocks)
         {
             Width = width;
@@ -185,13 +188,16 @@ namespace RealisticRivers.Landscape
                     FlowIce(outlet, receivers, order, cellKm2, iceFlux);
                 }
 
-                for (int i = 0; i < count; i++)
+                Rows(z =>
                 {
-                    if (!outlet[i])
+                    for (int i = z * Width, end = i + Width; i < end; i++)
                     {
-                        Heights[i] += Uplift[i];
+                        if (!outlet[i])
+                        {
+                            Heights[i] += Uplift[i];
+                        }
                     }
-                }
+                });
 
                 // Downstream first, so each cell sees its receiver's new height (the implicit update).
                 for (int k = 0; k < count; k++)
@@ -401,6 +407,7 @@ namespace RealisticRivers.Landscape
             int step = forward ? 1 : -1;
             int startZ = forward ? 0 : Height - 1;
             int startX = forward ? 0 : Width - 1;
+
             for (int zi = 0, z = startZ; zi < Height; zi++, z += step)
             {
                 for (int xi = 0, x = startX; xi < Width; xi++, x += step)
@@ -450,17 +457,23 @@ namespace RealisticRivers.Landscape
         /// </summary>
         private void ScatterReceivers(int step, bool[] outlet, float[] filled, int[] receivers)
         {
+            // Each cell's pick reads only heights and filled levels and writes only its own receiver, so rows can be
+            // done side by side and give the same picks as one after another.
+            Rows(z => ScatterRow(step, z, outlet, filled, receivers));
+        }
+
+        private void ScatterRow(int step, int z, bool[] outlet, float[] filled, int[] receivers)
+        {
             Span<int> candidates = stackalloc int[8];
             Span<double> odds = stackalloc double[8];
-            for (int cell = 0; cell < receivers.Length; cell++)
+            for (int x = 0; x < Width; x++)
             {
+                int cell = z * Width + x;
                 if (outlet[cell] || filled[cell] > Heights[cell])
                 {
                     continue;
                 }
 
-                int x = cell % Width;
-                int z = cell / Width;
                 int found = 0;
                 double total = 0;
                 for (int dz = -1; dz <= 1; dz++)
@@ -515,7 +528,7 @@ namespace RealisticRivers.Landscape
 
         private void Diffuse(bool[] outlet, float[] laplace, float rate)
         {
-            for (int z = 0; z < Height; z++)
+            Rows(z =>
             {
                 for (int x = 0; x < Width; x++)
                 {
@@ -549,15 +562,46 @@ namespace RealisticRivers.Landscape
 
                     laplace[i] = sum - n * centre;
                 }
+            });
+
+            Rows(z =>
+            {
+                for (int i = z * Width, end = i + Width; i < end; i++)
+                {
+                    if (!outlet[i])
+                    {
+                        Heights[i] += rate * laplace[i];
+                    }
+                }
+            });
+        }
+
+        /// <summary>
+        /// Runs a job for every row, in bands of rows side by side. Only for jobs where each row reads what no other row
+        /// writes in the same call, so the result is the same as one row after another.
+        /// </summary>
+        private void Rows(Action<int> row)
+        {
+            int bands = Math.Min(RowBands, Height);
+            if (bands <= 1)
+            {
+                for (int z = 0; z < Height; z++)
+                {
+                    row(z);
+                }
+
+                return;
             }
 
-            for (int i = 0; i < laplace.Length; i++)
+            System.Threading.Tasks.Parallel.For(0, bands, band =>
             {
-                if (!outlet[i])
+                int from = band * Height / bands;
+                int to = (band + 1) * Height / bands;
+                for (int z = from; z < to; z++)
                 {
-                    Heights[i] += rate * laplace[i];
+                    row(z);
                 }
-            }
+            });
         }
     }
 }

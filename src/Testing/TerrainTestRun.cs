@@ -42,6 +42,7 @@ namespace RealisticRivers.Testing
         private DateTime startedAt;
         private long firstLoadedTicks;
         private bool finished;
+        private Dictionary<string, (double Seconds, long Calls)> stepsAtStart;
 
         public TerrainTestRun(RiverPlannerSystem planner, ICoreServerAPI api, int radiusChunks, Action<string> report, Action onFinished)
         {
@@ -60,6 +61,7 @@ namespace RealisticRivers.Testing
             expected = side * side;
             lastProgress = DateTime.UtcNow;
             startedAt = lastProgress;
+            stepsAtStart = WorldGenTimings.Snapshot();
             report($"Terrain test: generating {expected} chunk columns around x {x}, z {z}.");
             for (int dz = -radiusChunks; dz <= radiusChunks; dz++)
             {
@@ -210,6 +212,12 @@ namespace RealisticRivers.Testing
             if (tiles != null && tiles.TilesBuilt > 0)
             {
                 timings.AppendLine($"River planner: {tiles.TilesBuilt} tiles planned (mean {tiles.TotalBuildSeconds / tiles.TilesBuilt:0.0} s each, land builds included).");
+            }
+
+            if (WorldGenTimings.Active)
+            {
+                timings.Append("During the test: ").Append(WorldGenTimings.Report(stepsAtStart));
+                timings.Append("Since the world started: ").Append(WorldGenTimings.Report(null));
             }
 
             return timings.ToString();
