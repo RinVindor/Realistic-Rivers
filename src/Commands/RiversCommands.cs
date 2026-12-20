@@ -10,6 +10,7 @@ using RealisticRivers.Planner;
 using RealisticRivers.Testing;
 using RealisticRivers.Vanilla;
 using Vintagestory.API.Common;
+using Vintagestory.API.Common.Entities;
 using Vintagestory.API.MathTools;
 using Vintagestory.API.Server;
 
@@ -88,6 +89,11 @@ namespace RealisticRivers.Commands
                     .WithDescription("Generates the land around you, then saves a map and a report to the game's data folder: which terrain made it (the mod's own or the game's), ground heights, water, what covers the ground, rocks, caves and ores")
                     .WithArgs(parsers.OptionalInt("radiusChunks", 8))
                     .HandleWith(OnTerrain)
+                .EndSubCommand()
+                .BeginSubCommand(RiverPlannerSystem.WorldMapTarget)
+                    .WithDescription("Saves a map of the land already generated around you (relief, water and its depth, snow, temperature) with a report and a CSV to the game's data folder (RealisticRivers/worldmap). Radius in blocks, up to 4096; add 'generate' to generate missing chunks too")
+                    .WithArgs(parsers.OptionalInt("radiusBlocks", WorldMapExport.DefaultRadius), parsers.OptionalWord("generate"))
+                    .HandleWith(OnWorldMap)
                 .EndSubCommand()
                 .BeginSubCommand("deltas")
                     .WithDescription("Plans the tiles around you out to this many rings (no chunks generated) and saves a report and map of every river mouth: its size, and whether it got a delta or why not")
@@ -839,6 +845,30 @@ namespace RealisticRivers.Commands
             }, null);
             run.Start(x, z);
             return TextCommandResult.Success("Terrain test started; the report goes to the server log" + (player != null ? " and to you." : "."));
+        }
+
+        private TextCommandResult OnWorldMap(TextCommandCallingArgs args)
+        {
+            string mode = args[1] as string;
+            bool generate = string.Equals(mode, "generate", StringComparison.OrdinalIgnoreCase);
+            if (!string.IsNullOrEmpty(mode) && !generate)
+            {
+                return TextCommandResult.Error("The second word can only be 'generate'.");
+            }
+
+            IServerPlayer player = args.Caller.Player as IServerPlayer;
+            int groupId = args.Caller.FromChatGroupId;
+            Vec3d position = args.Caller.Pos;
+            EntityPos spawn = api.World.DefaultSpawnPosition;
+            int x = (int)(position?.X ?? spawn?.X ?? api.World.BlockAccessor.MapSizeX / 2);
+            int z = (int)(position?.Z ?? spawn?.Z ?? api.World.BlockAccessor.MapSizeZ / 2);
+            var export = new WorldMapExport(api, (int)args[0], generate, message =>
+            {
+                api.Logger.Notification("[realisticrivers] {0}", message);
+                Reply(player, groupId, message);
+            }, null);
+            export.Start(x, z, player?.Entity?.Pos?.XYZ);
+            return TextCommandResult.Success("World map started; progress goes to the server log" + (player != null ? " and to you." : "."));
         }
 
         private TextCommandResult OnDeltas(TextCommandCallingArgs args)
