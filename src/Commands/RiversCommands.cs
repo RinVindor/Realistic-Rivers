@@ -304,6 +304,14 @@ namespace RealisticRivers.Commands
                     : $"Ice age: snow line about {(glaciers.Stretched ? RealisticRivers.Landscape.Relief.Stretch(line) : line) * (planner.Settings.MapSizeY / 256.0):0} blocks above sea level (sea-level temperature {glaciers.SeaLevelTemperatureAt(pos.X, pos.Z):0.#} °C today){(fjord > 0.25 ? "; this is a fjord" : string.Empty)}.");
             }
 
+            if (planner.Ground is RealisticRivers.Terrain.OwnLandGround silted && silted.Land.World.Sediment)
+            {
+                double sediment = silted.Land.World.SedimentAt(pos.X, pos.Z);
+                report.AppendLine(sediment >= 0.5
+                    ? $"River sediment: about {sediment * (planner.Settings.MapSizeY / 256.0):0} blocks laid here (a fan or filled valley floor)."
+                    : "River sediment: none laid here.");
+            }
+
             int[] rocks = planner.Rocks.RockColumn(noise, pos.X, pos.Z, eroded);
             int rockY = actualRockY >= 0 && actualRockY < rocks.Length ? actualRockY : eroded;
             string predictedRock = RockSampler.RockName(api.World, rocks[Math.Clamp(rockY, 0, rocks.Length - 1)]);

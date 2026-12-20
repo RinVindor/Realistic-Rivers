@@ -50,6 +50,40 @@ namespace RealisticRivers.Landscape
         /// <summary>Relief returned where no valley reaches, in blocks.</summary>
         public const double OpenRelief = 100;
 
+        /// <summary>Share of the sediment under a valley floor that its river has since cut back down through, where it has terraces.</summary>
+        public const double TerraceShare = 0.6;
+
+        /// <summary>Deepest a river cuts into its own fill, in blocks.</summary>
+        public const double MaxTerraceCut = 8;
+
+        /// <summary>Height of each terrace step above the one below, in blocks.</summary>
+        public const double TerraceStep = 2;
+
+        /// <summary>Share of each terrace step's width taken by the slope up to the next tread.</summary>
+        public const double RiserShare = 0.3;
+
+        /// <summary>Width of the terraced band beside the floor, in blocks per block the river has cut into its fill.</summary>
+        public const double TerraceWidthPerCut = 9;
+
+        /// <summary>Drainage area, in km², from which a river cuts terraces into its fill.</summary>
+        public const double TerraceMinAreaKm2 = 2;
+
+        /// <summary>Length scale, in blocks, of the stretches of valley that have terraces and those that do not.</summary>
+        public const double TerraceReachBlocks = 3000;
+
+        /// <summary>
+        /// Fill, in blocks, that gentle reaches of rivers are taken to have laid down and cut back into even where no
+        /// fan or basin fill lies: the ice ages' meltwater and the sea's rise and fall made most lowland rivers fill
+        /// their valleys and cut down again, more than once, which is why terraces line so many of them.
+        /// </summary>
+        public const double ClimateFill = 4;
+
+        /// <summary>Floors on this many blocks of sediment are the widest: a river wanders freely across its own fill.</summary>
+        public const double FullFillDepth = 4;
+
+        /// <summary>How much wider a floor on thick sediment is, as a share of its width elsewhere.</summary>
+        public const double FillWidening = 1.0;
+
         /// <summary>Ground this much above its filled level is a lake, not a stream.</summary>
         private const float LakeDepth = 0.75f;
 
@@ -67,6 +101,10 @@ namespace RealisticRivers.Landscape
         private readonly float[] floorB;
         private readonly float[] reachA;
         private readonly float[] reachB;
+
+        // With sediment: the floor each line's river has cut down to in its fill, at its two ends; null without.
+        private readonly float[] lowA;
+        private readonly float[] lowB;
 
         // For each cell, the segments that can reach any point in it: cellStart[c] .. cellStart[c + 1] in cellSegments.
         private readonly int[] cellStart;
@@ -86,6 +124,11 @@ namespace RealisticRivers.Landscape
             floorB = segments[7].ToArray();
             reachA = segments[8].ToArray();
             reachB = segments[9].ToArray();
+            if (segments.Length > 10)
+            {
+                lowA = segments[10].ToArray();
+                lowB = segments[11].ToArray();
+            }
             this.cellStart = cellStart;
             this.cellSegments = cellSegments;
         }
@@ -105,7 +148,12 @@ namespace RealisticRivers.Landscape
         /// <param name="originX">Block x of the grid's first corner (wander noise is read at block positions, so neighbouring grids agree).</param>
         /// <param name="originZ">Block z of the grid's first corner.</param>
         /// <param name="seed">World seed.</param>
-        public static ValleyNetwork Build(int size, double cell, float[] heights, float[] filled, float seaFloor, Func<double, double, double> surface, double originX, double originZ, int seed)
+        /// <param name="alluvium">
+        /// Thickness of the sediment rivers laid at each corner (see <see cref="Sediment"/>), or null. Floors on sediment
+        /// are wider, and along some stretches the river has cut back down into its fill and left the old floor as
+        /// terraces, steps of flat ground along the valley sides.
+        /// </param>
+        public static ValleyNetwork Build(int size, double cell, float[] heights, float[] filled, float seaFloor, Func<double, double, double> surface, double originX, double originZ, int seed, float[] alluvium = null)
         {
             int count = size * size;
             var outlet = new bool[count];
@@ -188,6 +236,7 @@ namespace RealisticRivers.Landscape
             // Floor width at each stream corner, from its size and the gradient to the next corner down; lines take
             // their widths from the corners at their two ends, so the floor has no steps where lines join.
             var floorWidth = new float[count];
+            var gentleness = new float[count];
             for (int i = 0; i < count; i++)
             {
                 int r = receivers[i];
@@ -199,9 +248,43 @@ namespace RealisticRivers.Landscape
                 double run = Math.Sqrt(Square((i % size) - (r % size)) + Square((i / size) - (r / size))) * cell;
                 double drop = level[i] - (IsStream(r) ? level[r] : Math.Max(0, Math.Min(level[i], Math.Max(heights[r], lakes[r]))));
                 floorWidth[i] = (float)FloorHalfWidth(area[i], drop / Math.Max(1, run));
+                gentleness[i] = (float)Math.Clamp((SteepSlope - drop / Math.Max(1, run)) / (SteepSlope - GentleSlope), 0, 1);
+                if (alluvium != null)
+                {
+                    floorWidth[i] = (float)Math.Min(MaxFloorHalfWidth, floorWidth[i] * (1 + FillWidening * Math.Min(1, alluvium[i] / FullFillDepth)));
+                }
             }
 
-            var segments = new List<float>[10];
+            // The floor each river has cut down to in its own fill; like the floor itself, it never rises downstream.
+            float[] low = null;
+            if (alluvium != null)
+            {
+                low = new float[count];
+                for (int i = 0; i < count; i++)
+                {
+                    low[i] = level[i];
+                    double laid = alluvium[i] + ClimateFill * gentleness[i];
+                    if (IsStream(i) && area[i] >= TerraceMinAreaKm2 && laid > 0)
+                    {
+                        double wx = originX + (i % size) * cell;
+                        double wz = originZ + (i / size) * cell;
+                        double gate = Math.Clamp((ValueNoise.Sample(seed + 951, wx, wz, TerraceReachBlocks) - 0.4) / 0.2, 0, 1);
+                        low[i] = (float)(level[i] - TerraceShare * Math.Min(laid, MaxTerraceCut) * gate * gate * (3 - 2 * gate));
+                    }
+                }
+
+                for (int k = count - 1; k >= 0; k--)
+                {
+                    int i = order[k];
+                    int r = receivers[i];
+                    if (IsStream(i) && IsStream(r) && low[r] > low[i])
+                    {
+                        low[r] = low[i];
+                    }
+                }
+            }
+
+            var segments = new List<float>[low == null ? 10 : 12];
             for (int k = 0; k < segments.Length; k++)
             {
                 segments[k] = new List<float>();
@@ -233,8 +316,20 @@ namespace RealisticRivers.Landscape
                 segments[5].Add(endH);
                 segments[6].Add((float)floorHere);
                 segments[7].Add((float)floorThere);
-                segments[8].Add((float)(floorHere + SideReach(floorHere)));
-                segments[9].Add((float)(floorThere + SideReach(floorThere)));
+                double bandHere = 0;
+                double bandThere = 0;
+                if (low != null)
+                {
+                    float startLow = low[i];
+                    float endLow = intoWater ? Math.Min(startLow, endH) : Math.Min(startLow, low[r]);
+                    segments[10].Add(startLow);
+                    segments[11].Add(endLow);
+                    bandHere = TerraceWidthPerCut * (startH - startLow);
+                    bandThere = TerraceWidthPerCut * (endH - endLow);
+                }
+
+                segments[8].Add((float)(floorHere + bandHere + SideReach(floorHere)));
+                segments[9].Add((float)(floorThere + bandThere + SideReach(floorThere)));
 
                 double reachCells = Math.Max(segments[8][segment], segments[9][segment]) / cell;
                 int minX = Math.Max(0, (int)Math.Floor(Math.Min(px[i], endX) - reachCells));
@@ -269,6 +364,51 @@ namespace RealisticRivers.Landscape
             }
 
             return new ValleyNetwork(size, cell, segments, start, list);
+        }
+
+        /// <summary>
+        /// Ground across a valley whose river has cut down into its own fill: the floor at the level cut down to, then a
+        /// band of terraces (flat treads, each <see cref="TerraceStep"/> above the last, joined by short slopes) up to
+        /// about the old floor's level, then the valley side up to the hillside.
+        /// </summary>
+        /// <returns>The ground, and its height above the tread or floor it stands on (or above the top terrace, on the valley side).</returns>
+        private static (double Ground, double Relief) Terraced(double distance, double floor, double reach, double floorLevel, double lowLevel, double surface)
+        {
+            double cut = Math.Max(0, floorLevel - lowLevel);
+            double band = TerraceWidthPerCut * cut;
+            reach = Math.Max(reach, floor + band + 1);
+            if (distance <= floor)
+            {
+                return (Math.Min(surface, lowLevel), Math.Max(0, Math.Min(surface, lowLevel) - lowLevel));
+            }
+
+            if (distance <= floor + band)
+            {
+                double rise = cut * (distance - floor) / band;
+                double tread = lowLevel + TerraceStep * Math.Floor(rise / TerraceStep);
+                double ground = Math.Min(surface, lowLevel + Stair(rise));
+                return (ground, Math.Max(0, ground - tread));
+            }
+
+            double top = lowLevel + Stair(cut);
+            double u = Math.Min(1, (distance - floor - band) / (reach - floor - band));
+            double side = Math.Min(surface, top + (surface - top) * u * u * (3 - 2 * u));
+            return (side, Math.Max(0, side - top));
+        }
+
+        /// <summary>Height of the terrace surface a given rise above the floor: flat treads with a short smooth slope up to each next one.</summary>
+        public static double Stair(double rise)
+        {
+            if (rise <= 0)
+            {
+                return 0;
+            }
+
+            double steps = rise / TerraceStep;
+            double whole = Math.Floor(steps);
+            double part = steps - whole;
+            double up = part <= 1 - RiserShare ? 0 : (part - (1 - RiserShare)) / RiserShare;
+            return TerraceStep * (whole + up * up * (3 - 2 * up));
         }
 
         /// <summary>Half-width of a valley floor, in blocks, for a stream's drainage area and gradient.</summary>
@@ -325,6 +465,24 @@ namespace RealisticRivers.Landscape
                 }
 
                 double floorLevel = ah[s] + Math.Min(along, 1) * (bh[s] - ah[s]);
+                if (lowA != null)
+                {
+                    double lowLevel = lowA[s] + Math.Min(along, 1) * (lowB[s] - lowA[s]);
+                    if (surface <= lowLevel)
+                    {
+                        continue;
+                    }
+
+                    (double terraced, double above) = Terraced(distance, floorA[s] + t * (floorB[s] - floorA[s]), reach, floorLevel, lowLevel, surface);
+                    if (terraced < ground)
+                    {
+                        ground = terraced;
+                        relief = above;
+                    }
+
+                    continue;
+                }
+
                 if (surface <= floorLevel)
                 {
                     continue;
