@@ -16,6 +16,9 @@ namespace RealisticRivers.Terrain
         /// <summary>Ocean depth, in blocks as the game scales its ocean map, above which the simulation treats a place as open sea.</summary>
         public const double SeaDepthBlocks = 6;
 
+        /// <summary>Share of a fjord (see <see cref="LandscapeWorld.ShapedWithFjords"/>) from which a column below sea level is fjord water.</summary>
+        private const double FjordShare = 0.25;
+
         /// <summary>Blocks kept free between the highest peak and the top of the world.</summary>
         private const int Headroom = 16;
 
@@ -34,6 +37,7 @@ namespace RealisticRivers.Terrain
         private readonly int seaLevel;
         private readonly int mapSizeY;
         private readonly double verticalScale;
+        private readonly bool tallLand;
         private readonly float oceanBlocksPerUnit;
         private readonly ThreadLocal<WorldgenNoiseSet> noiseSets;
         private readonly Continents plateOceans;
@@ -42,8 +46,13 @@ namespace RealisticRivers.Terrain
         /// <param name="pace">Simulated time per tile step (see <see cref="Planner.WorldRiverSettings.LandPace"/>).</param>
         /// <param name="oceanCoasts">Coasts and sea depth from the ocean map alone (see <see cref="Planner.WorldRiverSettings.OceanCoasts"/>).</param>
         /// <param name="valleyFloors">Valleys shaped with floors (see <see cref="Planner.WorldRiverSettings.ValleyFloors"/>).</param>
-        public SimulatedLand(VanillaWorldgenSettings settings, int pace, bool oceanCoasts, bool valleyFloors = false)
+        /// <param name="plateRock">Rock hardness from the plates (see <see cref="Planner.WorldRiverSettings.PlateRock"/>).</param>
+        /// <param name="fjords">Ice-age glaciers and fjords (see <see cref="Planner.WorldRiverSettings.Fjords"/>).</param>
+        /// <param name="tallLand">Higher ground stretched taller (see <see cref="Planner.WorldRiverSettings.TallLand"/>).</param>
+        /// <param name="sediment">Rivers lay down sediment (see <see cref="Planner.WorldRiverSettings.Sediment"/>).</param>
+        public SimulatedLand(VanillaWorldgenSettings settings, int pace, bool oceanCoasts, bool valleyFloors = false, bool plateRock = false, bool fjords = false, bool tallLand = false, bool sediment = false)
         {
+            this.tallLand = tallLand;
             Seed = settings.Seed;
             seaLevel = settings.SeaLevel;
             mapSizeY = settings.MapSizeY;
@@ -53,7 +62,9 @@ namespace RealisticRivers.Terrain
             oceanBlocksPerUnit = mapSizeY / 256 * 0.33333f;
             noiseSets = new ThreadLocal<WorldgenNoiseSet>(() => new WorldgenNoiseSet(settings), false);
             plateOceans = settings.PlateOceans;
-            World = new LandscapeWorld(settings.Seed, settings.LandformScale, SeaMask, pace, oceanCoasts, valleyFloors, settings.PlateOceans);
+            Bedrock bedrock = plateRock ? new Bedrock(new Plates(settings.Seed, settings.LandformScale), settings.PlateOceans, settings.Seed) : null;
+            Glaciers glaciers = fjords ? new Glaciers(SeaLevelTemperature, verticalScale, tallLand) : null;
+            World = new LandscapeWorld(settings.Seed, settings.LandformScale, SeaMask, pace, oceanCoasts, valleyFloors, settings.PlateOceans, bedrock, glaciers, sediment);
             Pace = pace;
         }
 
@@ -78,15 +89,19 @@ namespace RealisticRivers.Terrain
         }
 
         /// <summary>
-        /// Ground height of a column and the top of any lake water over it (equal to the ground when there is none), in blocks.
+        /// Ground height of a column and the top of any lake water over it (equal to the ground when there is none), in
+        /// blocks, and whether the column lies in a fjord: sea water over a valley glaciers carved below sea level, which
+        /// the ocean map calls land.
         /// </summary>
-        public (int Ground, int LakeTop) Column(int x, int z, double oceanBlocks)
+        public (int Ground, int LakeTop, bool Fjord) Column(int x, int z, double oceanBlocks)
         {
-            (double ground, double lake, double relief) = World.Shaped(x, z);
+            (double ground, double lake, double relief, double fjordShare) = World.ShapedWithFjords(x, z);
+            bool fjord = ground < -LandscapeWorld.FjordDepth && fjordShare > FjordShare;
 
             // With coasts from the ocean map, the simulated sea floor (and the dip it leaves in the land beside it) is
-            // left out: the land meets sea level and the game's ocean value alone makes the coast and the depth.
-            double fitted = Fit(World.DryLand ? Math.Max(ground, 0) : ground);
+            // left out: the land meets sea level and the game's ocean value alone makes the coast and the depth. Fjords
+            // keep their floor below sea level.
+            double fitted = Fit(World.DryLand && !fjord ? Math.Max(ground, 0) : ground);
             if (ground > 1)
             {
                 // Block-scale roughness on land, a little more on slopes' scale of hills, none near the water line.
@@ -112,13 +127,30 @@ namespace RealisticRivers.Terrain
                 lakeTop = Math.Max(groundY, (int)Math.Floor(seaLevel + Fit(lake)));
             }
 
-            return (groundY, lakeTop);
+            return (groundY, lakeTop, fjord);
         }
 
-        /// <summary>Simulated height above sea level in blocks to world blocks above sea level: scaled to the world's height, peaks eased under the top.</summary>
+        /// <summary>
+        /// The game's mean temperature at sea level at a block position, in °C, from its climate map (for
+        /// <see cref="Glaciers"/>; read a few cells around the point so the climate generator's smoothing has room).
+        /// </summary>
+        private double SeaLevelTemperature(double x, double z)
+        {
+            int scale = TerraGenConfig.climateMapScale;
+            int cx = (int)Math.Floor(x / scale);
+            int cz = (int)Math.Floor(z / scale);
+            int[] values = noiseSets.Value.ClimateGen.GenLayer(cx - 2, cz - 2, 5, 5);
+            int temperature = (values[12] >> 16) & 0xFF;
+            return Vintagestory.API.Common.Climate.GetScaledAdjustedTemperatureFloat(temperature, 0);
+        }
+
+        /// <summary>
+        /// Simulated height above sea level in blocks to world blocks above sea level: stretched on worlds with taller
+        /// land (see <see cref="Relief"/>), scaled to the world's height, peaks eased under the top.
+        /// </summary>
         private double Fit(double height)
         {
-            double h = height * verticalScale;
+            double h = (tallLand ? Relief.Stretch(height) : height) * verticalScale;
             double room = mapSizeY - Headroom - seaLevel;
             double knee = KneeShare * room;
             if (h <= knee)

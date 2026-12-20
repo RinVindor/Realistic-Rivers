@@ -338,6 +338,15 @@ namespace RealisticRivers.Landscape
             return 0.6 * level + features + bends;
         }
 
+        /// <summary>
+        /// A plate's crust, as <see cref="Raw"/> weighs it: 1 for continental, -1 for oceanic, with a short smooth step
+        /// between for plates near the threshold.
+        /// </summary>
+        internal double Crust(int cellX, int cellZ)
+        {
+            return allLand ? 1 : Math.Tanh(6 * (Score(cellX, cellZ) - plateThreshold));
+        }
+
         /// <summary>A plate's crust score: above the threshold it is continental.</summary>
         private double Score(int cellX, int cellZ)
         {

@@ -89,6 +89,21 @@ namespace RealisticRivers.Landscape
         /// <summary>Length scale of the finer shift, in blocks.</summary>
         public const double FineWarpWavelength = 300;
 
+        /// <summary>
+        /// Depth below sea level, in blocks, from which wide-layer land carved by glaciers is taken as a fjord: sea that
+        /// reaches inland along the drowned valley (see <see cref="ShapedWithFjords"/>).
+        /// </summary>
+        public const float FjordDepth = 1;
+
+        /// <summary>
+        /// Share of the tile layer's detail taken away on thick sediment (see <see cref="Sediment"/>): fans and
+        /// floodplains are smooth, not dissected like the hills around them.
+        /// </summary>
+        public const double SedimentSmoothing = 0.85;
+
+        /// <summary>Sediment thickness, in blocks, from which the tile detail on it is smoothed the full <see cref="SedimentSmoothing"/>.</summary>
+        public const double SmoothDepth = 4;
+
         /// <summary>Wide windows and tiles kept in memory.</summary>
         private const int WindowCapacity = 12;
 
@@ -131,9 +146,26 @@ namespace RealisticRivers.Landscape
         /// The sea from the plates, on worlds that use it (see <see cref="Continents"/>): the land then rises at its
         /// rate, slower deep inside continents (<see cref="Continents.UpliftShareAt"/>). Null gives the plates' rate everywhere, as on worlds made before 0.9.21.
         /// </param>
-        public LandscapeWorld(int seed, double landformScale, SeaMask seaMask, int pace = 1, bool dryLand = false, bool valleys = false, Continents continents = null)
+        /// <param name="bedrock">
+        /// How hard the rock is, from the plates (see <see cref="Landscape.Bedrock"/>), so streams cut deep into soft rock
+        /// and leave hard rock standing. Null gives the rock of worlds made before 0.9.22: hardness from plain noise.
+        /// </param>
+        /// <param name="glaciers">
+        /// Where the ice-age glaciers were (see <see cref="Landscape.Glaciers"/>): they carve U-shaped valleys in cold
+        /// mountains, and below sea level where they reach the sea, which floods those valleys as fjords. Null gives the
+        /// land of worlds made before 0.9.23: no glaciers.
+        /// </param>
+        /// <param name="sediment">
+        /// Rivers lay down the sediment they carry out of the mountains (see <see cref="Landscape.Sediment"/>): alluvial
+        /// fans where streams leave their ranges, valley floors filled flat with alluvium in the lowlands, and terraces
+        /// where rivers have cut back down into their fill. False gives the land of worlds made before 0.9.25.
+        /// </param>
+        public LandscapeWorld(int seed, double landformScale, SeaMask seaMask, int pace = 1, bool dryLand = false, bool valleys = false, Continents continents = null, Bedrock bedrock = null, Glaciers glaciers = null, bool sediment = false)
         {
+            Sediment = sediment;
+            Glaciers = glaciers;
             this.continents = continents;
+            Bedrock = bedrock;
             this.seed = seed;
             Valleys = valleys;
             this.pace = Math.Max(1, pace);
@@ -156,6 +188,15 @@ namespace RealisticRivers.Landscape
 
         /// <summary>Windows and tiles read back from <see cref="Store"/> instead of being built.</summary>
         public long GridsLoaded => Interlocked.Read(ref gridsLoaded);
+
+        /// <summary>How hard the rock is, or null where it comes from plain noise (see the constructor).</summary>
+        public Bedrock Bedrock { get; }
+
+        /// <summary>Where the ice-age glaciers were, or null where the land has none (see the constructor).</summary>
+        public Glaciers Glaciers { get; }
+
+        /// <summary>Whether rivers lay down sediment (see the constructor).</summary>
+        public bool Sediment { get; }
 
         /// <summary>Whether tile land gets shaped valley floors (see the constructor).</summary>
         public bool Valleys { get; }
@@ -192,6 +233,17 @@ namespace RealisticRivers.Landscape
         /// </summary>
         public (double Ground, double Lake, double Relief) Shaped(double x, double z)
         {
+            (double ground, double lake, double relief, _) = ShapedWithFjords(x, z);
+            return (ground, lake, relief);
+        }
+
+        /// <summary>
+        /// <see cref="Shaped"/>, and how surely the place lies in a fjord, 0 to 1: a valley the ice-age glaciers carved
+        /// below sea level, which the sea fills although the ocean map calls it land. Always 0 without
+        /// <see cref="Glaciers"/>; read the fjord where the ground is also below sea level.
+        /// </summary>
+        public (double Ground, double Lake, double Relief, double Fjord) ShapedWithFjords(double x, double z)
+        {
             if (Valleys)
             {
                 // The grid's valleys and ridges run straight along its rows and diagonals for many cells; reading it at
@@ -204,7 +256,7 @@ namespace RealisticRivers.Landscape
                 z += shiftZ;
             }
 
-            return Blend(x, z, TileCell, TileCore, TileBlend, TileAt, (gx, gz) => Ready(tiles, gx, gz), true);
+            return BlendAll(x, z, TileCell, TileCore, TileBlend, TileAt, (gx, gz) => Ready(tiles, gx, gz), true);
         }
 
         /// <summary>
@@ -258,15 +310,79 @@ namespace RealisticRivers.Landscape
             }
         }
 
+        /// <summary>
+        /// How surely a block position lies in a fjord by the wide layer, 0 to 1: a valley its glaciers carved more than
+        /// <see cref="FjordDepth"/> blocks below sea level. Tiles keep such places as fjord.
+        /// </summary>
+        private double WideFjordAt(double x, double z)
+        {
+            return Glaciers == null ? 0 : WideLayerAt(x, z, g => g.Fjords);
+        }
+
+        /// <summary>
+        /// Thickness of the sediment rivers laid at a block position, in simulated blocks (0 without <see cref="Sediment"/>):
+        /// how much higher an alluvial fan or a filled valley floor stands than the ground under it.
+        /// </summary>
+        public double SedimentAt(double x, double z)
+        {
+            return WideAlluviumAt(x, z);
+        }
+
+        /// <summary>Thickness of the sediment the wide layer laid at a block position, in blocks (0 without <see cref="Sediment"/>).</summary>
+        private double WideAlluviumAt(double x, double z)
+        {
+            return Sediment ? WideLayerAt(x, z, g => g.Alluvium) : 0;
+        }
+
+        /// <summary>A value the wide windows keep at their corners, blended across windows as their heights are (0 where a window has none).</summary>
+        private double WideLayerAt(double x, double z, Func<Grid, float[]> layer)
+        {
+            double span = (double)WideCell * WideCore;
+            double half = WideCell * WideBlend / 2.0;
+            int gx = (int)Math.Floor(x / span);
+            int gz = (int)Math.Floor(z / span);
+            double share = 0;
+            double total = 0;
+            for (int dz = -1; dz <= 1; dz++)
+            {
+                double wz = Weight(z - (gz + dz) * span, span, half);
+                if (wz <= 0)
+                {
+                    continue;
+                }
+
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    double wx = Weight(x - (gx + dx) * span, span, half);
+                    if (wx <= 0)
+                    {
+                        continue;
+                    }
+
+                    Grid g = WindowAt(gx + dx, gz + dz);
+                    float[] values = layer(g);
+                    if (values != null)
+                    {
+                        share += wx * wz * g.Linear(values, (x - g.OriginX) / WideCell, (z - g.OriginZ) / WideCell);
+                    }
+
+                    total += wx * wz;
+                }
+            }
+
+            return total > 0 ? share / total : 0;
+        }
+
         /// <summary>The wide layer's ground height at a block position, in blocks above sea level.</summary>
         public double WideAt(double x, double z)
         {
-            return Blend(x, z, WideCell, WideCore, WideBlend, WindowAt, (gx, gz) => Ready(windows, gx, gz), false).Ground;
+            return BlendAll(x, z, WideCell, WideCore, WideBlend, WindowAt, (gx, gz) => Ready(windows, gx, gz), false).Ground;
         }
 
-        private (double Ground, double Lake, double Relief) Blend(double x, double z, int cell, int core, int blend, Func<int, int, Grid> grid, Func<int, int, bool> ready, bool smooth)
+        private (double Ground, double Lake, double Relief, double Fjord) BlendAll(double x, double z, int cell, int core, int blend, Func<int, int, Grid> grid, Func<int, int, bool> ready, bool smooth)
         {
             double relief = 0;
+            double fjord = 0;
             double span = (double)cell * core;
             double half = cell * blend / 2.0;
             int gx = (int)Math.Floor(x / span);
@@ -308,12 +424,17 @@ namespace RealisticRivers.Landscape
 
                     ground += wx * wz * h;
                     lake += wx * wz * f;
+                    if (smooth && g.Fjords != null)
+                    {
+                        fjord += wx * wz * g.Linear(g.Fjords, lx, lz);
+                    }
+
                     relief += wx * wz * r;
                     total += wx * wz;
                 }
             }
 
-            return (ground / total, lake / total, relief / total);
+            return (ground / total, lake / total, relief / total, fjord / total);
         }
 
         /// <summary>
@@ -384,13 +505,26 @@ namespace RealisticRivers.Landscape
             if (store != null)
             {
                 float[][] stored = store.Load(key, size * size);
-                if (stored != null && (stored.Length == 1 || stored.Length == 2))
+                bool window = kind == "w";
+                if (stored != null && stored.Length >= (Sediment ? 2 : 1) && stored.Length <= (window ? 2 : 3) + (Sediment ? 1 : 0))
                 {
                     Interlocked.Increment(ref gridsLoaded);
-                    int core = kind == "w" ? WideCore : TileCore;
-                    int halo = kind == "w" ? WideHalo : TileHalo;
-                    int cell = kind == "w" ? WideCell : TileCell;
-                    return new Grid(size, ((double)gx * core - halo) * cell, ((double)gz * core - halo) * cell, stored[0], stored.Length == 2 ? stored[1] : null, seed);
+                    int core = window ? WideCore : TileCore;
+                    int halo = window ? WideHalo : TileHalo;
+                    int cell = window ? WideCell : TileCell;
+
+                    // A window keeps its heights and, with glaciers, its fjords; a tile its heights, lake surfaces and fjords.
+                    // With sediment, the sediment's thickness comes last in both.
+                    float[] alluvium = null;
+                    if (Sediment)
+                    {
+                        alluvium = stored[stored.Length - 1];
+                        Array.Resize(ref stored, stored.Length - 1);
+                    }
+
+                    float[] filled = !window && stored.Length >= 2 ? stored[1] : null;
+                    float[] fjords = window ? (stored.Length == 2 ? stored[1] : null) : (stored.Length == 3 ? stored[2] : null);
+                    return new Grid(size, ((double)gx * core - halo) * cell, ((double)gz * core - halo) * cell, stored[0], filled, seed, fjords, alluvium);
                 }
             }
 
@@ -409,7 +543,23 @@ namespace RealisticRivers.Landscape
                 thread.Priority = priority;
             }
 
-            store?.Save(key, grid.Filled == null ? new[] { grid.Heights } : new[] { grid.Heights, grid.Filled });
+            var arrays = new System.Collections.Generic.List<float[]> { grid.Heights };
+            if (grid.Filled != null)
+            {
+                arrays.Add(grid.Filled);
+            }
+
+            if (grid.Fjords != null)
+            {
+                arrays.Add(grid.Fjords);
+            }
+
+            if (Sediment)
+            {
+                arrays.Add(grid.Alluvium ?? new float[size * size]);
+            }
+
+            store?.Save(key, arrays.ToArray());
             return grid;
         }
 
@@ -458,7 +608,13 @@ namespace RealisticRivers.Landscape
                     double bz = originZ + z * WideCell;
                     sim.IsSea[i] = sea[i];
                     sim.Uplift[i] = (float)(UpliftPerStep * plates.UpliftAt(bx, bz) * (continents?.UpliftShareAt(bx, bz) ?? 1));
-                    sim.Erodibility[i] = Erodibility(bx, bz);
+                    sim.Erodibility[i] = Erodibility(bx, bz, false);
+                    if (Glaciers != null)
+                    {
+                        sim.IceLine ??= new float[n * n];
+                        sim.IceLine[i] = Glaciers.IceLineAt(bx, bz);
+                    }
+
                     double rough = ValueNoise.Sample(seed + 5, bx, bz, WideCell * 4) + 0.5 * ValueNoise.Sample(seed + 8, bx, bz, WideCell * 1.7);
                     // Inland, where the land rises slowly, the start is lower too: the little wear there would leave it standing.
                     sim.Heights[i] = sim.IsSea[i] ? SeaFloor : (float)(2 + 40 * rough * (continents?.UpliftShareAt(bx, bz) ?? 1));
@@ -472,9 +628,32 @@ namespace RealisticRivers.Landscape
             }
 
             Run(sim, WideSteps, WideDiffusion, 0.05, 1);
+            float[] fjords = null;
+            if (Glaciers != null)
+            {
+                fjords = new float[n * n];
+                for (int i = 0; i < fjords.Length; i++)
+                {
+                    fjords[i] = !sim.IsSea[i] && sim.Heights[i] < -FjordDepth ? 1 : 0;
+                }
+            }
+
+            float[] alluvium = null;
+            if (Sediment)
+            {
+                // Rivers grade to the sea's surface in fjords as at the sea.
+                var water = new bool[n * n];
+                for (int i = 0; i < water.Length; i++)
+                {
+                    water[i] = sim.IsSea[i] || (fjords != null && fjords[i] > 0);
+                }
+
+                alluvium = Landscape.Sediment.Deposit(n, n, WideCell, sim.Heights, sim.Uplift, water, sim.Pinned, Incision);
+            }
+
             Interlocked.Increment(ref windowsBuilt);
             Interlocked.Add(ref windowMilliseconds, clock.ElapsedMilliseconds);
-            return new Grid(n, originX, originZ, sim.Heights, null, seed);
+            return new Grid(n, originX, originZ, sim.Heights, null, seed, fjords, alluvium);
         }
 
         private Grid BuildTile(int tx, int tz)
@@ -484,6 +663,8 @@ namespace RealisticRivers.Landscape
             double originX = ((double)tx * TileCore - TileHalo) * TileCell;
             double originZ = ((double)tz * TileCore - TileHalo) * TileCell;
             var wide = new float[n * n];
+            var fjord = new bool[n * n];
+            float[] alluvium = Sediment ? new float[n * n] : null;
             var sim = new LandscapeSimulation(n, n, TileCell);
             bool[] sea = seaMask(originX, originZ, TileCell, n);
             for (int z = 0; z < n; z++)
@@ -494,10 +675,23 @@ namespace RealisticRivers.Landscape
                     double bx = originX + x * TileCell;
                     double bz = originZ + z * TileCell;
                     wide[i] = (float)WideAt(bx, bz);
+                    if (alluvium != null && !sea[i])
+                    {
+                        alluvium[i] = (float)WideAlluviumAt(bx, bz);
+                    }
+                    // The wide layer's glaciers carved this below sea level: the tile keeps the fjord's floor as the wide
+                    // layer made it, and streams run into it as into the sea.
+                    double fjordShare = Glaciers == null || sea[i] ? 0 : WideFjordAt(bx, bz);
+                    fjord[i] = wide[i] < 0 && fjordShare > 0;
                     sim.IsSea[i] = sea[i];
                     sim.Uplift[i] = (float)(UpliftPerStep * plates.UpliftAt(bx, bz) * (continents?.UpliftShareAt(bx, bz) ?? 1));
-                    sim.Erodibility[i] = Erodibility(bx, bz);
-                    if (DryLand && !sea[i])
+                    sim.Erodibility[i] = Erodibility(bx, bz, true);
+                    if (Glaciers != null)
+                    {
+                        sim.IceLine ??= new float[n * n];
+                        sim.IceLine[i] = Glaciers.IceLineAt(bx, bz);
+                    }
+                    if (DryLand && !sea[i] && !fjord[i])
                     {
                         wide[i] = Math.Max(wide[i], DryLandFloor);
                     }
@@ -519,7 +713,12 @@ namespace RealisticRivers.Landscape
                     double rough = 25 * (0.3 + Math.Min(3, slope / 10));
                     double noise = ValueNoise.Sample(seed + 6, bx, bz, 512) - 0.5 + 0.5 * (ValueNoise.Sample(seed + 7, bx, bz, 192) - 0.5);
                     sim.Heights[i] = sim.IsSea[i] ? SeaFloor : (float)(wide[i] + rough * noise);
-                    if (!sim.IsSea[i] && (x == 0 || z == 0 || x == n - 1 || z == n - 1))
+                    if (fjord[i])
+                    {
+                        sim.Pinned[i] = true;
+                        sim.Heights[i] = wide[i];
+                    }
+                    else if (!sim.IsSea[i] && (x == 0 || z == 0 || x == n - 1 || z == n - 1))
                     {
                         sim.Pinned[i] = true;
                         sim.Heights[i] = wide[i];
@@ -529,21 +728,111 @@ namespace RealisticRivers.Landscape
 
             Run(sim, TileSteps, TileDiffusion, 0.05, pace);
 
+            // The tile's own glaciers carve too: valleys they filled with ice may end below sea level (see below).
+            bool[] iced = Glaciers == null ? null : new bool[n * n];
+            for (int i = 0; iced != null && i < n * n; i++)
+            {
+                iced[i] = sim.Ice[i] > 0;
+            }
+
             // Keep the wide layer's shape and take only the finer detail from the tile run, so tiles agree with each other.
             float[] coarse = BoxBlur(sim.Heights, n, DetailCells);
             for (int i = 0; i < n * n; i++)
             {
-                if (!sim.IsSea[i])
+                if (!sim.IsSea[i] && !fjord[i])
                 {
-                    sim.Heights[i] = wide[i] + (sim.Heights[i] - coarse[i]);
+                    // Sediment lies smooth: fans and filled valley floors keep little of the hills' detail.
+                    float detail = sim.Heights[i] - coarse[i];
+                    if (alluvium != null && alluvium[i] > 0)
+                    {
+                        detail *= (float)(1 - SedimentSmoothing * Math.Min(1, alluvium[i] / SmoothDepth));
+                    }
+
+                    sim.Heights[i] = wide[i] + detail;
                 }
             }
 
             Array.Clear(sim.Uplift);
+            sim.IceLine = null;
+
+            // Fjords are held through the settling steps, or they would silt up like lakes to their lowest rim.
+            float[] fjords = Glaciers == null ? null : Drown(sim, n, fjord, iced);
             Run(sim, SettleSteps, TileDiffusion, 0.3, pace);
+            for (int i = 0; fjords != null && i < n * n; i++)
+            {
+                if (!sim.IsSea[i])
+                {
+                    sim.Heights[i] = fjords[i] > 0 ? Math.Max(sim.Heights[i], SeaFloor) : Math.Max(sim.Heights[i], 0);
+                }
+            }
+
             Interlocked.Increment(ref tilesBuilt);
             Interlocked.Add(ref tileMilliseconds, clock.ElapsedMilliseconds);
-            return new Grid(n, originX, originZ, sim.Heights, sim.Filled, seed);
+            return new Grid(n, originX, originZ, sim.Heights, sim.Filled, seed, fjords, alluvium);
+        }
+
+        /// <summary>
+        /// Floods a tile's glacial valleys: land below sea level that the wide layer made fjord, or that lay under the
+        /// tile's ice and ended below sea level, and that the sea reaches through such land, is fjord. All other land
+        /// is to be kept at or above sea level, as the dry land of every own-terrain world is read anyway (land the
+        /// tile's detail left a little below sea level beside a fjord would otherwise read as part of it). Fjord corners
+        /// are pinned: their floor is held as it is.
+        /// </summary>
+        /// <returns>1 at fjord corners, else 0.</returns>
+        private static float[] Drown(LandscapeSimulation sim, int n, bool[] fjord, bool[] iced)
+        {
+            var result = new float[n * n];
+            var queue = new System.Collections.Generic.Queue<int>();
+            bool Candidate(int i) => !sim.IsSea[i] && (fjord[i] || (iced[i] && sim.Heights[i] < -FjordDepth));
+            for (int i = 0; i < n * n; i++)
+            {
+                if (sim.IsSea[i] || (fjord[i] && sim.Heights[i] < 0))
+                {
+                    queue.Enqueue(i);
+                    result[i] = sim.IsSea[i] ? 0 : 1;
+                }
+            }
+
+            var seen = new bool[n * n];
+            foreach (int i in queue)
+            {
+                seen[i] = true;
+            }
+
+            while (queue.Count > 0)
+            {
+                int i = queue.Dequeue();
+                int x = i % n;
+                int z = i / n;
+                for (int d = 0; d < 4; d++)
+                {
+                    int nx = x + (d == 0 ? 1 : d == 1 ? -1 : 0);
+                    int nz = z + (d == 2 ? 1 : d == 3 ? -1 : 0);
+                    if (nx < 0 || nz < 0 || nx >= n || nz >= n)
+                    {
+                        continue;
+                    }
+
+                    int k = nz * n + nx;
+                    if (!seen[k] && Candidate(k))
+                    {
+                        seen[k] = true;
+                        result[k] = 1;
+                        queue.Enqueue(k);
+                    }
+                }
+            }
+
+            for (int i = 0; i < n * n; i++)
+            {
+                if (result[i] > 0)
+                {
+                    sim.Pinned[i] = true;
+                    sim.Heights[i] = Math.Max(sim.Heights[i], SeaFloor);
+                }
+            }
+
+            return result;
         }
 
         /// <summary>Runs a simulation for the given number of original steps, at this world's pace.</summary>
@@ -562,8 +851,14 @@ namespace RealisticRivers.Landscape
             sim.Run((steps + pace - 1) / pace, Incision * pace, diffusion * pace, silting, SeaFloor);
         }
 
-        private float Erodibility(double x, double z)
+        /// <summary>The rock's erodibility at a block position; <paramref name="fine"/> on grids fine enough to resolve fold bands.</summary>
+        private float Erodibility(double x, double z, bool fine)
         {
+            if (Bedrock != null)
+            {
+                return Bedrock.ErodibilityAt(x, z, fine);
+            }
+
             return (float)(0.6 + 0.8 * ValueNoise.Sample(seed + 77, x, z, 6000));
         }
 
@@ -617,14 +912,16 @@ namespace RealisticRivers.Landscape
         {
             private readonly Lazy<ValleyNetwork> valleys;
 
-            public Grid(int size, double originX, double originZ, float[] heights, float[] filled, int seed)
+            public Grid(int size, double originX, double originZ, float[] heights, float[] filled, int seed, float[] fjords = null, float[] alluvium = null)
             {
+                Fjords = fjords;
+                Alluvium = alluvium;
                 Size = size;
                 OriginX = originX;
                 OriginZ = originZ;
                 Heights = heights;
                 Filled = filled;
-                valleys = new Lazy<ValleyNetwork>(() => ValleyNetwork.Build(size, TileCell, heights, filled, SeaFloor, (x, z) => Smooth(heights, x, z), originX, originZ, seed), LazyThreadSafetyMode.ExecutionAndPublication);
+                valleys = new Lazy<ValleyNetwork>(() => ValleyNetwork.Build(size, TileCell, heights, filled, SeaFloor, (x, z) => Smooth(heights, x, z), originX, originZ, seed, alluvium), LazyThreadSafetyMode.ExecutionAndPublication);
             }
 
             /// <summary>The square's streams, traced on first use (tiles only: wide windows are never shaped).</summary>
@@ -639,6 +936,12 @@ namespace RealisticRivers.Landscape
             public float[] Heights { get; }
 
             public float[] Filled { get; }
+
+            /// <summary>With glaciers: 1 at corners that are fjord (see <see cref="ShapedWithFjords"/>), else 0.</summary>
+            public float[] Fjords { get; }
+
+            /// <summary>With sediment: thickness of the sediment rivers laid at each corner, in blocks (tiles keep the wide layer's).</summary>
+            public float[] Alluvium { get; }
 
             public double Linear(float[] values, double x, double z)
             {

@@ -228,7 +228,8 @@ namespace RealisticRivers.Terrain
                     ? OceanWarp.At(region.OceanMap, chunkX / chunksPerRegion * regionSize, chunkZ / chunksPerRegion * regionSize, regionSize, x, z, land.Seed)
                     : ocean.At(fx, fz);
                 float oceanBlocks = oceanValue * oceanBlocksPerUnit;
-                (heights[i], lakeTops[i]) = land.Column(x, z, oceanBlocks);
+                bool fjord;
+                (heights[i], lakeTops[i], fjord) = land.Column(x, z, oceanBlocks);
                 if (storyAreas.Length > 0)
                 {
                     // Story locations stand on land the game forced there, so their level comes from the land with no ocean.
@@ -243,7 +244,7 @@ namespace RealisticRivers.Terrain
 
                 // Same rules as the game's terrain step: salt water where the ocean map is above one block, lake ice on
                 // fresh water where the climate at sea level is below the game's freezing temperature for new water.
-                salt[i] = oceanBlocks > 1f;
+                salt[i] = oceanBlocks > 1f || fjord;
                 if (!salt[i] && heights[i] < seaLevel - 1)
                 {
                     int temperature = (climate.ColorAt(fx, fz) >> 16) & 0xFF;

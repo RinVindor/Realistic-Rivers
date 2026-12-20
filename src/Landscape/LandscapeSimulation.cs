@@ -32,6 +32,43 @@ namespace RealisticRivers.Landscape
         /// <summary>Distance, in blocks, that slopes in the incision rate are measured over.</summary>
         public const double SlopeLength = 64;
 
+        /// <summary>Glacial erosion rate, as <c>incision</c> is for streams, as a multiple of the stream rate (see <see cref="IceLine"/>).</summary>
+        public const double IceIncision = 2.5;
+
+        /// <summary>
+        /// Ice flux, in km² of ice per step, from which ice is a valley glacier that cuts its bed and spreads across its
+        /// valley. Thinner ice (the snowfields and ice caps on summits and high slopes) barely moves and wears little: it
+        /// leaves the work there to streams and creep, so the peaks between glaciers keep standing.
+        /// </summary>
+        public const double GlacierKm2 = 0.5;
+
+        /// <summary>Height above (below) the equilibrium line, in blocks, at which a cell gains (loses) a full cell of ice each step.</summary>
+        public const double BalanceRange = 30;
+
+        /// <summary>Most ice a cell gains each step high above the equilibrium line, in cells' worth.</summary>
+        public const double MostGain = 2;
+
+        /// <summary>Most ice a cell loses each step below the equilibrium line, in cells' worth, as a multiple of one cell's worth.</summary>
+        public const double MostMelt = 0.5;
+
+        /// <summary>Ice thickness, in blocks, of a glacier fed by 1 km² of ice.</summary>
+        public const double IceThickness = 14;
+
+        /// <summary>How thickness grows with the ice feeding a glacier: as its flux to this power.</summary>
+        public const double ThicknessExponent = 0.3;
+
+        /// <summary>Ice floats, and stops cutting its bed, in water deeper than this share of its thickness.</summary>
+        public const double FloatShare = 0.9;
+
+        /// <summary>Fall of the ice surface away from a glacier's centre line, in blocks per block: sets how far the ice spreads across its valley.</summary>
+        public const double IceSurfaceSlope = 0.05;
+
+        /// <summary>Share of its height above the glacier's bed that ice-covered valley side loses each step, under full ice (the valley widens into a U).</summary>
+        public const double SideWear = 0.004;
+
+        /// <summary>Ice cover, in blocks, under which a valley side wears at the full <see cref="SideWear"/>.</summary>
+        public const double FullWearCover = 12;
+
         private static readonly double Sqrt2 = Math.Sqrt(2);
 
         public LandscapeSimulation(int width, int height, double cellBlocks)
@@ -69,6 +106,25 @@ namespace RealisticRivers.Landscape
 
         /// <summary>Cells whose height is held as given (the edges of a tile, set from the coarse layer); water leaves the grid there too.</summary>
         public bool[] Pinned { get; }
+
+        /// <summary>
+        /// The ice age's equilibrium line at each cell, in blocks above sea level, or null for no glaciers. Above it snow
+        /// builds up into ice that flows down the valleys (by the same routes as water) until it has melted away below
+        /// the line. A glacier cuts its bed faster than a stream and, unlike a stream, below the level it flows into, so
+        /// glaciers that reach the sea carve their valleys below sea level (fjords, once the sea floods them); the ice
+        /// also spreads across its valley and wears the sides back, widening the valley into a U with a broad floor.
+        /// </summary>
+        /// <remarks>
+        /// The glacier as ice flux routed down the valleys from the mass balance above and below the equilibrium line,
+        /// cutting its bed by a stream-power-like law, follows the simplified glacial erosion models of Braun, Zwartz
+        /// and Tomkin (1999), Annals of Glaciology 28, 282-290, and Deal and Prasicek (2021), Geophysical Research Letters
+        /// 48(1), e2020GL089263; U-shaped valleys growing as ice wears the valley sides: Harbor (1992), GSA Bulletin
+        /// 104(10), 1364-1375. The rates are tuned for game heights on previews, not taken from the sources.
+        /// </remarks>
+        public float[] IceLine { get; set; }
+
+        /// <summary>Thickness of the ice over each cell at the end of <see cref="Run"/>, in blocks (0 where there was none, and with no <see cref="IceLine"/>).</summary>
+        public float[] Ice { get; private set; }
 
         /// <summary>Heights with lakes filled to their spill level, after <see cref="Run"/>.</summary>
         public float[] Filled { get; private set; }
@@ -114,11 +170,20 @@ namespace RealisticRivers.Landscape
             var order = new int[count];
             var area = new double[count];
             var buffers = new FlowRouting.RoutingBuffers();
+            bool glaciers = IceLine != null && AnyIce(Heights, IceLine, outlet, Uplift, steps);
+            float[] iceFlux = glaciers ? new float[count] : null;
+            float[] iceSurface = glaciers ? new float[count] : null;
+            float[] iceBed = glaciers ? new float[count] : null;
+            float[] iceTop = glaciers ? new float[count] : null;
             for (int step = 0; step < steps; step++)
             {
                 FlowRouting.Route(Width, Height, Heights, outlet, false, null, filled, receivers, order, buffers);
                 ScatterReceivers(step, outlet, filled, receivers);
                 FlowRouting.Accumulate(receivers, order, ownArea, area);
+                if (glaciers)
+                {
+                    FlowIce(outlet, receivers, order, cellKm2, iceFlux);
+                }
 
                 for (int i = 0; i < count; i++)
                 {
@@ -133,7 +198,7 @@ namespace RealisticRivers.Landscape
                 {
                     int cell = order[k];
                     int receiver = receivers[cell];
-                    if (receiver == FlowRouting.NoReceiver || outlet[cell])
+                    if (receiver == FlowRouting.NoReceiver || outlet[cell] || (glaciers && iceFlux[cell] >= GlacierKm2))
                     {
                         continue;
                     }
@@ -148,7 +213,7 @@ namespace RealisticRivers.Landscape
                     // Base level is the receiver's ground, or the water surface of the lake it drains into.
                     // Rivers cut down to the sea's surface, not its floor: land beside the sea never wears below sea level.
                     float below = Math.Max(Heights[receiver], filled[receiver]);
-                    if (IsSea[receiver])
+                    if (IsSea[receiver] || (glaciers && below < 0))
                     {
                         below = Math.Max(below, 0);
                     }
@@ -164,16 +229,211 @@ namespace RealisticRivers.Landscape
                     Heights[cell] = (float)((Heights[cell] + factor * below) / (1 + factor));
                 }
 
+                if (glaciers)
+                {
+                    CarveIce(outlet, receivers, order, iceFlux, iceSurface, iceBed, iceTop, incision * IceIncision, slopeCells, seaFloor);
+                }
+
                 if (diffusion > 0)
                 {
                     Diffuse(outlet, laplace, (float)diffusion);
                 }
             }
 
+            if (glaciers)
+            {
+                Ice = new float[count];
+                for (int i = 0; i < count; i++)
+                {
+                    Ice[i] = Math.Max(0, iceSurface[i] - Heights[i]);
+                }
+            }
+            else
+            {
+                Ice = new float[count];
+            }
+
             FlowRouting.Route(Width, Height, Heights, outlet, false, null, filled, receivers, order, buffers);
             Filled = filled;
             Receivers = receivers;
             DrainageKm2 = FlowRouting.Accumulate(receivers, order, ownArea, area);
+        }
+
+        /// <summary>
+        /// Whether any land cell can ever reach its equilibrium line in the steps given (so glaciers can form at all);
+        /// in warm places the glacier work is skipped entirely.
+        /// </summary>
+        private static bool AnyIce(float[] heights, float[] iceLine, bool[] outlet, float[] uplift, int steps)
+        {
+            for (int i = 0; i < heights.Length; i++)
+            {
+                if (!outlet[i] && iceLine[i] < Glaciers.NoIce && heights[i] + uplift[i] * steps > iceLine[i])
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Routes ice down the valleys: each cell gains ice above its equilibrium line and loses it below, in cells' worth
+        /// (km²) of ice per step, and passes what is left to the cell it drains into. Upstream cells first.
+        /// </summary>
+        private void FlowIce(bool[] outlet, int[] receivers, int[] order, double cellKm2, float[] flux)
+        {
+            Array.Clear(flux);
+            for (int k = order.Length - 1; k >= 0; k--)
+            {
+                int cell = order[k];
+                if (outlet[cell])
+                {
+                    flux[cell] = 0;
+                    continue;
+                }
+
+                double balance = Math.Clamp((Heights[cell] - IceLine[cell]) / BalanceRange, -MostMelt, MostGain);
+                float ice = (float)Math.Max(0, flux[cell] + balance * cellKm2);
+                flux[cell] = ice;
+                int receiver = receivers[cell];
+                if (ice > 0 && receiver != FlowRouting.NoReceiver && !outlet[receiver])
+                {
+                    flux[receiver] += ice;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Glacial erosion for one step: glaciers cut their beds towards the ground they flow onto (the sea floor too,
+        /// below sea level), and the ice that spreads across each valley wears its sides down towards the glacier's bed.
+        /// </summary>
+        private void CarveIce(bool[] outlet, int[] receivers, int[] order, float[] flux, float[] surface, float[] bed, float[] top, double rate, double slopeCells, float seaFloor)
+        {
+            int count = Heights.Length;
+            for (int i = 0; i < count; i++)
+            {
+                if (flux[i] >= GlacierKm2)
+                {
+                    surface[i] = Heights[i] + (float)(IceThickness * Math.Pow(flux[i], ThicknessExponent));
+                    bed[i] = Heights[i];
+                    top[i] = surface[i];
+                }
+                else
+                {
+                    surface[i] = float.MinValue;
+                    bed[i] = Heights[i];
+                    top[i] = Heights[i];
+                }
+            }
+
+            // The ice surface falls away from each glacier's centre; it spreads over cells it stands above, but not past
+            // a ridge higher than itself.
+            float fall = (float)(IceSurfaceSlope * CellBlocks);
+            for (int round = 0; round < 2; round++)
+            {
+                SpreadIce(surface, bed, top, outlet, fall, true);
+                SpreadIce(surface, bed, top, outlet, fall, false);
+            }
+
+            // Glacier beds, downstream first: an implicit cut towards the ground below, not held at the sea's surface.
+            for (int k = 0; k < count; k++)
+            {
+                int cell = order[k];
+                int receiver = receivers[cell];
+                if (flux[cell] < GlacierKm2 || receiver == FlowRouting.NoReceiver || outlet[cell])
+                {
+                    continue;
+                }
+
+                // Ice floats off its bed in water deeper than about nine tenths of its thickness, and stops cutting there.
+                double thickness = IceThickness * Math.Pow(flux[cell], ThicknessExponent);
+                float below = Math.Max(Heights[receiver], Math.Max(seaFloor, (float)(-FloatShare * thickness)));
+                if (Heights[cell] <= below)
+                {
+                    continue;
+                }
+
+                bool diagonal = cell % Width != receiver % Width && cell / Width != receiver / Width;
+                double distance = diagonal ? Sqrt2 : 1.0;
+                double factor = rate * Erodibility[cell] * Math.Sqrt(flux[cell]) / (distance * slopeCells);
+                Heights[cell] = (float)((Heights[cell] + factor * below) / (1 + factor));
+            }
+
+            // Valley sides under the spreading ice wear down towards the bed of the glacier that covers them.
+            for (int i = 0; i < count; i++)
+            {
+                if (outlet[i] || flux[i] >= GlacierKm2)
+                {
+                    continue;
+                }
+
+                // Sides wear back towards a parabola across the valley, from the glacier's bed at its centre to its ice
+                // surface where the ice ends (the classic cross-section of a glaciated valley): a flat floor that rises
+                // ever more steeply into the walls. Only the trough is worn, so a fjord is a narrow arm of the sea between
+                // walls, not drowned land all around.
+                float cover = surface[i] - Heights[i];
+                if (cover <= 0)
+                {
+                    continue;
+                }
+
+                float thickness = top[i] - bed[i];
+                float across = top[i] - surface[i];
+                float floor = bed[i] + across * across / Math.Max(1, thickness);
+                if (Heights[i] <= floor)
+                {
+                    continue;
+                }
+
+                double wear = SideWear * Math.Min(1.5, Erodibility[i]) * Math.Min(1, cover / FullWearCover);
+                Heights[i] -= (float)(wear * (Heights[i] - floor));
+            }
+        }
+
+        /// <summary>
+        /// One sweep of the ice surface across the grid (forward: from the top left; otherwise from the bottom right):
+        /// a cell takes a neighbour's surface less the fall over the distance, and that glacier's bed and centre surface, where that stands
+        /// higher than its own surface and its ground.
+        /// </summary>
+        private void SpreadIce(float[] surface, float[] bed, float[] top, bool[] outlet, float fall, bool forward)
+        {
+            float diagonalFall = fall * (float)Sqrt2;
+            int step = forward ? 1 : -1;
+            int startZ = forward ? 0 : Height - 1;
+            int startX = forward ? 0 : Width - 1;
+            for (int zi = 0, z = startZ; zi < Height; zi++, z += step)
+            {
+                for (int xi = 0, x = startX; xi < Width; xi++, x += step)
+                {
+                    int i = z * Width + x;
+                    if (outlet[i])
+                    {
+                        continue;
+                    }
+
+                    Take(i, x - step, z, fall);
+                    Take(i, x - step, z - step, diagonalFall);
+                    Take(i, x, z - step, fall);
+                    Take(i, x + step, z - step, diagonalFall);
+                }
+            }
+
+            void Take(int i, int nx, int nz, float drop)
+            {
+                if (nx < 0 || nz < 0 || nx >= Width || nz >= Height)
+                {
+                    return;
+                }
+
+                int n = nz * Width + nx;
+                float candidate = surface[n] - drop;
+                if (candidate > surface[i] && candidate > Heights[i])
+                {
+                    surface[i] = candidate;
+                    bed[i] = bed[n];
+                    top[i] = top[n];
+                }
+            }
         }
 
         /// <summary>Drainage area raised to <see cref="AreaExponent"/>; a square root for the usual m = 0.5, which is far cheaper than a general power.</summary>
