@@ -167,6 +167,16 @@ namespace RealisticRivers.Planner
                 return;
             }
 
+            if (string.Equals(targets[index], WorldMapTarget, StringComparison.OrdinalIgnoreCase))
+            {
+                EntityPos spawn = sapi.World.DefaultSpawnPosition;
+                var export = new WorldMapExport(sapi, autoTest.WorldMapRadius, false,
+                    message => sapi.Logger.Notification("[realisticrivers] {0}", message),
+                    () => NextAutoTest(autoTest, targets, index, x, z));
+                export.Start(x, z, spawn?.XYZ);
+                return;
+            }
+
             if (string.Equals(targets[index], TerrainTarget, StringComparison.OrdinalIgnoreCase))
             {
                 var terrainRun = new TerrainTestRun(this, sapi, autoTest.RadiusChunks,
@@ -185,6 +195,9 @@ namespace RealisticRivers.Planner
 
         /// <summary>Automatic test target that checks the land itself (see <see cref="TerrainTestRun"/>).</summary>
         public const string TerrainTarget = "terrain";
+
+        /// <summary>Automatic test target that maps the land already generated (see <see cref="WorldMapExport"/>).</summary>
+        public const string WorldMapTarget = "worldmap";
 
         /// <summary>Automatic test target that turns loaded river water into the game's water (see <see cref="VanillaWater"/>).</summary>
         public const string VanillaWaterTarget = "vanillawater";
