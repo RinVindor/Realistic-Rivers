@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -73,7 +74,7 @@ namespace RealisticRivers.Commands
                     .HandleWith(OnMouth)
                 .EndSubCommand()
                 .BeginSubCommand("goto")
-                    .WithDescription("Teleports you to the nearest mountain summit, plateau, valley floor or fjord shore around you, searching out to this many km (the land there is built first, a few seconds for each new 16 km tile)")
+                    .WithDescription("Teleports you to the nearest mountain summit, plateau, valley floor or fjord shore around you, or (on worlds with coasts shaped by waves) the nearest beach, sea cliff, barrier island, lagoon or estuary, searching out to this many km (the land there is built first, a few seconds for each new 16 km tile)")
                     .RequiresPlayer()
                     .WithArgs(parsers.WordRange("kind", GotoKinds), parsers.OptionalInt("radiusKm", 4))
                     .HandleWith(OnGoto)
@@ -385,11 +386,150 @@ namespace RealisticRivers.Commands
             });
         }
 
-        /// <summary>Kinds of place <c>goto</c> takes you to.</summary>
-        private static readonly string[] GotoKinds = LandformSearch.Names;
+        /// <summary>Coastal landforms <c>goto</c> finds on worlds with coasts shaped by the waves, by the name typed.</summary>
+        private static readonly System.Collections.Generic.Dictionary<string, RealisticRivers.Landscape.Shores.Feature> ShoreKinds = new System.Collections.Generic.Dictionary<string, RealisticRivers.Landscape.Shores.Feature>
+        {
+            ["beach"] = RealisticRivers.Landscape.Shores.Feature.Beach,
+            ["cliff"] = RealisticRivers.Landscape.Shores.Feature.Cliff,
+            ["barrier"] = RealisticRivers.Landscape.Shores.Feature.Barrier,
+            ["lagoon"] = RealisticRivers.Landscape.Shores.Feature.Lagoon,
+            ["estuary"] = RealisticRivers.Landscape.Shores.Feature.Estuary,
+        };
+
+        /// <summary>Kinds of place <c>goto</c> takes you to (declared after the shore kinds it lists, which must exist first).</summary>
+        private static readonly string[] GotoKinds = LandformSearch.Names.Concat(ShoreKinds.Keys).ToArray();
+
+        /// <summary>Most coastal points a shore search looks at closely before giving up.</summary>
+        private const int ShoreChecks = 400;
 
         /// <summary>Grid spacing of the <c>goto</c> search, in blocks.</summary>
         private const int GotoStep = 64;
+
+        /// <summary>
+        /// Finds the nearest coastal landform of a kind: first the coast itself on a coarse grid, then a close look around
+        /// its points nearest first, so the shore is built only along the coast that is searched.
+        /// </summary>
+        private TextCommandResult GotoShore(TextCommandCallingArgs args, IServerPlayer player, string kindName, RealisticRivers.Landscape.Shores.Feature wanted)
+        {
+            if (!(planner.Ground is RealisticRivers.Terrain.OwnLandGround own) || own.Land.Shores == null)
+            {
+                return TextCommandResult.Error("This world's coasts are not shaped by the waves: that needs the mod's own terrain with continents from the plates, on worlds whose river settings were locked from 0.9.26 on.");
+            }
+
+            int radius = Math.Clamp((int)args[1], 1, 16) * 1000;
+            int groupId = args.Caller.FromChatGroupId;
+            BlockPos pos = args.Caller.Pos.AsBlockPos;
+            Vec3d target = null;
+            planner.RunInBackground(() =>
+            {
+                int size = 2 * (radius / GotoStep) + 1;
+                int originX = pos.X - size / 2 * GotoStep;
+                int originZ = pos.Z - size / 2 * GotoStep;
+                own.Prepare(originX, originZ, originX + (size - 1) * GotoStep, originZ + (size - 1) * GotoStep);
+                var wet = new bool[size * size];
+                System.Threading.Tasks.Parallel.For(0, size, z =>
+                {
+                    for (int x = 0; x < size; x++)
+                    {
+                        GroundColumn column = own.At(originX + x * GotoStep, originZ + z * GotoStep);
+                        wet[z * size + x] = column.SaltWater && column.Height < own.SeaLevel;
+                    }
+                });
+
+                var coast = new System.Collections.Generic.List<(double Distance, int X, int Z)>();
+                for (int z = 1; z < size - 1; z++)
+                {
+                    for (int x = 1; x < size - 1; x++)
+                    {
+                        int i = z * size + x;
+                        if (wet[i] != wet[i - 1] || wet[i] != wet[i + 1] || wet[i] != wet[i - size] || wet[i] != wet[i + size])
+                        {
+                            double dx = x - size / 2;
+                            double dz = z - size / 2;
+                            coast.Add((dx * dx + dz * dz, originX + x * GotoStep, originZ + z * GotoStep));
+                        }
+                    }
+                }
+
+                if (coast.Count == 0)
+                {
+                    return $"No coast within {radius / 1000} km of you.";
+                }
+
+                coast.Sort();
+                const int look = 16;
+                int checks = 0;
+                foreach ((double _, int cx, int cz) in coast)
+                {
+                    if (++checks > ShoreChecks)
+                    {
+                        break;
+                    }
+
+                    (int X, int Z, int Ground)? hit = null;
+                    (int X, int Z, int Ground)? dry = null;
+                    for (int dz = -4; dz <= 4 && hit == null; dz++)
+                    {
+                        for (int dx = -4; dx <= 4; dx++)
+                        {
+                            int sx = cx + dx * look;
+                            int sz = cz + dz * look;
+                            (int groundY, RealisticRivers.Landscape.Shores.Feature feature) = own.ShoreAt(sx, sz);
+                            if (feature == wanted)
+                            {
+                                hit = (sx, sz, groundY);
+                                break;
+                            }
+                        }
+                    }
+
+                    if (hit == null)
+                    {
+                        continue;
+                    }
+
+                    // Lagoons and estuaries are water: stand on the nearest dry ground beside them.
+                    (int bx, int bz, int by) = hit.Value;
+                    if (by < own.SeaLevel - 1)
+                    {
+                        for (int r = 1; r <= 12 && dry == null; r++)
+                        {
+                            for (int k = 0; k < 8 * r && dry == null; k++)
+                            {
+                                double angle = Math.PI * 2 * k / (8 * r);
+                                int sx = bx + (int)Math.Round(Math.Cos(angle) * r * 8);
+                                int sz = bz + (int)Math.Round(Math.Sin(angle) * r * 8);
+                                (int groundY, _) = own.ShoreAt(sx, sz);
+                                if (groundY >= own.SeaLevel - 1)
+                                {
+                                    dry = (sx, sz, groundY);
+                                }
+                            }
+                        }
+
+                        if (dry != null)
+                        {
+                            (bx, bz, by) = dry.Value;
+                        }
+                    }
+
+                    target = new Vec3d(bx + 0.5, Math.Max(by, own.SeaLevel - 1) + 2, bz + 0.5);
+                    double distance = Math.Sqrt((double)(bx - pos.X) * (bx - pos.X) + (double)(bz - pos.Z) * (bz - pos.Z));
+                    return $"Teleporting {distance / 1000:0.#} km to a {kindName} at x {bx}, z {bz}, ground y {by}. If the land there is not generated yet it is made as it loads.";
+                }
+
+                return $"No {kindName} found along the {Math.Min(checks, coast.Count)} nearest coast points within {radius / 1000} km of you; try a larger radius (up to 16) or another stretch of coast.";
+            }, message =>
+            {
+                Reply(player, groupId, message);
+                if (target != null)
+                {
+                    player.Entity.TeleportTo(target);
+                }
+            });
+
+            return TextCommandResult.Success($"Looking for a {kindName} within {radius / 1000} km; this can take a minute.");
+        }
 
         private TextCommandResult OnGoto(TextCommandCallingArgs args)
         {
@@ -404,6 +544,11 @@ namespace RealisticRivers.Commands
             if (player?.Entity == null)
             {
                 return TextCommandResult.Error("Run this in game.");
+            }
+
+            if (ShoreKinds.TryGetValue(kindName, out RealisticRivers.Landscape.Shores.Feature shoreKind))
+            {
+                return GotoShore(args, player, kindName, shoreKind);
             }
 
             var kind = (LandformSearch.Kind)Array.IndexOf(LandformSearch.Names, kindName);

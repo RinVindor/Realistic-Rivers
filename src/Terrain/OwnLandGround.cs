@@ -47,8 +47,18 @@ namespace RealisticRivers.Terrain
         public GroundColumn At(int x, int z)
         {
             (float oceanBlocks, int rain) = sampler.SeaAndRain(noiseSets.Value, x, z, WavyCoasts);
-            (int ground, _, bool fjord) = Land.Column(x, z, oceanBlocks);
-            return new GroundColumn(ground, oceanBlocks > 1f || fjord, rain);
+            // Planned without the waves' shores: they change the ground only by a few blocks near the water line, and
+            // reading them would build the shore of every coast in a tile while it is planned. Rivers are carved into
+            // the shores as the chunks are made, and do not lay water where they meet the sea there.
+            (int ground, _, bool seaWater, _) = Land.Column(x, z, oceanBlocks, shores: false);
+            return new GroundColumn(ground, oceanBlocks > 1f || seaWater, rain);
+        }
+
+        /// <summary>A column's ground with its shore, in blocks, and the coastal landform it is part of (see <see cref="SimulatedLand.ShoreAt"/>).</summary>
+        public (int Ground, Landscape.Shores.Feature Feature) ShoreAt(int x, int z)
+        {
+            (float oceanBlocks, _) = sampler.SeaAndRain(noiseSets.Value, x, z, WavyCoasts);
+            return Land.ShoreAt(x, z, oceanBlocks);
         }
 
         public void Prepare(int minX, int minZ, int maxX, int maxZ)

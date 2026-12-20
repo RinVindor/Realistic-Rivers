@@ -36,6 +36,12 @@ namespace RealisticRivers.Terrain
         private long chunksFilled;
         private bool wavyCoasts;
 
+        /// <summary>
+        /// What the waves laid on the chunk columns filled but not yet given their soil (see <see cref="ShoreMaterialSystem"/>),
+        /// by chunk column; only columns with some sand or shingle are listed.
+        /// </summary>
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<long, Landscape.Shores.Material[]> shoreMaterials = new System.Collections.Concurrent.ConcurrentDictionary<long, Landscape.Shores.Material[]>();
+
         /// <summary>Whether the game's terrain step has been replaced in this world.</summary>
         public bool Active { get; private set; }
 
@@ -213,6 +219,7 @@ namespace RealisticRivers.Terrain
             var lakeTops = new int[ChunkSize * ChunkSize];
             var salt = new bool[ChunkSize * ChunkSize];
             var frozen = new bool[ChunkSize * ChunkSize];
+            Landscape.Shores.Material[] shore = null;
             int lowest = mapSizeY;
             (int X, int Z, int Radius)[] storyAreas = story.Current();
             for (int i = 0; i < heights.Length; i++)
@@ -228,23 +235,31 @@ namespace RealisticRivers.Terrain
                     ? OceanWarp.At(region.OceanMap, chunkX / chunksPerRegion * regionSize, chunkZ / chunksPerRegion * regionSize, regionSize, x, z, land.Seed)
                     : ocean.At(fx, fz);
                 float oceanBlocks = oceanValue * oceanBlocksPerUnit;
-                bool fjord;
-                (heights[i], lakeTops[i], fjord) = land.Column(x, z, oceanBlocks);
+                bool seaWater;
+                Landscape.Shores.Material material;
+                (heights[i], lakeTops[i], seaWater, material) = land.Column(x, z, oceanBlocks);
                 if (storyAreas.Length > 0)
                 {
                     // Story locations stand on land the game forced there, so their level comes from the land with no ocean.
-                    int levelled = StoryAreas.Level(x, z, heights[i], storyAreas, (sx, sz) => land.HeightAt(sx, sz, 0), seaLevel + 2);
+                    int levelled = StoryAreas.Level(x, z, heights[i], storyAreas, (sx, sz) => land.HeightAt(sx, sz, 0, false), seaLevel + 2);
                     if (levelled != heights[i])
                     {
                         heights[i] = levelled;
                         lakeTops[i] = levelled;
+                        material = Landscape.Shores.Material.None;
                     }
                 }
                 lowest = Math.Min(lowest, heights[i]);
 
                 // Same rules as the game's terrain step: salt water where the ocean map is above one block, lake ice on
                 // fresh water where the climate at sea level is below the game's freezing temperature for new water.
-                salt[i] = oceanBlocks > 1f || fjord;
+                salt[i] = oceanBlocks > 1f || seaWater;
+                if (material != Landscape.Shores.Material.None)
+                {
+                    shore ??= new Landscape.Shores.Material[ChunkSize * ChunkSize];
+                    shore[i] = material;
+                }
+
                 if (!salt[i] && heights[i] < seaLevel - 1)
                 {
                     int temperature = (climate.ColorAt(fx, fz) >> 16) & 0xFF;
@@ -297,6 +312,25 @@ namespace RealisticRivers.Terrain
             }
 
             mapChunk.YMax = (ushort)top;
+            if (shore != null)
+            {
+                if (shoreMaterials.Count > 20000)
+                {
+                    // Never taken (the later pass did not run for them): drop them rather than grow without end.
+                    shoreMaterials.Clear();
+                }
+
+                shoreMaterials[((long)chunkX << 32) | (uint)chunkZ] = shore;
+            }
+        }
+
+        /// <summary>
+        /// Takes what the waves laid on a chunk column's columns (indexed z * 32 + x), or null if it has no sand or
+        /// shingle (or was not filled this session).
+        /// </summary>
+        public Landscape.Shores.Material[] TakeShoreMaterials(int chunkX, int chunkZ)
+        {
+            return shoreMaterials.TryRemove(((long)chunkX << 32) | (uint)chunkZ, out Landscape.Shores.Material[] materials) ? materials : null;
         }
 
         private static int ChunkIndex3d(int columnIndex, int y)

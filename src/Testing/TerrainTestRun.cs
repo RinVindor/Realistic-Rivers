@@ -295,6 +295,10 @@ namespace RealisticRivers.Testing
             {
                 Landscape.LandscapeWorld world = own.Land.World;
                 lines.AppendLine($"Simulated land: {world.WindowsBuilt} wide windows built (mean {world.MeanWindowMilliseconds / 1000.0:0.0} s each), {world.TilesBuilt} tiles built (mean {world.MeanTileMilliseconds / 1000.0:0.0} s each).");
+                Landscape.Shores shores = own.Land.Shores;
+                lines.AppendLine(shores == null
+                    ? "Coasts shaped by waves: off in this world."
+                    : $"Coasts shaped by waves: on; {shores.PatchesBuilt} shore patches of 1 km built (mean {shores.MeanPatchMilliseconds / 1000.0:0.00} s each).");
             }
 
             int[] heights = ground.Where(h => h >= 0).ToArray();

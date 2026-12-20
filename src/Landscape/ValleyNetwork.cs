@@ -110,8 +110,12 @@ namespace RealisticRivers.Landscape
         private readonly int[] cellStart;
         private readonly int[] cellSegments;
 
-        private ValleyNetwork(int size, double cell, List<float>[] segments, int[] cellStart, int[] cellSegments)
+        // Drainage area of each line's river, in km².
+        private readonly float[] areas;
+
+        private ValleyNetwork(int size, double cell, List<float>[] segments, List<float> areas, int[] cellStart, int[] cellSegments)
         {
+            this.areas = areas.ToArray();
             this.size = size;
             this.cell = cell;
             ax = segments[0].ToArray();
@@ -290,6 +294,7 @@ namespace RealisticRivers.Landscape
                 segments[k] = new List<float>();
             }
 
+            var areas = new List<float>();
             var touches = new List<(int Cell, int Segment)>();
             for (int i = 0; i < count; i++)
             {
@@ -308,6 +313,7 @@ namespace RealisticRivers.Landscape
                 double floorHere = floorWidth[i];
                 double floorThere = intoWater ? floorHere : floorWidth[r];
                 int segment = segments[0].Count;
+                areas.Add((float)area[i]);
                 segments[0].Add(px[i]);
                 segments[1].Add(pz[i]);
                 segments[2].Add(startH);
@@ -363,7 +369,7 @@ namespace RealisticRivers.Landscape
                 list[start[c] + fill[c]++] = s;
             }
 
-            return new ValleyNetwork(size, cell, segments, start, list);
+            return new ValleyNetwork(size, cell, segments, areas, start, list);
         }
 
         /// <summary>
@@ -427,6 +433,41 @@ namespace RealisticRivers.Landscape
         private static double SideReach(double floorHalfWidth)
         {
             return MinSideReach + SideReachPerFloor * floorHalfWidth;
+        }
+
+        /// <summary>
+        /// The stream line nearest a point among those whose valleys reach it: distance from the line in blocks and the
+        /// stream's drainage area in km², or (<see cref="double.MaxValue"/>, 0) where no valley reaches.
+        /// </summary>
+        /// <param name="x">Position in grid cells.</param>
+        /// <param name="z">Position in grid cells.</param>
+        public (double Distance, double AreaKm2) Nearest(double x, double z)
+        {
+            int cx = Math.Clamp((int)Math.Floor(x), 0, size - 1);
+            int cz = Math.Clamp((int)Math.Floor(z), 0, size - 1);
+            int c = cz * size + cx;
+            double best = double.MaxValue;
+            double bestArea = 0;
+            for (int k = cellStart[c]; k < cellStart[c + 1]; k++)
+            {
+                int s = cellSegments[k];
+                double dx = bx[s] - ax[s];
+                double dz = bz[s] - az[s];
+                double lengthSquared = dx * dx + dz * dz;
+                double t = lengthSquared <= 0 ? 0 : Math.Clamp(((x - ax[s]) * dx + (z - az[s]) * dz) / lengthSquared, 0, 1);
+                double ox = x - (ax[s] + t * dx);
+                double oz = z - (az[s] + t * dz);
+                double distance = Math.Sqrt(ox * ox + oz * oz) * cell;
+
+                // Where lines meet, the larger river's valley wins over a tributary about as near.
+                if (distance - 0.002 * areas[s] < best - 0.002 * bestArea)
+                {
+                    best = distance;
+                    bestArea = areas[s];
+                }
+            }
+
+            return (best, bestArea);
         }
 
         /// <summary>
