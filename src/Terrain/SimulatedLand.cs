@@ -37,6 +37,7 @@ namespace RealisticRivers.Terrain
         private readonly int seaLevel;
         private readonly int mapSizeY;
         private readonly double verticalScale;
+        private readonly bool tallLand;
         private readonly float oceanBlocksPerUnit;
         private readonly ThreadLocal<WorldgenNoiseSet> noiseSets;
         private readonly Continents plateOceans;
@@ -47,8 +48,10 @@ namespace RealisticRivers.Terrain
         /// <param name="valleyFloors">Valleys shaped with floors (see <see cref="Planner.WorldRiverSettings.ValleyFloors"/>).</param>
         /// <param name="plateRock">Rock hardness from the plates (see <see cref="Planner.WorldRiverSettings.PlateRock"/>).</param>
         /// <param name="fjords">Ice-age glaciers and fjords (see <see cref="Planner.WorldRiverSettings.Fjords"/>).</param>
-        public SimulatedLand(VanillaWorldgenSettings settings, int pace, bool oceanCoasts, bool valleyFloors = false, bool plateRock = false, bool fjords = false)
+        /// <param name="tallLand">Higher ground stretched taller (see <see cref="Planner.WorldRiverSettings.TallLand"/>).</param>
+        public SimulatedLand(VanillaWorldgenSettings settings, int pace, bool oceanCoasts, bool valleyFloors = false, bool plateRock = false, bool fjords = false, bool tallLand = false)
         {
+            this.tallLand = tallLand;
             Seed = settings.Seed;
             seaLevel = settings.SeaLevel;
             mapSizeY = settings.MapSizeY;
@@ -59,7 +62,7 @@ namespace RealisticRivers.Terrain
             noiseSets = new ThreadLocal<WorldgenNoiseSet>(() => new WorldgenNoiseSet(settings), false);
             plateOceans = settings.PlateOceans;
             Bedrock bedrock = plateRock ? new Bedrock(new Plates(settings.Seed, settings.LandformScale), settings.PlateOceans, settings.Seed) : null;
-            Glaciers glaciers = fjords ? new Glaciers(SeaLevelTemperature, verticalScale) : null;
+            Glaciers glaciers = fjords ? new Glaciers(SeaLevelTemperature, verticalScale, tallLand) : null;
             World = new LandscapeWorld(settings.Seed, settings.LandformScale, SeaMask, pace, oceanCoasts, valleyFloors, settings.PlateOceans, bedrock, glaciers);
             Pace = pace;
         }
@@ -140,10 +143,13 @@ namespace RealisticRivers.Terrain
             return Vintagestory.API.Common.Climate.GetScaledAdjustedTemperatureFloat(temperature, 0);
         }
 
-        /// <summary>Simulated height above sea level in blocks to world blocks above sea level: scaled to the world's height, peaks eased under the top.</summary>
+        /// <summary>
+        /// Simulated height above sea level in blocks to world blocks above sea level: stretched on worlds with taller
+        /// land (see <see cref="Relief"/>), scaled to the world's height, peaks eased under the top.
+        /// </summary>
         private double Fit(double height)
         {
-            double h = height * verticalScale;
+            double h = (tallLand ? Relief.Stretch(height) : height) * verticalScale;
             double room = mapSizeY - Headroom - seaLevel;
             double knee = KneeShare * room;
             if (h <= knee)
