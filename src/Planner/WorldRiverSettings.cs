@@ -12,7 +12,7 @@ namespace RealisticRivers.Planner
         public const string SaveKey = "realisticrivers:worldsettings";
 
         /// <summary>Layout version of the stored settings.</summary>
-        public const int CurrentVersion = 44;
+        public const int CurrentVersion = 45;
 
         public int Version { get; set; } = CurrentVersion;
 
@@ -512,7 +512,7 @@ namespace RealisticRivers.Planner
                 settings.WavyCoasts = false;
             }
 
-            if (settings.Version < 44)
+            if (settings.Version < 45)
             {
                 // Locked before pools in bends: river beds there keep their even depth.
                 settings.BendPools = false;
