@@ -59,7 +59,11 @@ namespace RealisticRivers.Terrain
         /// <param name="lakes">Lakes above sea level (see <see cref="Planner.WorldRiverSettings.RaisedLakes"/>).</param>
         /// <param name="widePace">Simulated time per wide window step (see <see cref="Planner.WorldRiverSettings.WidePace"/>).</param>
         /// <param name="deepWater">Lakes are dug deeper (see <see cref="Planner.WorldRiverSettings.DeepWater"/>; the sea's depth comes from <see cref="Continents"/>).</param>
-        public SimulatedLand(VanillaWorldgenSettings settings, int pace, bool oceanCoasts, bool valleyFloors = false, bool plateRock = false, bool fjords = false, bool tallLand = false, bool sediment = false, bool waveCoasts = false, bool wavyCoasts = false, bool lakes = false, int widePace = 1, bool deepWater = false)
+        /// <param name="glacialForms">
+        /// With <paramref name="fjords"/>, the smaller landforms the glaciers left: cirques, hanging valleys and moraines in
+        /// the tiles, drumlins and eskers laid on top (see <see cref="Planner.WorldRiverSettings.GlacialLandforms"/>).
+        /// </param>
+        public SimulatedLand(VanillaWorldgenSettings settings, int pace, bool oceanCoasts, bool valleyFloors = false, bool plateRock = false, bool fjords = false, bool tallLand = false, bool sediment = false, bool waveCoasts = false, bool wavyCoasts = false, bool lakes = false, int widePace = 1, bool deepWater = false, bool glacialForms = false)
         {
             this.wavyCoasts = wavyCoasts;
             this.tallLand = tallLand;
@@ -74,13 +78,79 @@ namespace RealisticRivers.Terrain
             plateOceans = settings.PlateOceans;
             Bedrock bedrock = plateRock ? new Bedrock(new Plates(settings.Seed, settings.LandformScale), settings.PlateOceans, settings.Seed) : null;
             Glaciers glaciers = fjords ? new Glaciers(SeaLevelTemperature, verticalScale, tallLand) : null;
-            World = new LandscapeWorld(settings.Seed, settings.LandformScale, SeaMask, pace, oceanCoasts, valleyFloors, settings.PlateOceans, bedrock, glaciers, sediment, lakes, widePace, deepWater);
+            World = new LandscapeWorld(settings.Seed, settings.LandformScale, SeaMask, pace, oceanCoasts, valleyFloors, settings.PlateOceans, bedrock, glaciers, sediment, lakes, widePace, deepWater, glacialForms);
+            if (World.GlacialForms)
+            {
+                LandscapeWorld world = World;
+                Deposits = new GlacialDeposits(settings.Seed, (x, z) => (world.IceAt(x, z), world.Shaped(x, z).Ground), verticalScale);
+            }
+
             Pace = pace;
             if (waveCoasts && plateOceans != null)
             {
                 Continents continents = plateOceans;
                 Shores = new Shores(settings.Seed, ShoreGrid, (x, z) => continents.SeaValueAt(x, z), valleyFloors ? World.StreamAt : null);
             }
+        }
+
+        /// <summary>The drumlins and eskers the ice left, or null on worlds without them.</summary>
+        public GlacialDeposits Deposits { get; }
+
+        /// <summary>
+        /// The glacial landform at a column, if any: a cirque, hanging valley or moraine of the tiles, or a drumlin or
+        /// esker laid on top (reported as <see cref="GlacialLandforms.Form"/> values above <see cref="GlacialLandforms.Form.Moraine"/>:
+        /// 4 drumlin, 5 esker). None on worlds without glacial landforms.
+        /// </summary>
+        public int GlacialAt(int x, int z)
+        {
+            if (!World.GlacialForms)
+            {
+                return 0;
+            }
+
+            if (Deposits != null)
+            {
+                GlacialDeposits.Kind kind = DepositAt(x, z, World.ShapedWithFjords(x, z)).Kind;
+                if (kind != GlacialDeposits.Kind.None)
+                {
+                    return 3 + (int)kind;
+                }
+            }
+
+            return (int)World.GlacialFormAt(x, z);
+        }
+
+        /// <summary>
+        /// The drumlin or esker at a column, in world blocks: only on dry land outside lakes and fjords, fading out beside
+        /// streams (which have cut through them).
+        /// </summary>
+        private GlacialDeposits.Column DepositAt(int x, int z, (double Ground, double Lake, double Relief, double Fjord) shaped)
+        {
+            if (Deposits == null || shaped.Ground < 1 || shaped.Lake > shaped.Ground + 0.01 || shaped.Fjord > FjordShare)
+            {
+                return default;
+            }
+
+            GlacialDeposits.Column column = Deposits.At(x, z);
+            if (column.Raise <= 0)
+            {
+                return column;
+            }
+
+            (double distance, double area) = World.Valleys ? World.StreamAt(x, z) : (double.MaxValue, 0);
+            if (area > 0)
+            {
+                // Streams have cut a gap as wide as a few times their channel.
+                double gap = 6 + 4 * Math.Sqrt(area);
+                double keep = Math.Clamp((distance - gap) / 24, 0, 1);
+                column.Raise *= keep * keep * (3 - 2 * keep);
+                if (column.Raise < 0.5)
+                {
+                    column.Kind = GlacialDeposits.Kind.None;
+                }
+            }
+
+            return column;
         }
 
         /// <summary>The coasts the waves shape, or null on worlds without them.</summary>
@@ -153,6 +223,12 @@ namespace RealisticRivers.Terrain
                 }
 
                 fitted += bumps * Math.Max(0, share);
+            }
+
+            // Drumlins and eskers stand on the land the ice flowed over.
+            if (Deposits != null)
+            {
+                fitted += DepositAt(x, z, (ground, lake, relief, fjordShare)).Raise;
             }
 
             // Near and under the sea the game's ocean map deepens the floor, as in the game's own terrain.

@@ -339,8 +339,8 @@ namespace RealisticRivers.Planner
                 return new VanillaGround(Sampler, erodible: !World.OwnTerrain);
             }
 
-            var land = new SimulatedLand(Settings, World.LandPace, World.OceanCoasts, World.ValleyFloors, World.PlateRock, World.Fjords, World.TallLand, World.Sediment, World.WaveCoasts, World.WavyCoasts, World.RaisedLakes, World.WidePace, World.DeepWater);
-            land.World.Store = LandCache.For(sapi, Settings.Seed, Settings.LandformScale, World.LandPace, World.OceanCoasts, Settings.PlateOceans != null, World.PlateRock, World.Fjords, World.Fjords && World.TallLand, World.Sediment, World.RaisedLakes, World.WidePace, World.RaisedLakes && World.DeepWater);
+            var land = new SimulatedLand(Settings, World.LandPace, World.OceanCoasts, World.ValleyFloors, World.PlateRock, World.Fjords, World.TallLand, World.Sediment, World.WaveCoasts, World.WavyCoasts, World.RaisedLakes, World.WidePace, World.DeepWater, World.Fjords && World.GlacialLandforms);
+            land.World.Store = LandCache.For(sapi, Settings.Seed, Settings.LandformScale, World.LandPace, World.OceanCoasts, Settings.PlateOceans != null, World.PlateRock, World.Fjords, World.Fjords && World.TallLand, World.Sediment, World.RaisedLakes, World.WidePace, World.RaisedLakes && World.DeepWater, World.Fjords && World.GlacialLandforms);
             return new OwnLandGround(Sampler, land, World.WavyCoasts, Config.EffectiveThreads());
         }
 

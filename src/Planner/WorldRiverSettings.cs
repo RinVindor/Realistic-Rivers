@@ -12,7 +12,7 @@ namespace RealisticRivers.Planner
         public const string SaveKey = "realisticrivers:worldsettings";
 
         /// <summary>Layout version of the stored settings.</summary>
-        public const int CurrentVersion = 43;
+        public const int CurrentVersion = 45;
 
         public int Version { get; set; } = CurrentVersion;
 
@@ -283,6 +283,15 @@ namespace RealisticRivers.Planner
         public bool WaveCoasts { get; set; } = true;
 
         /// <summary>
+        /// On the mod's own land with ice-age glaciers (<see cref="Fjords"/>), the smaller landforms the glaciers left (see
+        /// <see cref="Landscape.GlacialLandforms"/> and <see cref="Landscape.GlacialDeposits"/>): cirques with tarns at the
+        /// heads of glacial valleys, side valleys hanging above the troughs with waterfalls, moraines along where the ice
+        /// ended (damming lakes where they cross a valley), and drumlins and eskers on ground the ice flowed over. Worlds
+        /// whose settings were locked before this existed have none.
+        /// </summary>
+        public bool GlacialLandforms { get; set; } = true;
+
+        /// <summary>
         /// Rivers leave the sea as it is: where a river's course runs out over salt water, no river water, bed or banks
         /// are laid in the sea, so a mouth opens straight into it instead of running on between two thin strips of land.
         /// Worlds whose settings were locked before this existed keep those strips.
@@ -504,6 +513,12 @@ namespace RealisticRivers.Planner
                 settings.WavyCoasts = false;
             }
 
+            if (settings.Version < 45)
+            {
+                // Locked before cirques, hanging valleys, moraines, drumlins and eskers: land there has none.
+                settings.GlacialLandforms = false;
+            }
+
             if (settings.Version < 43)
             {
                 // Locked before deeper water: rivers, lakes and seas there keep their shallower beds, and the spawn stays.
@@ -711,7 +726,7 @@ namespace RealisticRivers.Planner
 
         public override string ToString()
         {
-            return $"{(OwnTerrain ? "own terrain, " : string.Empty)}rivers {(CarveRivers ? "on" : "off")}, from {MinDrainageKm2:0.##} km² of drainage{(HillStreams ? " (less on steep ground)" : string.Empty)}, width x{WidthScale:0.##}, tiles {TileSize} blocks with {Halo}-block margin, {CellSize}-block routing cells, erosion x{ErosionStrength:0.##} (cuts up to {MaxCutDepth} blocks), deltas {(Deltas ? $"from {DeltaMinAreaKm2:0.##} km²" : "off")}, lakes {(LakesDrain ? "drain to the sea" : "end rivers")}, channels {(FollowLand ? "follow low ground" : "keep the planned course")}, tiles {(StitchTiles ? "stitched at their edges" : "planned on their own")}, ponds beside rivers {(FillPonds ? (FillRaisedPonds ? (SmallLakesFlow ? "filled in, raised ones too, rivers flow through small lakes" : "filled in, raised ones too") : "filled in at sea level") : PondBanks ? "banked off" : "open")}, bends {(LimitBends ? "at least 2 widths" : "not limited")}, deltas {(DeltasIntoFirstLake ? "into the first large lake or sea" : "at the last land")}, hill streams {(HillStreams ? (HollowHeads ? "on, from hollows" : "on") : "off")}, ponds {(WholePonds ? "filled whole near rivers, with waterfalls" : "filled by band")}, rivers {(RiversJoinLakes ? "join lakes and leave at their outlets" : "cross small lakes on filled land")}{(EndAtShore ? ", end at the shore" : string.Empty)}, meanders {(SlopeMeanders ? "wide on lowland, small streams wander" : "narrow")}{(MeanderWithinBends ? " within the course's bends" : string.Empty)}{(StreamWander ? ", small streams wander as far as real ones" : string.Empty)}{(EndAtShore && ReachShore ? ", rivers cut on to the real shore" : string.Empty)}{(StitchTiles && JoinCorners ? ", rivers joined across tile corners" : string.Empty)}{(EndAtShore && MarshFlow ? ", rivers run on through marsh pools" : string.Empty)}{(OwnTerrain && BankedLakes ? ", lakes banked off beside rivers" : string.Empty)}{(BankedPonds ? ", pond edges on banks filled" : string.Empty)}{(OwnTerrain && LandPace > 1 ? $", land simulated {LandPace} times faster" : string.Empty)}{(OwnTerrain && WidePace > 1 ? $", wide land {WidePace} times faster" : string.Empty)}{(OwnTerrain && OceanCoasts ? ", coasts from the ocean map" : string.Empty)}{(OwnTerrain && PlateCoasts ? ", continents and coasts from the plates" : string.Empty)}{(OwnTerrain && PlateRock ? ", rock hardness from the plates" : string.Empty)}{(OwnTerrain && Fjords ? ", ice-age glaciers and fjords" : string.Empty)}{(OwnTerrain && TallLand ? ", tall land" : string.Empty)}{(OwnTerrain && Sediment ? ", river sediment (fans, floodplains, terraces)" : string.Empty)}{(OwnTerrain && RaisedLakes ? ", lakes above sea level" : string.Empty)}{(DeepWater ? ", deep water (full river channels, deeper lakes and seas)" : string.Empty)}{(OwnTerrain && LowSpawn ? ", spawn on low ground" : string.Empty)}{(OwnTerrain && PlateCoasts && WaveCoasts ? ", coasts shaped by waves (beaches, cliffs, barriers, estuaries)" : string.Empty)}{(OwnTerrain && WavyCoasts ? ", wavy coasts" : string.Empty)}{(OpenSeaMouths ? ", mouths open into the sea" : string.Empty)}{(FlowThroughLakes ? ", rivers routed through lakes on low ground" : string.Empty)}{(OpenIntoWater ? ", rivers open into ponds and lakes" : EndAtShore && ReachShore && MarshFlow && OpenLakeMouths ? ", mouths open into lakes" : string.Empty)}{(OwnTerrain && ValleyFloors ? ", valleys with floors" : string.Empty)}";
+            return $"{(OwnTerrain ? "own terrain, " : string.Empty)}rivers {(CarveRivers ? "on" : "off")}, from {MinDrainageKm2:0.##} km² of drainage{(HillStreams ? " (less on steep ground)" : string.Empty)}, width x{WidthScale:0.##}, tiles {TileSize} blocks with {Halo}-block margin, {CellSize}-block routing cells, erosion x{ErosionStrength:0.##} (cuts up to {MaxCutDepth} blocks), deltas {(Deltas ? $"from {DeltaMinAreaKm2:0.##} km²" : "off")}, lakes {(LakesDrain ? "drain to the sea" : "end rivers")}, channels {(FollowLand ? "follow low ground" : "keep the planned course")}, tiles {(StitchTiles ? "stitched at their edges" : "planned on their own")}, ponds beside rivers {(FillPonds ? (FillRaisedPonds ? (SmallLakesFlow ? "filled in, raised ones too, rivers flow through small lakes" : "filled in, raised ones too") : "filled in at sea level") : PondBanks ? "banked off" : "open")}, bends {(LimitBends ? "at least 2 widths" : "not limited")}, deltas {(DeltasIntoFirstLake ? "into the first large lake or sea" : "at the last land")}, hill streams {(HillStreams ? (HollowHeads ? "on, from hollows" : "on") : "off")}, ponds {(WholePonds ? "filled whole near rivers, with waterfalls" : "filled by band")}, rivers {(RiversJoinLakes ? "join lakes and leave at their outlets" : "cross small lakes on filled land")}{(EndAtShore ? ", end at the shore" : string.Empty)}, meanders {(SlopeMeanders ? "wide on lowland, small streams wander" : "narrow")}{(MeanderWithinBends ? " within the course's bends" : string.Empty)}{(StreamWander ? ", small streams wander as far as real ones" : string.Empty)}{(EndAtShore && ReachShore ? ", rivers cut on to the real shore" : string.Empty)}{(StitchTiles && JoinCorners ? ", rivers joined across tile corners" : string.Empty)}{(EndAtShore && MarshFlow ? ", rivers run on through marsh pools" : string.Empty)}{(OwnTerrain && BankedLakes ? ", lakes banked off beside rivers" : string.Empty)}{(BankedPonds ? ", pond edges on banks filled" : string.Empty)}{(OwnTerrain && LandPace > 1 ? $", land simulated {LandPace} times faster" : string.Empty)}{(OwnTerrain && WidePace > 1 ? $", wide land {WidePace} times faster" : string.Empty)}{(OwnTerrain && OceanCoasts ? ", coasts from the ocean map" : string.Empty)}{(OwnTerrain && PlateCoasts ? ", continents and coasts from the plates" : string.Empty)}{(OwnTerrain && PlateRock ? ", rock hardness from the plates" : string.Empty)}{(OwnTerrain && Fjords ? ", ice-age glaciers and fjords" : string.Empty)}{(OwnTerrain && Fjords && GlacialLandforms ? ", cirques, hanging valleys, moraines, drumlins and eskers" : string.Empty)}{(OwnTerrain && TallLand ? ", tall land" : string.Empty)}{(OwnTerrain && Sediment ? ", river sediment (fans, floodplains, terraces)" : string.Empty)}{(OwnTerrain && RaisedLakes ? ", lakes above sea level" : string.Empty)}{(DeepWater ? ", deep water (full river channels, deeper lakes and seas)" : string.Empty)}{(OwnTerrain && LowSpawn ? ", spawn on low ground" : string.Empty)}{(OwnTerrain && PlateCoasts && WaveCoasts ? ", coasts shaped by waves (beaches, cliffs, barriers, estuaries)" : string.Empty)}{(OwnTerrain && WavyCoasts ? ", wavy coasts" : string.Empty)}{(OpenSeaMouths ? ", mouths open into the sea" : string.Empty)}{(FlowThroughLakes ? ", rivers routed through lakes on low ground" : string.Empty)}{(OpenIntoWater ? ", rivers open into ponds and lakes" : EndAtShore && ReachShore && MarshFlow && OpenLakeMouths ? ", mouths open into lakes" : string.Empty)}{(OwnTerrain && ValleyFloors ? ", valleys with floors" : string.Empty)}";
         }
     }
 }

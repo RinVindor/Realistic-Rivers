@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.9.35
+- The smaller landforms of the ice age on the mod's own land, where its glaciers were (cold mountains, and in cold climates the lowlands too). Until now the glaciers only carved U-shaped troughs and fjords.
+  - Cirques: at the head of each glacier a bowl about 800 blocks across is dug into the mountain, a steep curved headwall under the ridges and a floor below the lip at its mouth, so most hold a small tarn lake. Neighbouring cirques leave sharp ridges between them. Offline the deepest cut is about 70 blocks, and tarns are about 5 to 30 blocks deep.
+  - Hanging valleys: a main glacier was much thicker than the side glaciers and streams that joined it and cut its trough deeper, so side valleys now end at a lip a step above the trough's floor (offline about 6 to 20 blocks), their floors running gently down to it. Rivers fall over the lip into the trough as waterfalls.
+  - Moraines: ridges of rubble along the edge of the ice where it lay below the snow line: across valley floors where a glacier ended (a terminal moraine, which dams a lake where the floor behind it is lower) and along the valley sides (lateral moraines), a few blocks high and broken by gaps.
+  - Drumlins: swarms of smooth egg-shaped hills, a few hundred blocks long and 3 to 7 blocks high, on fairly level ground that lay under thick ice, all lying along the way the ice flowed, the blunt end towards where it came from.
+  - Eskers: long, narrow, winding ridges (about 20 to 30 blocks wide, 3 to 6 high, up to 2 km long) left by rivers that ran under the ice, running the way it flowed and ending where it ended, their crests rising and falling. Streams cut gaps through eskers and drumlins.
+- `/realisticrivers goto cirque|hanging|moraine|drumlin|esker [radiusKm]` takes you to the nearest of each. The `/realisticrivers` spot report says how thick the ice-age ice was where you stand and which of these you are on.
+- Cirques, hanging valleys and moraines are only made where no neighbouring 16 km tile of the land blends in (all but a band about 1 km wide either side of each tile edge), so each is whole, as lakes are.
+- Worlds whose river settings were locked before 0.9.35 keep their land (`GlacialLandforms`, settings version 45); the change shows only in a new world. The land cache gets a new letter ("m").
+
 ## 0.9.31
 - Far terrain drawn from Algernon's Terrain Sampler now shows this world's land. The sampler (a library other mods use to read terrain they have not generated) predicts heights from the game's own terrain formula, so in worlds on the mod's own land, mods such as Farseer drew hills, valleys and seas on the horizon that were not there. When the sampler is installed and the world uses the mod's own land, its column height (`GetBlockColumnHeight`, also behind its `/terrainsampler columnheight` command) now returns the height of the own land's surface, or a lake's water level where a lake above sea level covers the column. Worlds on the game's terrain are left alone, and nothing changes without the sampler. The sampler's detailed `SampleColumn` still reads the game's formula (Farseer does not use it). Far land not yet built is built (and cached) when it is first sampled, on the sampler's callers' threads.
 
