@@ -906,6 +906,10 @@ namespace RealisticRivers.Landscape
                 int margin = TileBlend / 2;
                 Landscape.Lakes.Dig(n, originX, originZ, TileCell, sim.Heights, outlet, Glaciers != null ? ice : null, seed, TileHalo + margin, TileHalo + TileCore - margin, DeepLakes ? Landscape.Lakes.DeepGain : 1, LakeBowls);
                 FlowRouting.Route(n, n, sim.Heights, outlet, false, null, out filled, out _, out _);
+                if (LakeBowls)
+                {
+                    Landscape.Lakes.Bowl(n, sim.Heights, filled, LakeDepth);
+                }
             }
 
             Interlocked.Increment(ref tilesBuilt);

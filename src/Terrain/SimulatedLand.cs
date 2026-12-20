@@ -180,7 +180,7 @@ namespace RealisticRivers.Terrain
             // With coasts from the ocean map, the simulated sea floor (and the dip it leaves in the land beside it) is
             // left out: the land meets sea level and the game's ocean value alone makes the coast and the depth. Fjords
             // keep their floor below sea level.
-            double fitted = Fit(World.DryLand && !fjord ? DryGround(ground, lake) : ground);
+            double fitted = Fit(World.DryLand && !fjord ? Math.Max(ground, 0) : ground);
             if (ground > 1)
             {
                 // Block-scale roughness on land, a little more on slopes' scale of hills, none near the water line.
@@ -251,31 +251,6 @@ namespace RealisticRivers.Terrain
             }
 
             return new Built { Ground = groundY, LakeTop = lakeTop, SeaWater = seaWater, Shore = material, Feature = feature, Rock = rock, RockDepth = volcano.RockDepth };
-        }
-
-        /// <summary>
-        /// Ground on land that meets sea level (see <see cref="LandscapeWorld.DryLand"/>), in simulated blocks: never below
-        /// sea level. Under a lake above the sea with <see cref="LandscapeWorld.LakeBowls"/>, the depth below the lake's
-        /// surface is eased instead of cut off: kept as it is down to half the room between the surface and
-        /// <see cref="Lakes.MinFloor"/>, then drawn together ever more towards the floor, so a bed deeper than the room
-        /// above the sea still slopes down instead of lying flat at sea level.
-        /// </summary>
-        private double DryGround(double ground, double lake)
-        {
-            if (!World.LakeBowls || lake <= ground || lake <= Lakes.MinFloor)
-            {
-                return Math.Max(ground, 0);
-            }
-
-            double room = lake - Lakes.MinFloor;
-            double knee = room * Lakes.BowlKnee;
-            double depth = lake - ground;
-            if (depth > knee)
-            {
-                depth = knee + (room - knee) * (1 - Math.Exp(-(depth - knee) / (room - knee)));
-            }
-
-            return lake - depth;
         }
 
         /// <summary>

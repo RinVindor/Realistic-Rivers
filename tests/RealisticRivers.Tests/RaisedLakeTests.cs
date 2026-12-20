@@ -172,5 +172,47 @@ namespace RealisticRivers.Tests
             Assert.True(bowlFloor * 4 < flatFloor, $"{bowlFloor} vs {flatFloor} cells on the floor");
             Assert.InRange(bowlCells, flatCells * 3 / 4, flatCells + 4);
         }
+
+        [Fact]
+        public void FlatLakeFloorsBecomeBowls()
+        {
+            // A round lake 10 blocks above the sea whose ground the land left flat at sea level, in land at 12.
+            const int n = 40;
+            var heights = new float[n * n];
+            var filled = new float[n * n];
+            for (int i = 0; i < n * n; i++)
+            {
+                double r = Math.Sqrt(Math.Pow(i % n - 20, 2) + Math.Pow(i / n - 20, 2));
+                heights[i] = r < 15 ? 0 : 12;
+                filled[i] = r < 15 ? 10 : 12;
+            }
+
+            int raised = Lakes.Bowl(n, heights, filled, LandscapeWorld.LakeDepth);
+
+            Assert.True(raised > 100);
+            int lakeCells = 0, flat = 0;
+            for (int i = 0; i < n * n; i++)
+            {
+                if (filled[i] != 10)
+                {
+                    continue;
+                }
+
+                // Still lake everywhere, never above the water, and only the middle near the floor.
+                Assert.True(heights[i] < 10 - LandscapeWorld.LakeDepth);
+                lakeCells++;
+                flat += heights[i] < 1 ? 1 : 0;
+            }
+
+            Assert.True(flat * 10 < lakeCells, $"{flat} of {lakeCells} cells within a block of the floor");
+
+            // Deeper towards the middle along a line from the shore.
+            for (int x = 6; x < 20; x++)
+            {
+                Assert.True(heights[20 * n + x + 1] <= heights[20 * n + x] + 1e-4f, $"x {x}");
+            }
+
+            Assert.True(heights[20 * n + 20] < 1);
+        }
 }
 }
