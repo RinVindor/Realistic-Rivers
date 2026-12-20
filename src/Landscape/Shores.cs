@@ -96,8 +96,14 @@ namespace RealisticRivers.Landscape
         /// <summary>Open directions out of <see cref="RayDirections"/> for full exposure.</summary>
         private const double FullyOpen = 7;
 
-        /// <summary>Game ocean value from which a ray has reached open sea (about 15 blocks deep).</summary>
-        private const int OpenSeaValue = 45;
+        /// <summary>Game ocean value from which a ray is over open sea (about 6 blocks deep on a world 256 high).</summary>
+        private const int SeaValue = 18;
+
+        /// <summary>Game ocean value from which a ray has reached deep open sea and counts as fully open (about 15 blocks deep).</summary>
+        private const int DeepSeaValue = 45;
+
+        /// <summary>Fetch, in blocks, over which a direction counts as fully open.</summary>
+        private const double FullFetch = 3000;
 
         private const int PatchCapacity = 64;
 
@@ -230,8 +236,9 @@ namespace RealisticRivers.Landscape
                 double width = BarrierHalfWidth(x, z, exposure);
                 double t = Math.Abs(toBarrier) / width;
                 double crest = 1.2 + 2.5 * Math.Clamp((exposure - 0.3) / 0.5, 0, 1) * ValueNoise.Sample(seed + 1307, x, z, 90);
+                // Flanks rising gently from the water, so the water's edge is level with it, to a flat crest.
                 double barrier = t < 1
-                    ? Water - 0.5 + (crest + 0.5) * Math.Min(1, 1.4 * (1 - t * t))
+                    ? Water - 0.5 + (crest + 0.5) * Smooth((1 - t) / 0.6)
                     : Water - 0.5 - 2.5 * (t - 1);
                 barrier -= (1 - strength) * (crest + 4);
                 if (barrier > shaped)
@@ -285,9 +292,11 @@ namespace RealisticRivers.Landscape
                 return ((1 - w) * Math.Min(ground, dean) + w * ground, off < 4, false);
             }
 
-            double profile;
+            // The first few blocks of the beach lie level with the water's top, so the sea laps onto it instead of
+            // meeting a one-block step; then it rises to the berm.
+            const double wash = 3;
             double rise = 0.6 * width;
-            profile = distance < rise ? Water + 0.4 + (crest - Water - 0.4) * Smooth(distance / rise) : crest;
+            double profile = distance < rise ? Water + 0.4 + (crest - Water - 0.4) * Smooth((distance - wash) / (rise - wash)) : crest;
             bool dunes = false;
             if (duneWidth > 0 && distance > width && distance < width + duneWidth)
             {
@@ -526,31 +535,40 @@ namespace RealisticRivers.Landscape
         }
 
         /// <summary>
-        /// How open the sea before a position is to the waves, 0 (enclosed) to 1 (open ocean): the share of directions in
-        /// which a ray reaches open deep sea without crossing land.
+        /// How open the sea before a position is to the waves, 0 (enclosed) to 1 (open ocean), from the fetch: how far
+        /// the sea runs from it in each of several directions before meeting land, out to <see cref="FullFetch"/> (or
+        /// to deep open sea, which counts as full). Waves grow with the fetch they blow over, so a coast facing a wide sea
+        /// gets strong waves even where that sea is shallow, and a bay or a strait gets weak ones.
         /// </summary>
         public double ExposureAt(double x, double z)
         {
-            int open = 0;
+            double open = 0;
             for (int d = 0; d < RayDirections; d++)
             {
                 double angle = 2 * Math.PI * (d + 0.5) / RayDirections;
                 double dx = Math.Cos(angle) * RayStep;
                 double dz = Math.Sin(angle) * RayStep;
+                int water = 0;
                 for (int k = 1; k <= RaySteps; k++)
                 {
                     int value = oceanValue(x + k * dx, z + k * dz);
-                    if (value >= OpenSeaValue)
+                    if (value >= DeepSeaValue)
                     {
-                        open++;
+                        water = RaySteps;
                         break;
                     }
 
-                    if (value == 0 && k > RayFreeSteps)
+                    if (value >= SeaValue)
+                    {
+                        water++;
+                    }
+                    else if (k > RayFreeSteps)
                     {
                         break;
                     }
                 }
+
+                open += Math.Min(1, water * (double)RayStep / FullFetch);
             }
 
             return Math.Min(1, open / FullyOpen);

@@ -43,7 +43,7 @@ The coast of **own land** as the waves reshape it (`Landscape/Shores.cs`), laid 
 _Avoid_: beach (only one kind of shore), coastline (the water line itself, before or after the waves)
 
 **Exposure**:
-How open the sea before a shore is to the waves, 0 to 1 (`Shores.ExposureAt`): the share of directions in which a line reaches deep open sea without crossing land. Strong on headlands and open coasts, weak in bays and straits.
+How open the sea before a shore is to the waves, 0 to 1 (`Shores.ExposureAt`): from the fetch: how far the sea runs from the shore in each direction before meeting land (up to 3 km, or to deep open sea). Strong on headlands and open coasts, weak in bays and straits.
 
 **Stretch**:
 How **own land**'s simulated heights are raised before they are fitted to the world (`Landscape/Relief.cs`): low ground keeps about its height, higher ground is raised more and more, so hills and ranges stand tall while coasts and valley floors stay low. Worlds locked before 0.9.24 have none.

@@ -11,7 +11,7 @@ namespace RealisticRivers.Tests
         private const double W = Shores.Water;
 
         /// <summary>A straight coast along x = 0 (land to the west), its ground given by distance inland, facing open ocean to the east.</summary>
-        private static Shores StraightCoast(Func<double, double> groundByInland, Shores.StreamQuery streams = null, int seed = 11)
+        private static Shores StraightCoast(Func<double, double> groundByInland, Shores.StreamQuery streams = null, int seed = 11, bool shallowSea = false)
         {
             float[] Grid(double originX, double originZ, int step, int size)
             {
@@ -28,7 +28,8 @@ namespace RealisticRivers.Tests
             }
 
             // The ocean map: land west of the coast, deep open sea from 2 km east of it.
-            int Ocean(double x, double z) => x < 0 ? 0 : (int)Math.Min(255, 20 + x / 20);
+            // (Or a wide sea that stays shallow, as on worlds with little sea.)
+            int Ocean(double x, double z) => x < 0 ? 0 : shallowSea ? 25 : (int)Math.Min(255, 20 + x / 20);
             return new Shores(seed, Grid, Ocean, streams);
         }
 
@@ -65,6 +66,14 @@ namespace RealisticRivers.Tests
 
             // The berm stands a block or more above the water's top.
             Assert.True(shores.At(-30, 500, LowCoast(30)).Ground >= W + 1);
+        }
+
+        [Fact]
+        public void AWideShallowSeaStillBringsWavesAndBeaches()
+        {
+            Shores shores = StraightCoast(LowCoast, shallowSea: true);
+            Assert.True(shores.ExposureAt(0, 500) > 0.9);
+            Assert.Equal(Shores.Material.Sand, shores.At(-15, 500, LowCoast(15)).Material);
         }
 
         [Fact]
