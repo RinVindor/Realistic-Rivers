@@ -46,6 +46,9 @@ namespace RealisticRivers.Planner
         /// <summary>How far each point was moved sideways onto lower ground, in blocks (positive = left of the flow).</summary>
         public float[] Shift { get; }
 
+        /// <summary>Whether each point runs through a gorge, between rock walls kept steep.</summary>
+        public bool[] Gorge { get; }
+
         /// <summary>First point of each river chain; a chain's points run to the next chain's first point.</summary>
         public int[] ChainStart { get; }
 
@@ -317,6 +320,7 @@ namespace RealisticRivers.Planner
             Slope = new float[count];
             Velocity = new float[count];
             Shift = new float[count];
+            Gorge = new bool[count];
             for (int p = 0; p < count; p++)
             {
                 RiverPoint point = points.Points[p];
@@ -331,6 +335,7 @@ namespace RealisticRivers.Planner
                 Slope[p] = point.Slope;
                 Velocity[p] = point.Velocity;
                 Shift[p] = point.Shift;
+                Gorge[p] = point.Gorge;
             }
 
             SeaLevel = points.SeaLevel;
@@ -360,6 +365,7 @@ namespace RealisticRivers.Planner
                 Slope = Slope[p],
                 Velocity = Velocity[p],
                 Shift = Shift[p],
+                Gorge = Gorge[p],
             };
         }
 
@@ -419,6 +425,7 @@ namespace RealisticRivers.Planner
                         ? lakeCourse[start] && lakeCourse[end]
                         : InWater(start) && InWater(end) && (!SmallLakesFlow || InLargeWater((int)X[start], (int)Z[start]) || InLargeWater((int)X[end], (int)Z[end]));
                     result.JoinsWater = lakeCourse != null;
+                    result.Gorge = Gorge[start] && Gorge[end];
                     result.NearShore = result.InLake && lakeCourse != null && (NearShore(start) || NearShore(end));
                     double dx = flowX[start] + (flowX[end] - flowX[start]) * t;
                     double dz = flowZ[start] + (flowZ[end] - flowZ[start]) * t;

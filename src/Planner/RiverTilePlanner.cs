@@ -70,7 +70,13 @@ namespace RealisticRivers.Planner
             grid.Sample(ground, threads, cancel, world.ErosionStrength > 0, world.FlowThroughLakes, world.RaisedLakes);
             grid.Erode(world.ErosionStrength, world.MaxCutDepth, ground.SeaLevel, MinOutletLakeKm2, seed);
             cancel.ThrowIfCancellationRequested();
-            grid.Route(true, OutletKm2(world), seed);
+            List<Landscape.UpstreamInflow.Entry> inflow = null;
+            if (world.WholeBasins && ground is IUpstreamGround upstream)
+            {
+                inflow = upstream.FindInflow(originX, originZ, originX + width * cell, originZ + height * cell, threads, cancel);
+            }
+
+            grid.Route(true, OutletKm2(world), seed, inflow);
             cancel.ThrowIfCancellationRequested();
 
             var points = new RiverTileBuilder();
@@ -199,14 +205,14 @@ namespace RealisticRivers.Planner
                 {
                     double discharge = RiverHydraulics.Discharge(line[p].AreaKm2);
                     halfWidths[p] = (float)Math.Max(0.5, RiverHydraulics.Width(discharge) * world.WidthScale / 2);
-                    depths[p] = RiverHydraulics.ChannelDepth(discharge, world.DeepWater);
+                    depths[p] = RiverHydraulics.ChannelDepth(discharge, world.DeepWater, world.DepthScale);
                 }
 
                 for (int p = 0; p < count; p++)
                 {
                     // Pools in bends deepen the bed only; the water's level follows the straight-reach depth.
                     double factor = world.BendPools ? RiverHydraulics.BendDepthFactor(BendRadius(line, p, 2 * halfWidths[p]) / (2 * halfWidths[p])) : 1;
-                    bedDepths[p] = factor > 1 ? RiverHydraulics.ChannelDepth(RiverHydraulics.Discharge(line[p].AreaKm2), world.DeepWater, factor) : depths[p];
+                    bedDepths[p] = factor > 1 ? RiverHydraulics.ChannelDepth(RiverHydraulics.Discharge(line[p].AreaKm2), world.DeepWater, factor, world.DepthScale) : depths[p];
                 }
 
                 int floor = seaLevel - 1;
@@ -236,6 +242,12 @@ namespace RealisticRivers.Planner
                     junctionWater[i] = waterY;
                 }
 
+                var gorge = new bool[count];
+                if (world.GorgePools && !distributary)
+                {
+                    SqueezeThroughGorges(ground, line, waterY, groundY[i], lakeY?[i], halfWidths, bedDepths, seaLevel, gorge);
+                }
+
                 float[] slopes = SurfaceSlopes(line, waterY);
                 points.ChainStart.Add(points.Points.Count);
                 points.ChainIsDistributary.Add(distributary);
@@ -254,6 +266,7 @@ namespace RealisticRivers.Planner
                         Slope = slopes[p],
                         Velocity = (float)RiverHydraulics.Velocity(depths[p], slopes[p]),
                         Shift = shifts?[i] != null && p < shifts[i].Length ? (float)shifts[i][p] : 0f,
+                        Gorge = gorge[p],
                     });
                 }
             }
@@ -298,7 +311,7 @@ namespace RealisticRivers.Planner
                 var depths = new int[allLines[i].Count];
                 for (int p = 0; p < depths.Length; p++)
                 {
-                    depths[p] = RiverHydraulics.ChannelDepth(RiverHydraulics.Discharge(allLines[i][p].AreaKm2), world.DeepWater);
+                    depths[p] = RiverHydraulics.ChannelDepth(RiverHydraulics.Discharge(allLines[i][p].AreaKm2), world.DeepWater, world.DepthScale);
                 }
 
                 WaterProfile.Compute(surface[i], depths, seaLevel - 1, out estimate[i], out _);
@@ -469,6 +482,127 @@ namespace RealisticRivers.Planner
         /// Radius of the centre line's bend at a point, in blocks, measured over about one channel width each way
         /// (at least <see cref="MinBendReach"/> blocks): arc length over the angle turned; infinite on a straight reach.
         /// </summary>
+        /// <summary>Smallest drainage, in km², of a river that is squeezed through gorges (see <see cref="SqueezeThroughGorges"/>). Not in a source: below it the channel is only a few blocks wide.</summary>
+        public const double GorgeMinAreaKm2 = 20;
+
+        /// <summary>
+        /// Height above the water, in blocks, from which the ground beside a channel counts as a rock wall (see
+        /// <see cref="SqueezeThroughGorges"/>). Not in a source: a cliff a player cannot step up.
+        /// </summary>
+        public const int GorgeWallHeight = 6;
+
+        /// <summary>Height above the water, in blocks, the walls must reach a little further out for the reach to be a gorge. Not in a source.</summary>
+        public const int GorgeRimHeight = 10;
+
+        /// <summary>Planned points either way over which a gorge's narrowing and deepening are spread, so they come and go gradually.</summary>
+        private const int GorgeEase = 6;
+
+        /// <summary>
+        /// Where a river runs between rock walls, it runs narrower and deeper through the gap, the same flow through a
+        /// narrower section (see <see cref="RiverHydraulics.GorgeFactor"/>), so big rivers have deep reaches in their
+        /// gorges and canyons. The ground is read across the channel at every point of rivers draining at least
+        /// <see cref="GorgeMinAreaKm2"/>: the reach is a gorge where both sides are walled (see <see cref="WallRise"/>).
+        /// Not in a source: the gap the rock leaves narrows with the height of the lower wall, by one natural width per
+        /// <see cref="GorgeRimHeight"/> blocks of wall above <see cref="GorgeWallHeight"/>. Lakes and the sea are left alone. The bed never goes below a fifth of the way from the world's floor to
+        /// the water.
+        /// </summary>
+        private static void SqueezeThroughGorges(IGround ground, List<PathPoint> line, int[] waterY, int[] groundY, int[] lakeY, float[] halfWidths, int[] bedDepths, int seaLevel, bool[] gorge)
+        {
+            int count = line.Count;
+            var factors = new double[count];
+            bool any = false;
+            for (int p = 0; p < count; p++)
+            {
+                factors[p] = 1;
+                if (line[p].AreaKm2 < GorgeMinAreaKm2 || groundY[p] < seaLevel - 1 || (lakeY != null && lakeY[p] != WaterProfile.NoLake && lakeY[p] > groundY[p]))
+                {
+                    continue;
+                }
+
+                int before = Math.Max(0, p - 1);
+                int after = Math.Min(count - 1, p + 1);
+                double dx = line[after].X - line[before].X;
+                double dz = line[after].Z - line[before].Z;
+                double length = Math.Sqrt(dx * dx + dz * dz);
+                if (length <= 0)
+                {
+                    continue;
+                }
+
+                // Unit vector across the channel.
+                double nx = -dz / length;
+                double nz = dx / length;
+                double natural = 2 * halfWidths[p];
+                int left = WallRise(ground, line[p].X, line[p].Z, nx, nz, waterY[p], natural);
+                int right = WallRise(ground, line[p].X, line[p].Z, -nx, -nz, waterY[p], natural);
+                if (left < 0 || right < 0)
+                {
+                    continue;
+                }
+
+                // The higher the lower of the two walls, the narrower the gap the rock leaves the river.
+                double squeeze = 1 + (double)(Math.Min(left, right) - GorgeWallHeight) / GorgeRimHeight;
+                factors[p] = RiverHydraulics.GorgeFactor(natural, natural / squeeze);
+                any |= factors[p] > 1;
+            }
+
+            if (!any)
+            {
+                return;
+            }
+
+            // Each point takes the largest factor near it, tapered, so a gorge narrows and deepens over a few points.
+            var eased = new double[count];
+            for (int p = 0; p < count; p++)
+            {
+                double best = 1;
+                for (int k = Math.Max(0, p - GorgeEase); k <= Math.Min(count - 1, p + GorgeEase); k++)
+                {
+                    double taper = 1 - (double)Math.Abs(k - p) / (GorgeEase + 1);
+                    best = Math.Max(best, 1 + (factors[k] - 1) * taper);
+                }
+
+                eased[p] = best;
+            }
+
+            for (int p = 0; p < count; p++)
+            {
+                if (eased[p] <= 1)
+                {
+                    continue;
+                }
+
+                halfWidths[p] = (float)Math.Max(1, halfWidths[p] / eased[p]);
+                gorge[p] = factors[p] > 1;
+                int floorLimit = Math.Max(1, waterY[p] - (int)Math.Ceiling(0.2 * waterY[p]));
+                bedDepths[p] = Math.Min(floorLimit, Math.Max(bedDepths[p], (int)Math.Round(bedDepths[p] * eased[p])));
+            }
+        }
+
+        /// <summary>
+        /// How high, in blocks above the water, the rock wall on one side of a channel rises: the ground stands at least
+        /// <see cref="GorgeWallHeight"/> above the water within 4 blocks of the channel's natural edge, and goes on rising
+        /// to at least <see cref="GorgeRimHeight"/> above it within three widths more; the height there is returned. -1
+        /// where there is no such wall.
+        /// </summary>
+        private static int WallRise(IGround ground, double x, double z, double nx, double nz, int waterY, double naturalWidth)
+        {
+            double reach = naturalWidth / 2 + 4;
+            for (double d = 2; d <= reach; d += 2)
+            {
+                if (ground.At((int)Math.Floor(x + nx * d), (int)Math.Floor(z + nz * d)).LakeTop < waterY + GorgeWallHeight)
+                {
+                    continue;
+                }
+
+                double rim = d + Math.Max(8, 3 * naturalWidth);
+                int rimY = ground.At((int)Math.Floor(x + nx * rim), (int)Math.Floor(z + nz * rim)).LakeTop;
+                return rimY >= waterY + GorgeRimHeight ? rimY - waterY : -1;
+            }
+
+            return -1;
+        }
+
         private static double BendRadius(List<PathPoint> line, int p, double width)
         {
             double reach = Math.Max(MinBendReach, width);
