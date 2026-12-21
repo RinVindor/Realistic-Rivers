@@ -71,8 +71,12 @@ namespace RealisticRivers.Terrain
         /// How many volcanoes stand on the land (see <see cref="Planner.WorldRiverSettings.Volcanoes"/>), 1 by default; 0
         /// for none. Only on worlds whose sea comes from the plates.
         /// </param>
+        /// <param name="glacialForms">
+        /// With <paramref name="fjords"/>, the smaller landforms the glaciers left: cirques, hanging valleys and moraines in
+        /// the tiles, drumlins and eskers laid on top (see <see cref="Planner.WorldRiverSettings.GlacialLandforms"/>).
+        /// </param>
         /// <param name="lakeBowls">Deep lake basins keep a sloping bed (see <see cref="Planner.WorldRiverSettings.LakeBowls"/>).</param>
-        public SimulatedLand(VanillaWorldgenSettings settings, int pace, bool oceanCoasts, bool valleyFloors = false, bool plateRock = false, bool fjords = false, bool tallLand = false, bool sediment = false, bool waveCoasts = false, bool wavyCoasts = false, bool lakes = false, int widePace = 1, bool deepWater = false, double volcanoAmount = 0, bool lakeBowls = false)
+        public SimulatedLand(VanillaWorldgenSettings settings, int pace, bool oceanCoasts, bool valleyFloors = false, bool plateRock = false, bool fjords = false, bool tallLand = false, bool sediment = false, bool waveCoasts = false, bool wavyCoasts = false, bool lakes = false, int widePace = 1, bool deepWater = false, double volcanoAmount = 0, bool lakeBowls = false, bool glacialForms = false)
         {
             this.wavyCoasts = wavyCoasts;
             this.tallLand = tallLand;
@@ -87,7 +91,13 @@ namespace RealisticRivers.Terrain
             plateOceans = settings.PlateOceans;
             Bedrock bedrock = plateRock ? new Bedrock(new Plates(settings.Seed, settings.LandformScale), settings.PlateOceans, settings.Seed) : null;
             Glaciers glaciers = fjords ? new Glaciers(SeaLevelTemperature, verticalScale, tallLand) : null;
-            World = new LandscapeWorld(settings.Seed, settings.LandformScale, SeaMask, pace, oceanCoasts, valleyFloors, settings.PlateOceans, bedrock, glaciers, sediment, lakes, widePace, deepWater, lakeBowls);
+            World = new LandscapeWorld(settings.Seed, settings.LandformScale, SeaMask, pace, oceanCoasts, valleyFloors, settings.PlateOceans, bedrock, glaciers, sediment, lakes, widePace, deepWater, lakeBowls, glacialForms);
+            if (World.GlacialForms)
+            {
+                LandscapeWorld world = World;
+                Deposits = new GlacialDeposits(settings.Seed, (x, z) => (world.IceAt(x, z), world.Shaped(x, z).Ground), verticalScale);
+            }
+
             Pace = pace;
             if (waveCoasts && plateOceans != null)
             {
