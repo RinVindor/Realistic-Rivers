@@ -177,11 +177,17 @@ namespace RealisticRivers.Landscape
         /// With <paramref name="lakes"/>, basins are dug deeper (see <see cref="Landscape.Lakes.DeepGain"/>), so lakes stand
         /// deep in their middles instead of a few blocks.
         /// </param>
+        /// <param name="glacialForms">
+        /// With <paramref name="glaciers"/>, tiles get the smaller landforms the glaciers left (see
+        /// <see cref="GlacialLandforms"/>): cirques with tarns, hanging valleys and moraines; and they keep the ice's
+        /// thickness (<see cref="IceAt"/>) for the drumlins and eskers laid on top (see <see cref="GlacialDeposits"/>).
+        /// False gives the land of worlds made before 0.9.35.
+        /// </param>
         /// <param name="lakeBowls">
         /// With <paramref name="lakes"/>, basins too deep for the room above the sea keep a sloping bed (see
         /// <see cref="Landscape.Lakes.BowlKnee"/>) instead of a flat floor just above sea level.
         /// </param>
-        public LandscapeWorld(int seed, double landformScale, SeaMask seaMask, int pace = 1, bool dryLand = false, bool valleys = false, Continents continents = null, Bedrock bedrock = null, Glaciers glaciers = null, bool sediment = false, bool lakes = false, int widePace = 1, bool deepLakes = false, bool lakeBowls = false)
+        public LandscapeWorld(int seed, double landformScale, SeaMask seaMask, int pace = 1, bool dryLand = false, bool valleys = false, Continents continents = null, Bedrock bedrock = null, Glaciers glaciers = null, bool sediment = false, bool lakes = false, int widePace = 1, bool deepLakes = false, bool lakeBowls = false, bool glacialForms = false)
         {
             GlacialForms = glaciers != null && glacialForms;
             Lakes = lakes;
