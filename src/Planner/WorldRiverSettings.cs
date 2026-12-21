@@ -12,7 +12,7 @@ namespace RealisticRivers.Planner
         public const string SaveKey = "realisticrivers:worldsettings";
 
         /// <summary>Layout version of the stored settings.</summary>
-        public const int CurrentVersion = 47;
+        public const int CurrentVersion = 48;
 
         public int Version { get; set; } = CurrentVersion;
 
@@ -559,9 +559,10 @@ namespace RealisticRivers.Planner
                 settings.StoryShores = false;
             }
 
-            if (settings.Version < 46)
+            if (settings.Version < 46 || settings.Version == 47)
             {
-                // Locked before cirques, hanging valleys, moraines, drumlins and eskers: land there has none.
+                // Locked before cirques, hanging valleys, moraines, drumlins and eskers (before 46), or by the 0.9.36 build
+                // that left them out (47): land there has none. 46 was 0.9.35's, which had them.
                 settings.GlacialLandforms = false;
             }
 
