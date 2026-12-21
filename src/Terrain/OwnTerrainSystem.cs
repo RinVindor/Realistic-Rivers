@@ -53,6 +53,12 @@ namespace RealisticRivers.Terrain
         private long prefetchListener;
         private int prefetching;
         private int prefetchFailuresLogged;
+        /// <summary>
+        /// Threads that read one chunk column's land side by side (see <see cref="Fill"/>): a quarter of the logical
+        /// processors, 1 to 4.
+        /// </summary>
+        private static readonly int FillThreads = Math.Clamp(Environment.ProcessorCount / 4, 1, 4);
+
         private Dictionary<string, (double X, double Z)> lastSeen = new Dictionary<string, (double X, double Z)>();
 
         /// <summary>
@@ -399,18 +405,22 @@ namespace RealisticRivers.Terrain
             int seaLevel = sapi.World.SeaLevel;
             ushort[] terrainHeight = mapChunk.WorldGenTerrainHeightMap;
             ushort[] rainHeight = mapChunk.RainHeightMap;
-            var heights = new int[ChunkSize * ChunkSize];
-            var lakeTops = new int[ChunkSize * ChunkSize];
-            var salt = new bool[ChunkSize * ChunkSize];
-            var frozen = new bool[ChunkSize * ChunkSize];
-            var saltLake = new bool[ChunkSize * ChunkSize];
-            ushort[] strata = null;
-            ushort[] sand = null;
-            Landscape.Shores.Material[] shore = null;
-            ushort[] rock = null;
-            int lowest = mapSizeY;
+            const int Columns = ChunkSize * ChunkSize;
+            var heights = new int[Columns];
+            var lakeTops = new int[Columns];
+            var salt = new bool[Columns];
+            var frozen = new bool[Columns];
+            var saltLake = new bool[Columns];
+            var strataAll = new ushort[Columns];
+            var sandAll = new ushort[Columns];
+            var shoreAll = new Landscape.Shores.Material[Columns];
+            var rockAll = new ushort[Columns];
             (int X, int Z, int Radius)[] storyAreas = story.Current();
-            for (int i = 0; i < heights.Length; i++)
+            int regionSize = sapi.WorldManager.RegionSize;
+
+            // Every column is read on its own, so the chunk's rows are read side by side on a few threads: this step is on
+            // the chunk generation's critical path, and with the game's worldgen threads on it is the slowest stage.
+            void ReadColumn(int i)
             {
                 int localX = i % ChunkSize;
                 int localZ = i / ChunkSize;
@@ -418,7 +428,6 @@ namespace RealisticRivers.Terrain
                 float fz = localZ / (float)ChunkSize;
                 int x = chunkX * ChunkSize + localX;
                 int z = chunkZ * ChunkSize + localZ;
-                int regionSize = sapi.WorldManager.RegionSize;
                 float oceanValue = wavyCoasts
                     ? OceanWarp.At(region.OceanMap, chunkX / chunksPerRegion * regionSize, chunkZ / chunksPerRegion * regionSize, regionSize, x, z, land.Seed)
                     : ocean.At(fx, fz);
@@ -434,8 +443,7 @@ namespace RealisticRivers.Terrain
                 saltLake[i] = column.SaltLake;
                 if (column.SandDepth > 0)
                 {
-                    sand ??= new ushort[ChunkSize * ChunkSize];
-                    sand[i] = (ushort)Math.Clamp(column.SandDepth, 0, 255);
+                    sandAll[i] = (ushort)Math.Clamp(column.SandDepth, 0, 255);
                 }
                 if (storyAreas.Length > 0)
                 {
@@ -459,25 +467,18 @@ namespace RealisticRivers.Terrain
 
                 if (strataDepth > 0)
                 {
-                    strata ??= new ushort[ChunkSize * ChunkSize];
-                    strata[i] = (ushort)Math.Clamp(strataDepth, 1, 4095);
+                    strataAll[i] = (ushort)Math.Clamp(strataDepth, 1, 4095);
                 }
 
                 if (volcanic != Landscape.Volcanoes.Rock.None)
                 {
-                    rock ??= new ushort[ChunkSize * ChunkSize];
-                    rock[i] = (ushort)(((int)volcanic << 12) | Math.Clamp(rockDepth, 1, 4095));
+                    rockAll[i] = (ushort)(((int)volcanic << 12) | Math.Clamp(rockDepth, 1, 4095));
                 }
-                lowest = Math.Min(lowest, heights[i]);
 
                 // Same rules as the game's terrain step: salt water where the ocean map is above one block, lake ice on
                 // fresh water where the climate at sea level is below the game's freezing temperature for new water.
                 salt[i] = oceanBlocks > 1f || seaWater;
-                if (material != Landscape.Shores.Material.None)
-                {
-                    shore ??= new Landscape.Shores.Material[ChunkSize * ChunkSize];
-                    shore[i] = material;
-                }
+                shoreAll[i] = material;
 
                 if (!salt[i] && heights[i] < seaLevel - 1)
                 {
@@ -493,6 +494,41 @@ namespace RealisticRivers.Terrain
                     frozen[i] = Climate.GetScaledAdjustedTemperatureFloat(temperature, lakeTops[i] - seaLevel) + wobble < TerraGenConfig.WaterFreezingTempOnGen;
                 }
             }
+
+            if (FillThreads > 1)
+            {
+                System.Threading.Tasks.Parallel.For(0, ChunkSize, new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = FillThreads }, row =>
+                {
+                    for (int i = row * ChunkSize, end = i + ChunkSize; i < end; i++)
+                    {
+                        ReadColumn(i);
+                    }
+                });
+            }
+            else
+            {
+                for (int i = 0; i < Columns; i++)
+                {
+                    ReadColumn(i);
+                }
+            }
+
+            // The optional layers are kept only where some column has them, as before.
+            int lowest = mapSizeY;
+            bool anyStrata = false, anySand = false, anyShore = false, anyRock = false;
+            for (int i = 0; i < Columns; i++)
+            {
+                lowest = Math.Min(lowest, heights[i]);
+                anyStrata |= strataAll[i] != 0;
+                anySand |= sandAll[i] != 0;
+                anyShore |= shoreAll[i] != Landscape.Shores.Material.None;
+                anyRock |= rockAll[i] != 0;
+            }
+
+            ushort[] strata = anyStrata ? strataAll : null;
+            ushort[] sand = anySand ? sandAll : null;
+            Landscape.Shores.Material[] shore = anyShore ? shoreAll : null;
+            ushort[] rock = anyRock ? rockAll : null;
 
             chunks[0].Data.SetBlockBulk(0, ChunkSize, ChunkSize, blocks.mantleBlockId);
             for (int y = 1; y <= lowest; y++)

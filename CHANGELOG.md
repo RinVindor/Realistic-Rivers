@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.47
+- Faster chunk generation.
+  - The mod's own terrain step reads each chunk column's land on a few threads side by side (a quarter of the logical processors, at most 4). With the game's multi-threaded world generation on (`MaxWorldgenThreads` in `servermagicnumbers.json`, 1 by default), each generation stage runs on its own thread and the terrain stage is the slowest, so this shortens the whole pipeline.
+  - Cave lava only under volcano vents: the game lays lava floors in caves where geologic activity is 88 or more and lights every lava block while the chunk is made. 0.9.46 kept that heat to each volcano's middle (out to 0.6 of its radius), but a large young shield's middle is still about 2.4 km across, and relighting its lava took 10 to 15 s per chunk column in game. The lava heat now reaches at most about 220 blocks from a volcano's centre (full out to 96). Needs a new world (settings version 53, `VolcanoVentLava`); worlds locked before keep lava under the whole middle.
+- The gameplay profile names the world's worldgen seed (the one typed in the new-world screen), not the game's second, random seed.
+
 ## 0.9.46
 - Shorter pauses in new land, from the two causes the 0.9.45 profiler found in game.
   - River plans: chunk generation waited up to 19 s for the river plan of a 16 km tile. Plans are made one at a time, and a tile on the "stitched" half of the checkerboard needs its four neighbours' plans first, so a chunk could wait behind plans started ahead of players and then for five plans in a row. Plans something is waiting for (and the neighbours they need) now go first, and tiles are planned farther ahead: within 3 km of each player instead of 2 km, and the tile 6 km ahead of the way they are moving.

@@ -257,7 +257,7 @@ namespace RealisticRivers.Profiling
             RiverPlannerSystem planner = sapi.ModLoader.GetModSystem<RiverPlannerSystem>();
             var report = new StringBuilder();
             report.AppendLine($"Realistic Rivers {Mod.Info.Version} gameplay profile, server side. Game {GameVersion.ShortGameVersion}, {Environment.ProcessorCount} logical processors.");
-            report.AppendLine($"Recording {name}, started {recorder.StartedAt:yyyy-MM-dd HH:mm:ss}, saved {DateTime.Now:HH:mm:ss}. World seed {sapi.World.Seed}; river settings: {planner?.World?.ToString() ?? "planner off"}.");
+            report.AppendLine($"Recording {name}, started {recorder.StartedAt:yyyy-MM-dd HH:mm:ss}, saved {DateTime.Now:HH:mm:ss}. World seed {Vanilla.VanillaSeed.WorldgenSeed(sapi)}; river settings: {planner?.World?.ToString() ?? "planner off"}.");
             report.AppendLine("Each player's render frames are in the matching _client.txt in the same folder (on that player's computer).");
             report.AppendLine();
 

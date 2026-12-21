@@ -349,6 +349,27 @@ namespace RealisticRivers.Landscape
         /// </summary>
         public double CoreHeatAt(double x, double z)
         {
+            return CoreHeatAt(x, z, double.PositiveInfinity, double.PositiveInfinity);
+        }
+
+        /// <summary>Most blocks from a volcano's centre at which its vent is fully hot (see <see cref="VentHeatAt"/>).</summary>
+        public const double VentFull = 96;
+
+        /// <summary>Blocks from a volcano's centre at which its vent's heat has fallen to 0 (see <see cref="VentHeatAt"/>).</summary>
+        public const double VentEdge = 224;
+
+        /// <summary>
+        /// As <see cref="CoreHeatAt"/>, but fully hot only out to <see cref="VentFull"/> blocks and gone by
+        /// <see cref="VentEdge"/>, however wide the volcano: the vent itself. A large shield's middle (half its radius) is
+        /// kilometres across, and the game's cave lava over all of it took seconds of lighting per chunk column.
+        /// </summary>
+        public double VentHeatAt(double x, double z)
+        {
+            return CoreHeatAt(x, z, VentFull, VentEdge);
+        }
+
+        private double CoreHeatAt(double x, double z, double fullCap, double edgeCap)
+        {
             if (amount <= 0)
             {
                 return 0;
@@ -359,7 +380,9 @@ namespace RealisticRivers.Landscape
             {
                 double r = Math.Sqrt((x - v.X) * (x - v.X) + (z - v.Z) * (z - v.Z));
                 double strength = v.Age == Age.Young ? 1 : v.Age == Age.Worn ? 0.8 : 0.55;
-                double near = 1 - Smooth((r - CoreFull * v.Radius) / ((CoreEdge - CoreFull) * v.Radius));
+                double full = Math.Min(CoreFull * v.Radius, fullCap);
+                double edge = Math.Min(CoreEdge * v.Radius, edgeCap);
+                double near = 1 - Smooth((r - full) / (edge - full));
                 heat = Math.Max(heat, strength * near);
             }
 
