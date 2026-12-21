@@ -137,6 +137,7 @@ namespace RealisticRivers.Testing
             }
 
             Active = true;
+            LightingTimings.Start(sapi);
             sapi.Logger.Notification("[realisticrivers] Timing every world generation step for the {0}.", profiling ? "gameplay profile" : "test report");
         }
 
@@ -188,13 +189,14 @@ namespace RealisticRivers.Testing
             }
 
             var lines = new List<(string Name, double Seconds, long Calls, bool Mine, StepTotals Now, StepTotals Before)>();
+            var parts = new List<(string Name, double Seconds, long Calls, bool Mine, StepTotals Now, StepTotals Before)>();
             foreach (Step step in Steps.Values)
             {
                 StepTotals now = step.Totals();
                 StepTotals before = since != null && since.TryGetValue(step.Name, out StepTotals earlier) ? earlier : default;
                 if (now.Calls > before.Calls)
                 {
-                    lines.Add((step.Name, now.Seconds - before.Seconds, now.Calls - before.Calls, step.Mine, now, before));
+                    (step.Part ? parts : lines).Add((step.Name.Substring(step.Part ? "part: ".Length : 0), now.Seconds - before.Seconds, now.Calls - before.Calls, step.Mine, now, before));
                 }
             }
 
@@ -204,24 +206,40 @@ namespace RealisticRivers.Testing
             summary.AppendLine($"World generation steps: {total:0.0} s in all, summed over every thread; Realistic Rivers' own steps {mine:0.0} s of it ({100 * mine / Math.Max(total, 1e-9):0}%).");
             foreach ((string name, double seconds, long calls, _, StepTotals now, StepTotals before) in lines.OrderByDescending(line => line.Seconds))
             {
-                long slow = now.SlowCalls - before.SlowCalls;
-                string slowText = slow > 0 ? $"; {slow} took {SlowCallMs} ms or more, {now.SlowSeconds - before.SlowSeconds:0.0} s in all" : "";
-                string worst = since == null || now.WorstSince(before) ? $", worst {now.WorstMs:0} ms" : "";
-                summary.AppendLine($"  {name}: {seconds:0.00} s over {calls} calls ({1000 * seconds / calls:0.0} ms each{worst}{slowText}).");
+                summary.AppendLine(Line(name, seconds, calls, now, before, since != null));
             }
 
             summary.AppendLine($"A call of {SlowCallMs} ms or more in the mod's own steps is mostly a chunk column waiting for land or a river tile still being built.");
+            if (parts.Count > 0)
+            {
+                summary.AppendLine("Inside the game's lighting step (Vegetation: GenLightSurvival):");
+                foreach ((string name, double seconds, long calls, _, StepTotals now, StepTotals before) in parts.OrderByDescending(line => line.Seconds))
+                {
+                    summary.AppendLine(Line(name, seconds, calls, now, before, since != null));
+                }
+
+                summary.Append(LightingTimings.Summary());
+            }
 
             return summary.ToString();
         }
 
         public override void Dispose()
         {
+            LightingTimings.Stop();
             Active = false;
             Steps.Clear();
         }
 
         /// <summary>Time spent in one step, safe to add to from several threads.</summary>
+        private static string Line(string name, double seconds, long calls, StepTotals now, StepTotals before, bool sinceEarlier)
+        {
+            long slow = now.SlowCalls - before.SlowCalls;
+            string slowText = slow > 0 ? $"; {slow} took {SlowCallMs} ms or more, {now.SlowSeconds - before.SlowSeconds:0.0} s in all" : "";
+            string worst = !sinceEarlier || now.WorstSince(before) ? $", worst {now.WorstMs:0} ms" : "";
+            return $"  {name}: {seconds:0.00} s over {calls} calls ({1000 * seconds / calls:0.0} ms each{worst}{slowText}).";
+        }
+
         /// <summary>A step's call that takes this long or more is counted as slow, in milliseconds.</summary>
         public const int SlowCallMs = 100;
 
@@ -260,7 +278,16 @@ namespace RealisticRivers.Testing
             }
         }
 
-        private sealed class Step
+        /// <summary>
+        /// A timed part inside one of the game's steps (see <see cref="LightingTimings"/>): listed on its own under the
+        /// steps and left out of their totals, which already hold it.
+        /// </summary>
+        internal static Step PartStep(string name)
+        {
+            return Steps.GetOrAdd("part: " + name, key => new Step(key, false, true));
+        }
+
+        internal sealed class Step
         {
             private static readonly long SlowTicks = Stopwatch.Frequency * SlowCallMs / 1000;
             private readonly object worstLock = new object();
@@ -271,11 +298,15 @@ namespace RealisticRivers.Testing
             private long worstTicks;
             private long worstAtCall;
 
-            public Step(string name, bool mine)
+            public Step(string name, bool mine, bool part = false)
             {
                 Name = name;
                 Mine = mine;
+                Part = part;
             }
+
+            /// <summary>Whether this is a part inside another step rather than a step (see <see cref="PartStep"/>).</summary>
+            public bool Part { get; }
 
             public string Name { get; }
 
