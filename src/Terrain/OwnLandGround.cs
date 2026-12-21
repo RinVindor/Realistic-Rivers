@@ -50,9 +50,16 @@ namespace RealisticRivers.Terrain
             // Planned without the waves' shores: they change the ground only by a few blocks near the water line, and
             // reading them would build the shore of every coast in a tile while it is planned. Rivers are carved into
             // the shores as the chunks are made, and do not lay water where they meet the sea there.
-            (int ground, int lakeTop, bool seaWater, _) = Land.Column(x, z, oceanBlocks, shores: false);
-            bool salt = oceanBlocks > 1f || seaWater;
-            return new GroundColumn(ground, salt, rain, salt || ground < SeaLevel - 1 ? ground : lakeTop);
+            SimulatedLand.Built column = Land.Read(x, z, oceanBlocks, shores: false);
+            bool salt = oceanBlocks > 1f || column.SeaWater;
+            return new GroundColumn(column.Ground, salt, rain, salt || column.Ground < SeaLevel - 1 ? column.Ground : column.LakeTop, column.Closed && !salt);
+        }
+
+        /// <summary>Everything the land says about a column, as the planner reads it (without the waves' shores).</summary>
+        public SimulatedLand.Built Read(int x, int z)
+        {
+            (float oceanBlocks, _) = sampler.SeaAndRain(noiseSets.Value, x, z, WavyCoasts);
+            return Land.Read(x, z, oceanBlocks, shores: false);
         }
 
         /// <summary>A column's ground with its shore, in blocks, and the coastal landform it is part of (see <see cref="SimulatedLand.ShoreAt"/>).</summary>

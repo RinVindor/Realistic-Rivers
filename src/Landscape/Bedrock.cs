@@ -148,6 +148,19 @@ namespace RealisticRivers.Landscape
             return (float)Math.Clamp(Math.Exp(log), Hardest, Softest);
         }
 
+        /// <summary>
+        /// How much of the rock at a position lies in flat, undisturbed layers, 0 to 1 (see <see cref="Aridity.LayeringAt"/>):
+        /// the sedimentary cover of cratons (not where their shield rock is bare), the fill of rift basins and the young
+        /// layers of coastal plains; the outer edges of folded belts where the folding dies out keep a little.
+        /// </summary>
+        public double FlatLayersAt(double x, double z)
+        {
+            Setting s = SettingAt(x, z);
+            double shield = Smooth((ValueNoise.Sample(seed + 503, x, z, 0.7 * plates.Spacing) - 0.45) / 0.2);
+            double layered = s.Craton * (1 - shield) + 0.8 * s.Rift + 0.75 * s.Coastal + 0.35 * s.Flank * (1 - Math.Abs(s.Bands));
+            return Math.Clamp(layered, 0, 1);
+        }
+
         /// <summary>A few words on the rock at a position, for reports: its main kind and its erodibility.</summary>
         public string Describe(double x, double z)
         {

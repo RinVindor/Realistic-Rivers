@@ -68,6 +68,18 @@ namespace RealisticRivers.Terrain
         /// </summary>
         private readonly System.Collections.Concurrent.ConcurrentDictionary<long, ushort[]> volcanicRock = new System.Collections.Concurrent.ConcurrentDictionary<long, ushort[]>();
 
+        /// <summary>
+        /// How deep dry land's layered rock reaches under each column of the chunk columns filled but not yet given their
+        /// rock (see <see cref="LayeredRockSystem"/>), by chunk column; only chunk columns with some are listed.
+        /// </summary>
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<long, ushort[]> layeredRock = new System.Collections.Concurrent.ConcurrentDictionary<long, ushort[]>();
+
+        /// <summary>
+        /// How deep the sand of dry land's dunes reaches under each column of the chunk columns filled but not yet given
+        /// their sand (see <see cref="ShoreMaterialSystem"/>), by chunk column; only chunk columns with dunes are listed.
+        /// </summary>
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<long, ushort[]> sandDepths = new System.Collections.Concurrent.ConcurrentDictionary<long, ushort[]>();
+
         /// <summary>Whether the game's terrain step has been replaced in this world.</summary>
         public bool Active { get; private set; }
 
@@ -391,6 +403,9 @@ namespace RealisticRivers.Terrain
             var lakeTops = new int[ChunkSize * ChunkSize];
             var salt = new bool[ChunkSize * ChunkSize];
             var frozen = new bool[ChunkSize * ChunkSize];
+            var saltLake = new bool[ChunkSize * ChunkSize];
+            ushort[] strata = null;
+            ushort[] sand = null;
             Landscape.Shores.Material[] shore = null;
             ushort[] rock = null;
             int lowest = mapSizeY;
@@ -408,11 +423,20 @@ namespace RealisticRivers.Terrain
                     ? OceanWarp.At(region.OceanMap, chunkX / chunksPerRegion * regionSize, chunkZ / chunksPerRegion * regionSize, regionSize, x, z, land.Seed)
                     : ocean.At(fx, fz);
                 float oceanBlocks = oceanValue * oceanBlocksPerUnit;
-                bool seaWater;
-                Landscape.Shores.Material material;
-                Landscape.Volcanoes.Rock volcanic;
-                int rockDepth;
-                (heights[i], lakeTops[i], seaWater, material, volcanic, rockDepth) = land.FillColumn(x, z, oceanBlocks);
+                SimulatedLand.Built column = land.Read(x, z, oceanBlocks);
+                heights[i] = column.Ground;
+                lakeTops[i] = column.LakeTop;
+                bool seaWater = column.SeaWater;
+                Landscape.Shores.Material material = column.Shore;
+                Landscape.Volcanoes.Rock volcanic = column.Rock;
+                int rockDepth = column.RockDepth;
+                int strataDepth = column.StrataDepth;
+                saltLake[i] = column.SaltLake;
+                if (column.SandDepth > 0)
+                {
+                    sand ??= new ushort[ChunkSize * ChunkSize];
+                    sand[i] = (ushort)Math.Clamp(column.SandDepth, 0, 255);
+                }
                 if (storyAreas.Length > 0)
                 {
                     // Story locations stand on land the game forced there, so their level comes from the land with no ocean.
@@ -428,7 +452,15 @@ namespace RealisticRivers.Terrain
                         lakeTops[i] = keepLake ? lakeTops[i] : levelled;
                         material = Landscape.Shores.Material.None;
                         volcanic = Landscape.Volcanoes.Rock.None;
+                        strataDepth = 0;
+                        saltLake[i] = saltLake[i] && keepLake;
                     }
+                }
+
+                if (strataDepth > 0)
+                {
+                    strata ??= new ushort[ChunkSize * ChunkSize];
+                    strata[i] = (ushort)Math.Clamp(strataDepth, 1, 4095);
                 }
 
                 if (volcanic != Landscape.Volcanoes.Rock.None)
@@ -491,10 +523,12 @@ namespace RealisticRivers.Terrain
                 }
                 else if (lakeTops[i] > ground)
                 {
-                    // A lake the simulation left in a hollow above the sea: still fresh water up to its spill level.
+                    // A lake the simulation left in a hollow above the sea: still fresh water up to its spill level; a
+                    // closed basin's lake, which never spills, is salt.
+                    int lakeWater = saltLake[i] ? blocks.saltWaterBlockId : blocks.waterBlockId;
                     for (int y = ground + 1; y <= lakeTops[i]; y++)
                     {
-                        int fluid = y == lakeTops[i] && frozen[i] ? blocks.lakeIceBlockId : blocks.waterBlockId;
+                        int fluid = y == lakeTops[i] && frozen[i] ? blocks.lakeIceBlockId : lakeWater;
                         chunks[y / ChunkSize].Data.SetFluid(ChunkIndex3d(i, y), fluid);
                     }
 
@@ -527,6 +561,44 @@ namespace RealisticRivers.Terrain
 
                 volcanicRock[((long)chunkX << 32) | (uint)chunkZ] = rock;
             }
+
+            if (sand != null && shore != null)
+            {
+                if (sandDepths.Count > 20000)
+                {
+                    sandDepths.Clear();
+                }
+
+                sandDepths[((long)chunkX << 32) | (uint)chunkZ] = sand;
+            }
+
+            if (strata != null)
+            {
+                if (layeredRock.Count > 20000)
+                {
+                    layeredRock.Clear();
+                }
+
+                layeredRock[((long)chunkX << 32) | (uint)chunkZ] = strata;
+            }
+        }
+
+        /// <summary>
+        /// Takes how deep the sand of dunes reaches under each column of a chunk column (indexed z * 32 + x, 0 where none),
+        /// or null if it has no dunes (or was not filled this session).
+        /// </summary>
+        public ushort[] TakeSandDepths(int chunkX, int chunkZ)
+        {
+            return sandDepths.TryRemove(((long)chunkX << 32) | (uint)chunkZ, out ushort[] depths) ? depths : null;
+        }
+
+        /// <summary>
+        /// Takes how deep each column's rock is laid in dry land's layers (see <see cref="Landscape.Mesas"/>; indexed
+        /// z * 32 + x, 0 where it is not), or null if no column of the chunk column is (or it was not filled this session).
+        /// </summary>
+        public ushort[] TakeLayeredRock(int chunkX, int chunkZ)
+        {
+            return layeredRock.TryRemove(((long)chunkX << 32) | (uint)chunkZ, out ushort[] depths) ? depths : null;
         }
 
         /// <summary>

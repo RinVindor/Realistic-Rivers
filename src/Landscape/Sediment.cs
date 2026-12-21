@@ -64,6 +64,16 @@ namespace RealisticRivers.Landscape
         /// <summary>Farthest a fill spreads from the channel that laid it, in blocks.</summary>
         public const double MaxSpread = 4000;
 
+        /// <summary>
+        /// How much steeper, as a share, a stream on fully dry land needs its bed to carry its load (see
+        /// <see cref="Aridity"/>): floods there are short and carry far more sediment than water, and the fans they build
+        /// at range fronts are steeper and thicker, joining along the range's foot into a bajada.
+        /// </summary>
+        public const double DryFanGain = 0.8;
+
+        /// <summary>How much thicker, as a share, a fill may lie on fully dry land.</summary>
+        public const double DryDepthGain = 0.5;
+
         /// <summary>Fill thinner than this, in blocks, is left out.</summary>
         public const float LeastDepth = 0.05f;
 
@@ -80,8 +90,9 @@ namespace RealisticRivers.Landscape
         /// <param name="sea">Sea cells (and fjords): base level is the sea's surface there.</param>
         /// <param name="pinned">Cells held as given (grid edges); water leaves there at their height.</param>
         /// <param name="incision">The stream power rate the land was worn by (see <see cref="LandscapeSimulation.Run"/>).</param>
+        /// <param name="dryness">How dry the land is at each cell, 0 to 1 (see <see cref="Aridity"/>), or null for moist land everywhere.</param>
         /// <returns>Thickness of the sediment laid on each cell, in blocks (0 where none).</returns>
-        public static float[] Deposit(int width, int height, double cellBlocks, float[] heights, float[] uplift, bool[] sea, bool[] pinned, double incision)
+        public static float[] Deposit(int width, int height, double cellBlocks, float[] heights, float[] uplift, bool[] sea, bool[] pinned, double incision, float[] dryness = null)
         {
             int count = width * height;
             var outlet = new bool[count];
@@ -134,11 +145,13 @@ namespace RealisticRivers.Landscape
                 // glacial troughs) the streams still wear their beds down as fast as the land rises, and carry all of it.
                 double meanUplift = carried[cell] / area[cell];
                 double front = Math.Clamp(1 - Math.Max(0, uplift[cell]) / (FrontShare * meanUplift), 0, 1);
-                needed[cell] = meanUplift <= 0 ? 0 : (float)(front * NeededGradient(meanUplift, area[cell], incision));
+                double dry = dryness == null ? 0 : dryness[cell];
+                needed[cell] = meanUplift <= 0 ? 0 : (float)(front * NeededGradient(meanUplift, area[cell], incision) * (1 + DryFanGain * dry));
                 bool diagonal = cell % width != receiver % width && cell / width != receiver / width;
                 double run = (diagonal ? Sqrt2 : 1.0) * cellBlocks;
                 float graded = (float)(bed[receiver] + needed[cell] * run);
-                bed[cell] = Math.Max(heights[cell], Math.Min(graded, heights[cell] + DeepestAt(heights[cell])));
+                float deepest = DeepestAt(heights[cell]) * (float)(1 + DryDepthGain * dry);
+                bed[cell] = Math.Max(heights[cell], Math.Min(graded, heights[cell] + deepest));
             }
 
             // Raised beds spread sideways over lower ground, falling away at their channel's gradient. Each cell keeps

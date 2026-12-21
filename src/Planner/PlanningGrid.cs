@@ -49,6 +49,12 @@ namespace RealisticRivers.Planner
         /// </summary>
         public const int LakeSearchMinWet = 4;
 
+        /// <summary>
+        /// Cells on the floor or salt lake of a closed basin (see <see cref="GroundColumn.Closed"/>): water ends there, so
+        /// they are outlets too (see <see cref="Route"/>), though they hold no sea.
+        /// </summary>
+        public bool[] Sinks { get; }
+
         /// <summary>Vanilla rainfall, 0 to 255.</summary>
         public byte[] Rain { get; }
 
@@ -83,6 +89,7 @@ namespace RealisticRivers.Planner
             Heights = new float[width * height];
             Sea = new bool[width * height];
             Rain = new byte[width * height];
+            Sinks = new bool[width * height];
             Cut = new float[width * height];
             AnchorX = new float[width * height];
             AnchorZ = new float[width * height];
@@ -133,6 +140,7 @@ namespace RealisticRivers.Planner
                     Heights[cell] = lakeSurfaces ? column.LakeTop : column.Height;
                     Sea[cell] = column.Height < seaLevel - 1;
                     Rain[cell] = (byte)Math.Clamp(column.Rain, 0, 255);
+                    Sinks[cell] = column.Closed && !Sea[cell];
                     AnchorX[cell] = x;
                     AnchorZ[cell] = z;
                     if (findLakes && !Sea[cell] && !(lakeSurfaces && column.InLake) && column.Height <= seaLevel + LakeSearchBand)
@@ -274,13 +282,19 @@ namespace RealisticRivers.Planner
 
         /// <summary>
         /// Routes flow and sums drainage areas. Water ends in the sea, in lakes of at least
-        /// <paramref name="minOutletKm2"/>, and (when asked) off the grid edge. Smaller ponds are crossed by the rivers
-        /// that reach them, so they do not cut the drainage network into thousands of tiny basins.
+        /// <paramref name="minOutletKm2"/>, in closed basins (<see cref="Sinks"/>), and (when asked) off the grid edge.
+        /// Smaller ponds are crossed by the rivers that reach them, so they do not cut the drainage network into thousands
+        /// of tiny basins.
         /// </summary>
         /// <param name="seed">World seed, for the pattern water follows across flat ground.</param>
         public void Route(bool edgesAreOutlets, double minOutletKm2, int seed)
         {
             Outlets = LargeWater(minOutletKm2);
+            for (int i = 0; i < Outlets.Length; i++)
+            {
+                Outlets[i] |= Sinks[i];
+            }
+
             FlowRouting.Route(Width, Height, Heights, Outlets, edgesAreOutlets, FlatPreference(seed), out float[] filled, out int[] receivers, out int[] order);
             FilledHeights = filled;
             Receivers = receivers;

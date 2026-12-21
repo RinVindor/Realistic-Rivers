@@ -11,13 +11,21 @@ namespace RealisticRivers.Planner
         }
 
         /// <param name="lakeTop">Y of the top water block of a lake above sea level over the column, or <paramref name="height"/> where there is none.</param>
-        public GroundColumn(int height, bool saltWater, int rain, int lakeTop)
+        /// <param name="closed">Whether the column is the floor or salt lake of a closed basin, where rivers end (see <see cref="Closed"/>).</param>
+        public GroundColumn(int height, bool saltWater, int rain, int lakeTop, bool closed = false)
         {
             Height = height;
             SaltWater = saltWater;
             Rain = rain;
             LakeTop = Math.Max(height, lakeTop);
+            Closed = closed;
         }
+
+        /// <summary>
+        /// Whether the column is the floor of a closed basin of dry land, or the salt lake on it: water that reaches it
+        /// evaporates there instead of flowing on, so rivers end at it as at the sea (only the mod's own land has these).
+        /// </summary>
+        public bool Closed { get; }
 
         /// <summary>Y of the highest solid block, before erosion.</summary>
         public int Height { get; }
