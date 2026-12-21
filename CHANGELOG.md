@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.9.45
+- The gameplay profiler splits the game's lighting step, which can hold up new land for seconds, into its two parts: sunlight, and the light of glowing blocks placed earlier (such as the lava the game's caves lay at the bottom of the world where its geologic activity is high). It counts those light updates by block, and lists the slowest parts with their chunk, position and the geologic activity there. Only times and counts; the game's lighting is unchanged. Also in the terrain test report.
+
 ## 0.9.44
 - River shapes from the first look at 0.9.43 in game. Needs a new world; worlds whose river settings were locked before keep their rivers (settings version 51).
   - Bends are irregular (`IrregularBends`): a river's bend spacing now wanders about a third either way along its length, as real meander trains do, and bends lean up- or downstream by varying amounts. Small streams' wander varies more in length, adds a second swing on top, and has quieter, nearly straight stretches. Rivers no longer zigzag at one steady rhythm.
