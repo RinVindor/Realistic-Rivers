@@ -27,7 +27,7 @@ namespace RealisticRivers.Profiling
         private bool savedPrintSlowTicks;
         private int savedThreshold;
         private ProfileEntryRange lastRoot;
-        private bool skipNext = true;
+        private int stepsToSkip = 1;
 
         /// <param name="findProfiler">The game's profiler for the main thread, read on the main thread.</param>
         /// <param name="isStep">
@@ -46,7 +46,7 @@ namespace RealisticRivers.Profiling
         public void Start()
         {
             clock.Restart();
-            skipNext = true;
+            stepsToSkip = 1;
         }
 
         /// <summary>Call at the start of every step, on the main thread.</summary>
@@ -71,8 +71,14 @@ namespace RealisticRivers.Profiling
                 // The game may switch its own slow-tick logging on and off meanwhile; keep the breakdown running either way.
                 if (!profiler.PrintSlowTicks)
                 {
+                    // Switched on in the middle of a step, the game's profiler has no root to end the step with (its End()
+                    // throws), so a new root is begun here, as the game's own "/debug logticks" does.
                     profiler.PrintSlowTicksThreshold = SilentThreshold;
                     profiler.PrintSlowTicks = true;
+                    profiler.Begin(null);
+
+                    // This step and the next, whose breakdown is the partial one begun here, are left out.
+                    stepsToSkip = 2;
                 }
 
                 ProfileEntryRange latest = profiler.PrevRootEntry;
@@ -83,9 +89,9 @@ namespace RealisticRivers.Profiling
                 }
             }
 
-            if (skipNext)
+            if (stepsToSkip > 0)
             {
-                skipNext = false;
+                stepsToSkip--;
                 return;
             }
 
@@ -95,7 +101,7 @@ namespace RealisticRivers.Profiling
         /// <summary>Leaves the next step out, after a pause that is not lag (a paused game, a closed menu).</summary>
         public void SkipNext()
         {
-            skipNext = true;
+            stepsToSkip = System.Math.Max(stepsToSkip, 1);
         }
 
         public void Stop()

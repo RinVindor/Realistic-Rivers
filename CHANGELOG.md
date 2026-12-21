@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.9.39
+- The gameplay profiler no longer stops a world from loading when `ProfileGameplay` is on. It switched on the game's frame profiler in the middle of the server's first tick, and the game then failed to end that tick ("Exception thrown by server during startup"). It now begins a fresh profiled tick when it switches the game's profiler on, as the game's own `/debug logticks` does.
+
 ## 0.9.38
 - Gameplay profiler, to find what makes generation slow and what makes the game lag or stutter while playing. `/realisticrivers profile start` begins recording, `stop` saves the report, `save` saves it so far; the new `ProfileGameplay` setting records from the moment every world loads (config version 9). It records:
   - every server tick, with the slow ones (50 ms or more) broken down by the game's own frame profiler into what they spent their time on, so the report lists the sections behind the lag, the slowest ticks one by one, and the time no section accounts for;
