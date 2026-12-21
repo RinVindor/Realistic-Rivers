@@ -106,8 +106,17 @@ namespace RealisticRivers.Planner
         /// </summary>
         public bool NearShore(int point)
         {
-            return ReachShore && pointsFromShore != null && lakeCourse[point] && pointsFromShore[point] < ShoreReachPoints;
+            return pointsFromShore != null && lakeCourse[point]
+                && ((ReachShore && pointsFromShore[point] < ShoreReachPoints) || (CutLandOnLakeCourse && !InWater(point)));
         }
+
+        /// <summary>
+        /// When set, every point of a course's stretch through water whose planned ground is land (a stretch of shore or
+        /// a spit between two reaches of the same water, see <see cref="ShoreRunPoints"/>) is cut like the points near
+        /// the shore (see <see cref="NearShore"/>), at the water's level, so the river runs on across it instead of
+        /// stopping at the water's edge and starting again beyond the land.
+        /// </summary>
+        public bool CutLandOnLakeCourse { get; set; }
 
         /// <summary>When set, real land on the first and last <see cref="ShoreReachPoints"/> points of a course's stretch through water is cut (see <see cref="NearShore"/>).</summary>
         public bool ReachShore { get; set; }

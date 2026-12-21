@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using RealisticRivers.Core;
 
 namespace RealisticRivers.Planner
 {
@@ -47,7 +48,11 @@ namespace RealisticRivers.Planner
         /// In a corner square, where the bands of two neighbours meet on the diagonal, join a river that leaves one
         /// neighbour's band across the diagonal to the other neighbour's matching river, instead of cutting it there.
         /// </param>
-        public static RiverTile Stitch(RiverTile own, RiverTile[] neighbours, out StitchReport report, bool trimAlongside = false, bool joinCorners = false)
+        /// <param name="mendEnds">
+        /// After stitching, a river that still ends on dry land inside the tile (neither in water nor on another river) is
+        /// led on to the nearest river within <see cref="MendReach"/> that does not stand above it (see <see cref="MendLooseEnds"/>).
+        /// </param>
+        public static RiverTile Stitch(RiverTile own, RiverTile[] neighbours, out StitchReport report, bool trimAlongside = false, bool joinCorners = false, bool mendEnds = false)
         {
             report = new StitchReport();
             var pieces = new List<Piece>();
@@ -215,6 +220,7 @@ namespace RealisticRivers.Planner
 
             var builder = new RiverTileBuilder { SeaLevel = own.SeaLevel };
             builder.Mouths.AddRange(own.Mouths);
+            var lines = new List<Line>();
             foreach (Piece piece in pieces)
             {
                 if (piece.Previous != null)
@@ -231,8 +237,18 @@ namespace RealisticRivers.Planner
 
                 if (joined.Count >= 2)
                 {
-                    joined.WriteTo(builder);
+                    lines.Add(joined);
                 }
+            }
+
+            if (mendEnds)
+            {
+                MendLooseEnds(own, lines, report);
+            }
+
+            foreach (Line line in lines)
+            {
+                line.WriteTo(builder);
             }
 
             var stitched = new RiverTile(own.TileX, own.TileZ, own.Size, own.Grid, builder);
@@ -364,6 +380,266 @@ namespace RealisticRivers.Planner
         }
 
         /// <summary>True when following the joins downstream from one piece reaches another (joining them back would make a loop).</summary>
+        /// <summary>
+        /// Furthest, in blocks, a river that ends on dry land after stitching is led on to reach another river. Not in a
+        /// source: about the largest disagreement between two neighbouring tiles' plans found on test worlds.
+        /// </summary>
+        public const double MendReach = 1024;
+
+        /// <summary>Highest, in blocks, the river a loose end is led to may stand above the end's own water. Not in a source.</summary>
+        private const int MendRise = 1;
+
+        /// <summary>Planned points, at most, over which a mended end eases onto its new course (as many as the move needs, at 8 blocks a point).</summary>
+        private const int MendEasePoints = 96;
+
+        /// <summary>
+        /// Leads every river that ends on dry land inside the tile on to the nearest point of another river within
+        /// <see cref="MendReach"/>, whose water is no higher than its own (or only a block higher), easing its last points
+        /// onto it. Two tiles' plans can disagree about where a river runs, and where stitching found no match in the
+        /// neighbour's plan, the tile's own river used to stop in the middle of the land. Ends in water, on another river
+        /// already, or at the tile's edge (where the next tile carries the river on) are left alone, as are ends with no
+        /// river in reach.
+        /// </summary>
+        private static void MendLooseEnds(RiverTile own, List<Line> lines, StitchReport report)
+        {
+            for (int index = 0; index < lines.Count; index++)
+            {
+                Line line = lines[index];
+                int last = line.Count - 1;
+                ref RiverPoint end = ref line[last];
+                if (!InsideAwayFromEdge(own, end.X, end.Z) || OnWater(end, own.SeaLevel) || TouchesOther(lines, index, end, own.SeaLevel))
+                {
+                    continue;
+                }
+
+                Line best = null;
+                int bestAt = -1;
+                double bestDistance = MendReach;
+                for (int other = 0; other < lines.Count; other++)
+                {
+                    if (other == index)
+                    {
+                        continue;
+                    }
+
+                    Line candidate = lines[other];
+                    for (int j = 0; j < candidate.Count; j++)
+                    {
+                        if (candidate[j].WaterY > end.WaterY + MendRise)
+                        {
+                            continue;
+                        }
+
+                        double d = Distance(line, last, candidate, j);
+                        if (d < bestDistance)
+                        {
+                            bestDistance = d;
+                            best = candidate;
+                            bestAt = j;
+                        }
+                    }
+                }
+
+                if (best == null)
+                {
+                    if (LeadDownhill(own, lines, index))
+                    {
+                        report.Mended++;
+                    }
+                    else
+                    {
+                        report.LooseEnds++;
+                    }
+
+                    continue;
+                }
+
+                EaseLooseEnd(line, best[bestAt], Math.Min(last, Math.Clamp((int)Math.Ceiling(bestDistance / 8), 4, MendEasePoints)));
+                report.Mended++;
+            }
+        }
+
+        /// <summary>Most planning grid cells a loose end is led along downhill (see <see cref="LeadDownhill"/>): 64 cells is 4 km at the default cell size.</summary>
+        private const int MaxDownhillCells = 64;
+
+        /// <summary>
+        /// For a loose end with no river in reach that stands no higher: follows the tile's own drainage downhill from
+        /// the end, cell by cell on the planning grid, until it comes within reach of a river no higher than the water
+        /// there (where the end is then eased onto it) or reaches water. The water never rises along the way. Returns
+        /// false, changing nothing, when neither is found within <see cref="MaxDownhillCells"/>.
+        /// </summary>
+        private static bool LeadDownhill(RiverTile own, List<Line> lines, int index)
+        {
+            PlanningGrid grid = own.Grid;
+            if (grid?.Receivers == null)
+            {
+                return false;
+            }
+
+            Line line = lines[index];
+            RiverPoint end = line[line.Count - 1];
+            int cell = grid.CellAt(end.X, end.Z);
+            var path = new List<(double X, double Z, int Ground)>();
+            int water = end.WaterY;
+            double x = end.X;
+            double z = end.Z;
+            for (int steps = 0; steps < MaxDownhillCells && cell >= 0; steps++)
+            {
+                int next = grid.Receivers[cell];
+                if (next == FlowRouting.NoReceiver || grid.Sea[cell])
+                {
+                    return Extend(line, path, water, null, own.SeaLevel);
+                }
+
+                x = grid.AnchorX[next] + 0.5;
+                z = grid.AnchorZ[next] + 0.5;
+                path.Add((x, z, (int)Math.Round(grid.Heights[next])));
+                cell = next;
+                if (grid.Sea[cell])
+                {
+                    return Extend(line, path, water, null, own.SeaLevel);
+                }
+
+                // A river within reach of this cell, no higher than the water carried down to here.
+                int level = Math.Min(water, (int)Math.Round(grid.Heights[cell]) - 1);
+                double bestDistance = grid.CellSize * 1.5;
+                RiverPoint? best = null;
+                for (int other = 0; other < lines.Count; other++)
+                {
+                    if (other == index)
+                    {
+                        continue;
+                    }
+
+                    Line candidate = lines[other];
+                    for (int j = 0; j < candidate.Count; j++)
+                    {
+                        double dx = candidate[j].X - x;
+                        double dz = candidate[j].Z - z;
+                        double d = Math.Sqrt(dx * dx + dz * dz);
+                        if (d < bestDistance && candidate[j].WaterY <= Math.Max(level, end.WaterY) + MendRise)
+                        {
+                            bestDistance = d;
+                            best = candidate[j];
+                        }
+                    }
+                }
+
+                if (best.HasValue)
+                {
+                    path.RemoveAt(path.Count - 1);
+                    return Extend(line, path, water, best.Value, own.SeaLevel);
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Appends a downhill path to a line, every 8 blocks, with the ground read from the planning grid's cells and the
+        /// water one block under it but never rising, then runs on to <paramref name="target"/>, a point on another river, when there is one.
+        /// </summary>
+        private static bool Extend(Line line, List<(double X, double Z, int Ground)> path, int water, RiverPoint? target, int seaLevel)
+        {
+            RiverPoint template = line[line.Count - 1];
+            var stops = new List<(double X, double Z, int Ground)>(path);
+            if (target.HasValue)
+            {
+                stops.Add((target.Value.X, target.Value.Z, target.Value.GroundY));
+            }
+
+            double fromX = template.X;
+            double fromZ = template.Z;
+            int fromGround = template.GroundY;
+            foreach ((double toX, double toZ, int toGround) in stops)
+            {
+                double length = Math.Sqrt((toX - fromX) * (toX - fromX) + (toZ - fromZ) * (toZ - fromZ));
+                int count = Math.Max(1, (int)Math.Round(length / 8));
+                for (int k = 1; k <= count; k++)
+                {
+                    double t = (double)k / count;
+                    RiverPoint point = template;
+                    point.X = fromX + (toX - fromX) * t;
+                    point.Z = fromZ + (toZ - fromZ) * t;
+                    point.GroundY = (int)Math.Round(fromGround + (toGround - fromGround) * t);
+                    point.LakeY = WaterProfile.NoLake;
+                    water = Math.Max(Math.Min(water, point.GroundY - 1), seaLevel - 1);
+                    point.WaterY = water;
+                    line.AddPoint(point);
+                }
+
+                fromX = toX;
+                fromZ = toZ;
+                fromGround = toGround;
+            }
+
+            return true;
+        }
+
+        /// <summary>Moves a line's last <paramref name="span"/> points so it ends on <paramref name="target"/>, its water ramping down to the target's.</summary>
+        private static void EaseLooseEnd(Line line, RiverPoint target, int span)
+        {
+            int last = line.Count - 1;
+            double shiftX = target.X - line[last].X;
+            double shiftZ = target.Z - line[last].Z;
+            int fromWater = line[last - span].WaterY;
+            int targetWater = Math.Min(target.WaterY, line[last].WaterY);
+            for (int k = 0; k <= span; k++)
+            {
+                int i = last - span + k;
+                // Smoothstep weight: the course leaves its old line gently and meets the other river along it.
+                double t = span > 0 ? (double)k / span : 1;
+                double weight = t * t * (3 - 2 * t);
+                line[i].X += shiftX * weight;
+                line[i].Z += shiftZ * weight;
+                int ramp = (int)Math.Round(fromWater + (targetWater - fromWater) * t);
+                line[i].WaterY = Math.Max(targetWater, Math.Min(line[i].WaterY, ramp));
+            }
+        }
+
+        /// <summary>True for a position inside the tile and more than <see cref="PastEdge"/> blocks from each of its edges.</summary>
+        private static bool InsideAwayFromEdge(RiverTile own, double x, double z)
+        {
+            return x - own.OriginX > PastEdge && z - own.OriginZ > PastEdge && own.OriginX + own.Size - x > PastEdge && own.OriginZ + own.Size - z > PastEdge;
+        }
+
+        /// <summary>True when the plan has a point's ground under the sea's level or under a lake above it.</summary>
+        private static bool OnWater(RiverPoint point, int seaLevel)
+        {
+            return point.GroundY < seaLevel - 1 || (point.LakeY != WaterProfile.NoLake && point.LakeY > point.GroundY);
+        }
+
+        /// <summary>Last points of another line that do not count as a river to end on (see <see cref="TouchesOther"/>).</summary>
+        private const int LooseTip = 4;
+
+        /// <summary>True when a point lies within the channel of another line (or 2 blocks of its edge).</summary>
+        private static bool TouchesOther(List<Line> lines, int index, RiverPoint point, int seaLevel)
+        {
+            for (int other = 0; other < lines.Count; other++)
+            {
+                if (other == index)
+                {
+                    continue;
+                }
+
+                // Another river's own loose end beside this one is no river to end on: both stop there.
+                Line line = lines[other];
+                int reachable = OnWater(line[line.Count - 1], seaLevel) ? line.Count : line.Count - LooseTip;
+                for (int j = 0; j < reachable; j++)
+                {
+                    double dx = line[j].X - point.X;
+                    double dz = line[j].Z - point.Z;
+                    double reach = line[j].HalfWidth + 2;
+                    if (dx * dx + dz * dz <= reach * reach)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
         private static bool Reaches(Piece from, Piece target)
         {
             for (Piece part = from; part != null; part = part.Next)
@@ -666,6 +942,11 @@ namespace RealisticRivers.Planner
                 }
             }
 
+            public void AddPoint(RiverPoint point)
+            {
+                Add(point);
+            }
+
             private void Add(RiverPoint point)
             {
                 if (Count == points.Length)
@@ -705,9 +986,15 @@ namespace RealisticRivers.Planner
         /// <summary>Neighbours' rivers still ending at a corner square's diagonal with no river to join.</summary>
         public int CornersCut;
 
+        /// <summary>Rivers that ended on dry land and were led on to another river (see <see cref="TileStitcher.MendLooseEnds"/>).</summary>
+        public int Mended;
+
+        /// <summary>Rivers that end on dry land with no other river in reach.</summary>
+        public int LooseEnds;
+
         public override string ToString()
         {
-            return $"{Joined} rivers joined to the neighbours' plans (mean move {(Joined > 0 ? OffsetSum / Joined : 0):0} blocks), {Snapped} tributaries moved onto them, {UnjoinedOwn} own and {UnjoinedLead} neighbours' river ends left unjoined, {Trimmed} own rivers cut where they ran alongside a neighbour's, {CornersJoined} rivers joined across corner diagonals and {CornersCut} still ending there";
+            return $"{Joined} rivers joined to the neighbours' plans (mean move {(Joined > 0 ? OffsetSum / Joined : 0):0} blocks), {Snapped} tributaries moved onto them, {UnjoinedOwn} own and {UnjoinedLead} neighbours' river ends left unjoined, {Trimmed} own rivers cut where they ran alongside a neighbour's, {CornersJoined} rivers joined across corner diagonals and {CornersCut} still ending there{(Mended + LooseEnds > 0 ? $", {Mended} loose ends led on to another river and {LooseEnds} left" : string.Empty)}";
         }
     }
 }
