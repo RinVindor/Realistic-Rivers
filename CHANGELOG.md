@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.44
+- River shapes from the first look at 0.9.43 in game. Needs a new world; worlds whose river settings were locked before keep their rivers (settings version 51).
+  - Bends are irregular (`IrregularBends`): a river's bend spacing now wanders about a third either way along its length, as real meander trains do, and bends lean up- or downstream by varying amounts. Small streams' wander varies more in length, adds a second swing on top, and has quieter, nearly straight stretches. Rivers no longer zigzag at one steady rhythm.
+  - Long straight channels beside lakes and the sea are gone (`TidyCourses`). 0.9.43 cut every stretch of land on a river's course through water. Where the course ran along a shore, the land beside the water became a long straight channel that only joined the water far downstream. Only short crossings, up to 96 blocks, are cut now. A loose end led downhill after tile stitching follows a smoothed path instead of straight lines between 64-block cells.
+
 ## 0.9.43
 - Rivers no longer break apart. Needs a new world; worlds whose river settings were locked before 0.9.43 keep their rivers (settings version 50).
   - Where a river's course runs between two stretches of the same lake or sea less than about 320 blocks apart, the land between them was left uncut, so the river stopped at the water's edge and started again beyond it (the gaps seen since 0.9.20 beside ponds and lakes). That land is now cut through at the water's level (`WholeRivers`). On test land this took tiles from up to 35 such gaps to none.

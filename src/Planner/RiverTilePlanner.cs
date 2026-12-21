@@ -667,6 +667,12 @@ namespace RealisticRivers.Planner
                     double step = Distance(line[i - 1], line[i]);
                     travelled += step;
                     double wavelength = Math.Max(minWavelength, 10.9 * Math.Pow(width, 1.01));
+                    if (world.IrregularBends)
+                    {
+                        // Real bends come at uneven spacing: the wavelength wanders either way along the river.
+                        wavelength *= 1 + BendLengthSpread * (2 * ValueNoise.Sample(seed + 6, travelled / (BendLengthNoise * wavelength), phase0 * 11, 1) - 1);
+                    }
+
                     phase += 2 * Math.PI * step / wavelength;
                 }
 
@@ -690,7 +696,15 @@ namespace RealisticRivers.Planner
                     fade = Math.Min(fade, (totalLength - travelled) / taper);
                 }
 
-                offsets[i] = amplitude * Math.Clamp(fade, 0, 1) * (0.75 * Math.Sin(phase) + 0.25 * Math.Sin(1.73 * phase + secondPhase));
+                double shape = 0.75 * Math.Sin(phase) + 0.25 * Math.Sin(1.73 * phase + secondPhase);
+                if (world.IrregularBends)
+                {
+                    // Bends lean downstream or upstream by a varying amount (the skew of a Kinoshita curve).
+                    double skew = BendSkew * (2 * ValueNoise.Sample(seed + 7, travelled / (BendLengthNoise * wavelengthHere), phase0 * 13, 1) - 1);
+                    shape += skew * Math.Cos(3 * phase);
+                }
+
+                offsets[i] = amplitude * Math.Clamp(fade, 0, 1) * shape;
                 if (world.SlopeMeanders)
                 {
                     // Small streams wander on a short, irregular wavelength of their own.
@@ -699,7 +713,8 @@ namespace RealisticRivers.Planner
                     if (world.StreamWander)
                     {
                         // A swing on a carrier wave, its size and length varied by slow noise along the stream.
-                        double wanderLength = WobbleWavelength * (1 - WanderLengthSpread + 2 * WanderLengthSpread * ValueNoise.Sample(seed + 4, travelled, phase0 * 5, WanderNoiseLength));
+                        double spread = world.IrregularBends ? IrregularWanderSpread : WanderLengthSpread;
+                        double wanderLength = WobbleWavelength * (1 - spread + 2 * spread * ValueNoise.Sample(seed + 4, travelled, phase0 * 5, WanderNoiseLength));
                         if (i > 0)
                         {
                             wanderPhase += 2 * Math.PI * Distance(line[i - 1], line[i]) / wanderLength;
@@ -707,6 +722,12 @@ namespace RealisticRivers.Planner
 
                         double wanderSwing = WanderSwingMin + (WanderSwingMax - WanderSwingMin) * ValueNoise.Sample(seed + 5, travelled, phase0 * 3, WanderNoiseLength);
                         wobble = wanderSwing * Math.Sin(wanderPhase);
+                        if (world.IrregularBends)
+                        {
+                            // A second, unrelated swing on top, and quieter stretches where the stream runs nearly straight.
+                            double calm = ValueNoise.Sample(seed + 8, travelled, phase0 * 17, WanderCalmLength);
+                            wobble = wanderSwing * Math.Clamp(1.6 * calm - 0.1, 0.15, 1) * (0.7 * Math.Sin(wanderPhase) + 0.3 * Math.Sin(2.37 * wanderPhase + secondPhase));
+                        }
                     }
                     else
                     {
@@ -778,6 +799,30 @@ namespace RealisticRivers.Planner
         private const double WanderLengthSpread = 0.2;
 
         private const double WanderNoiseLength = 180;
+
+        /// <summary>
+        /// With <see cref="WorldRiverSettings.IrregularBends"/>: share by which a bend's wavelength varies either way along
+        /// a river, and the length of the noise varying it, in wavelengths. Real meander trains vary their spacing by about
+        /// a third either way about the mean of some 10 to 14 widths (Leopold and Wolman (1960), "River meanders",
+        /// GSA Bulletin 71, 769-794, fig. 1 scatter); 0.35 is used.
+        /// </summary>
+        private const double BendLengthSpread = 0.35;
+
+        private const double BendLengthNoise = 2.5;
+
+        /// <summary>
+        /// With <see cref="WorldRiverSettings.IrregularBends"/>: largest skew of a bend, as the share of a third harmonic
+        /// added to its swing (Kinoshita (1961), the skewed and flattened sine-generated curve, in Parker, Sawai and
+        /// Ikeda (1982), "Bend theory of river meanders. Part 2", J. Fluid Mech. 115, 303-314). Not in the source as a
+        /// number: about the skew of natural bends there.
+        /// </summary>
+        private const double BendSkew = 0.18;
+
+        /// <summary>With <see cref="WorldRiverSettings.IrregularBends"/>: share by which a small stream's wander wavelength varies either way. Not in a source.</summary>
+        private const double IrregularWanderSpread = 0.45;
+
+        /// <summary>With <see cref="WorldRiverSettings.IrregularBends"/>: length, in blocks, of the noise that quiets a small stream's wander in stretches. Not in a source.</summary>
+        private const double WanderCalmLength = 420;
 
         /// <summary>Stream widths, in blocks, below which the small wander is full and above which it is gone.</summary>
         private const double WobbleFullWidth = 4;

@@ -110,7 +110,60 @@ namespace RealisticRivers.Planner
         public bool NearShore(int point)
         {
             return pointsFromShore != null && lakeCourse[point]
-                && ((ReachShore && pointsFromShore[point] < ShoreReachPoints) || (CutLandOnLakeCourse && !InWater(point)));
+                && ((ReachShore && pointsFromShore[point] < ShoreReachPoints) || (CutLandOnLakeCourse && !InWater(point) && ShortLandRun(point)));
+        }
+
+        /// <summary>
+        /// When above 0, only stretches of land on a lake course at most this many points long are cut (see
+        /// <see cref="CutLandOnLakeCourse"/>): a short crossing between two reaches of water, not a course that runs
+        /// along the shore for a long way before it reaches the water.
+        /// </summary>
+        public int MaxCutLandPoints { get; set; }
+
+        private int[] landRuns;
+
+        /// <summary>True when a lake-course point on land lies in a stretch of land no longer than <see cref="MaxCutLandPoints"/>.</summary>
+        private bool ShortLandRun(int point)
+        {
+            if (MaxCutLandPoints <= 0)
+            {
+                return true;
+            }
+
+            int[] runs = landRuns ??= LandRuns();
+            return runs[point] <= MaxCutLandPoints;
+        }
+
+        /// <summary>For each lake-course point on land, the length in points of the stretch of such points it lies in.</summary>
+        private int[] LandRuns()
+        {
+            var runs = new int[X.Length];
+            for (int chain = 0; chain < ChainStart.Length; chain++)
+            {
+                int end = ChainEnd(chain);
+                int p = ChainStart[chain];
+                while (p < end)
+                {
+                    if (!lakeCourse[p] || InWater(p))
+                    {
+                        p++;
+                        continue;
+                    }
+
+                    int start = p;
+                    while (p < end && lakeCourse[p] && !InWater(p))
+                    {
+                        p++;
+                    }
+
+                    for (int q = start; q < p; q++)
+                    {
+                        runs[q] = p - start;
+                    }
+                }
+            }
+
+            return runs;
         }
 
         /// <summary>
