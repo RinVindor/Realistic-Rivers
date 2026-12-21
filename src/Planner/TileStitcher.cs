@@ -52,7 +52,8 @@ namespace RealisticRivers.Planner
         /// After stitching, a river that still ends on dry land inside the tile (neither in water nor on another river) is
         /// led on to the nearest river within <see cref="MendReach"/> that does not stand above it (see <see cref="MendLooseEnds"/>).
         /// </param>
-        public static RiverTile Stitch(RiverTile own, RiverTile[] neighbours, out StitchReport report, bool trimAlongside = false, bool joinCorners = false, bool mendEnds = false)
+        /// <param name="smoothMends">A loose end led downhill follows a smoothed path instead of straight lines between grid cells.</param>
+        public static RiverTile Stitch(RiverTile own, RiverTile[] neighbours, out StitchReport report, bool trimAlongside = false, bool joinCorners = false, bool mendEnds = false, bool smoothMends = false)
         {
             report = new StitchReport();
             var pieces = new List<Piece>();
@@ -243,7 +244,7 @@ namespace RealisticRivers.Planner
 
             if (mendEnds)
             {
-                MendLooseEnds(own, lines, report);
+                MendLooseEnds(own, lines, report, smoothMends);
             }
 
             foreach (Line line in lines)
@@ -400,7 +401,7 @@ namespace RealisticRivers.Planner
         /// already, or at the tile's edge (where the next tile carries the river on) are left alone, as are ends with no
         /// river in reach.
         /// </summary>
-        private static void MendLooseEnds(RiverTile own, List<Line> lines, StitchReport report)
+        private static void MendLooseEnds(RiverTile own, List<Line> lines, StitchReport report, bool smooth)
         {
             for (int index = 0; index < lines.Count; index++)
             {
@@ -442,7 +443,7 @@ namespace RealisticRivers.Planner
 
                 if (best == null)
                 {
-                    if (LeadDownhill(own, lines, index))
+                    if (LeadDownhill(own, lines, index, smooth))
                     {
                         report.Mended++;
                     }
@@ -468,7 +469,7 @@ namespace RealisticRivers.Planner
         /// there (where the end is then eased onto it) or reaches water. The water never rises along the way. Returns
         /// false, changing nothing, when neither is found within <see cref="MaxDownhillCells"/>.
         /// </summary>
-        private static bool LeadDownhill(RiverTile own, List<Line> lines, int index)
+        private static bool LeadDownhill(RiverTile own, List<Line> lines, int index, bool smooth)
         {
             PlanningGrid grid = own.Grid;
             if (grid?.Receivers == null)
@@ -488,7 +489,7 @@ namespace RealisticRivers.Planner
                 int next = grid.Receivers[cell];
                 if (next == FlowRouting.NoReceiver || grid.Sea[cell])
                 {
-                    return Extend(line, path, water, null, own.SeaLevel);
+                    return Extend(line, path, water, null, own.SeaLevel, smooth);
                 }
 
                 x = grid.AnchorX[next] + 0.5;
@@ -497,7 +498,7 @@ namespace RealisticRivers.Planner
                 cell = next;
                 if (grid.Sea[cell])
                 {
-                    return Extend(line, path, water, null, own.SeaLevel);
+                    return Extend(line, path, water, null, own.SeaLevel, smooth);
                 }
 
                 // A river within reach of this cell, no higher than the water carried down to here.
@@ -528,7 +529,7 @@ namespace RealisticRivers.Planner
                 if (best.HasValue)
                 {
                     path.RemoveAt(path.Count - 1);
-                    return Extend(line, path, water, best.Value, own.SeaLevel);
+                    return Extend(line, path, water, best.Value, own.SeaLevel, smooth);
                 }
             }
 
@@ -539,13 +540,18 @@ namespace RealisticRivers.Planner
         /// Appends a downhill path to a line, every 8 blocks, with the ground read from the planning grid's cells and the
         /// water one block under it but never rising, then runs on to <paramref name="target"/>, a point on another river, when there is one.
         /// </summary>
-        private static bool Extend(Line line, List<(double X, double Z, int Ground)> path, int water, RiverPoint? target, int seaLevel)
+        private static bool Extend(Line line, List<(double X, double Z, int Ground)> path, int water, RiverPoint? target, int seaLevel, bool smooth)
         {
             RiverPoint template = line[line.Count - 1];
             var stops = new List<(double X, double Z, int Ground)>(path);
             if (target.HasValue)
             {
                 stops.Add((target.Value.X, target.Value.Z, target.Value.GroundY));
+            }
+
+            if (smooth)
+            {
+                stops = SmoothStops(template, stops);
             }
 
             double fromX = template.X;
@@ -574,6 +580,33 @@ namespace RealisticRivers.Planner
             }
 
             return true;
+        }
+
+        /// <summary>
+        /// Two passes of corner cutting (Chaikin) over a downhill path from <paramref name="start"/>, keeping its first and
+        /// last stops, so it curves instead of running in straight lines between grid cells.
+        /// </summary>
+        private static List<(double X, double Z, int Ground)> SmoothStops(RiverPoint start, List<(double X, double Z, int Ground)> stops)
+        {
+            var points = new List<(double X, double Z, int Ground)> { (start.X, start.Z, start.GroundY) };
+            points.AddRange(stops);
+            for (int pass = 0; pass < 2 && points.Count >= 3; pass++)
+            {
+                var next = new List<(double X, double Z, int Ground)> { points[0] };
+                for (int i = 0; i + 1 < points.Count; i++)
+                {
+                    var a = points[i];
+                    var b = points[i + 1];
+                    next.Add((a.X * 0.75 + b.X * 0.25, a.Z * 0.75 + b.Z * 0.25, (int)Math.Round(a.Ground * 0.75 + b.Ground * 0.25)));
+                    next.Add((a.X * 0.25 + b.X * 0.75, a.Z * 0.25 + b.Z * 0.75, (int)Math.Round(a.Ground * 0.25 + b.Ground * 0.75)));
+                }
+
+                next.Add(points[points.Count - 1]);
+                points = next;
+            }
+
+            points.RemoveAt(0);
+            return points;
         }
 
         /// <summary>Moves a line's last <paramref name="span"/> points so it ends on <paramref name="target"/>, its water ramping down to the target's.</summary>

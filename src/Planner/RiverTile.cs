@@ -110,7 +110,110 @@ namespace RealisticRivers.Planner
         public bool NearShore(int point)
         {
             return pointsFromShore != null && lakeCourse[point]
-                && ((ReachShore && pointsFromShore[point] < ShoreReachPoints) || (CutLandOnLakeCourse && !InWater(point)));
+                && ((ReachShore && pointsFromShore[point] < ShoreReachPoints) || (CutLandOnLakeCourse && !InWater(point) && ShortLandRun(point)) || (CutWholeMouth && InMouthRun(point)));
+        }
+
+        /// <summary>
+        /// When set, every point of a river's last stretch through the sea (the one its chain ends in, entered from land)
+        /// is cut where the real ground there is still land (see <see cref="NearShore"/>), not only the first
+        /// <see cref="ShoreReachPoints"/>: the waves' beaches and barriers, which the plan does not see, can reach a few
+        /// hundred blocks out from the plan's shore, and the river runs on across them to the water.
+        /// </summary>
+        public bool CutWholeMouth { get; set; }
+
+        private bool[] mouthRuns;
+
+        private bool InMouthRun(int point)
+        {
+            bool[] runs = mouthRuns ??= MouthRuns();
+            return runs[point];
+        }
+
+        /// <summary>For each point, whether it lies in its chain's last stretch on the lake course in the sea, entered from land.</summary>
+        private bool[] MouthRuns()
+        {
+            var runs = new bool[X.Length];
+            for (int chain = 0; chain < ChainStart.Length; chain++)
+            {
+                int start = ChainStart[chain];
+                int end = ChainEnd(chain);
+                int p = end - 1;
+                if (p < start || !lakeCourse[p])
+                {
+                    continue;
+                }
+
+                while (p >= start && lakeCourse[p] && !InRaisedLake(p))
+                {
+                    p--;
+                }
+
+                if (p < start || lakeCourse[p])
+                {
+                    // The whole chain lies in water, or the run reaches a lake above sea level: left alone.
+                    continue;
+                }
+
+                for (int q = p + 1; q < end; q++)
+                {
+                    runs[q] = true;
+                }
+            }
+
+            return runs;
+        }
+
+        /// <summary>
+        /// When above 0, only stretches of land on a lake course at most this many points long are cut (see
+        /// <see cref="CutLandOnLakeCourse"/>): a short crossing between two reaches of water, not a course that runs
+        /// along the shore for a long way before it reaches the water.
+        /// </summary>
+        public int MaxCutLandPoints { get; set; }
+
+        private int[] landRuns;
+
+        /// <summary>True when a lake-course point on land lies in a stretch of land no longer than <see cref="MaxCutLandPoints"/>.</summary>
+        private bool ShortLandRun(int point)
+        {
+            if (MaxCutLandPoints <= 0)
+            {
+                return true;
+            }
+
+            int[] runs = landRuns ??= LandRuns();
+            return runs[point] <= MaxCutLandPoints;
+        }
+
+        /// <summary>For each lake-course point on land, the length in points of the stretch of such points it lies in.</summary>
+        private int[] LandRuns()
+        {
+            var runs = new int[X.Length];
+            for (int chain = 0; chain < ChainStart.Length; chain++)
+            {
+                int end = ChainEnd(chain);
+                int p = ChainStart[chain];
+                while (p < end)
+                {
+                    if (!lakeCourse[p] || InWater(p))
+                    {
+                        p++;
+                        continue;
+                    }
+
+                    int start = p;
+                    while (p < end && lakeCourse[p] && !InWater(p))
+                    {
+                        p++;
+                    }
+
+                    for (int q = start; q < p; q++)
+                    {
+                        runs[q] = p - start;
+                    }
+                }
+            }
+
+            return runs;
         }
 
         /// <summary>

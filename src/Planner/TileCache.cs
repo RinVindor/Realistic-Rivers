@@ -241,12 +241,14 @@ namespace RealisticRivers.Planner
                 buildGate.Release();
             }
 
-            RiverTile result = neighbours != null ? TileStitcher.Stitch(tile, neighbours, out _, world.TrimAlongside, world.JoinCorners, world.WholeRivers) : tile;
+            RiverTile result = neighbours != null ? TileStitcher.Stitch(tile, neighbours, out _, world.TrimAlongside, world.JoinCorners, world.WholeRivers, world.TidyCourses) : tile;
             result.SmallLakesFlow = world.FillRaisedPonds && world.SmallLakesFlow && !world.RiversJoinLakes;
             result.MinLakeRunPoints = world.EndAtShore && world.MarshFlow ? WorldRiverSettings.MinLakeRunPoints : 0;
             result.ShoreRunPoints = world.EndAtShore ? WorldRiverSettings.ShoreRunPoints : 0;
             result.ReachShore = world.EndAtShore && world.ReachShore;
             result.CutLandOnLakeCourse = world.WholeRivers;
+            result.MaxCutLandPoints = world.TidyCourses ? WorldRiverSettings.ShortLandCutPoints : 0;
+            result.CutWholeMouth = world.TidyCourses;
             return result;
         }
 

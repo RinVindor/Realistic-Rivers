@@ -149,7 +149,7 @@ namespace RealisticRivers.Planner
                 {
                     if (lines[i] != null && lines[i].Count >= 2 && chains[i].Parent < 0 && chains[i].EndsInWater)
                     {
-                        ExtendMouth(lines[i], ground, grid, seaLevel, world.SampleSpacing, world.FollowLand);
+                        ExtendMouth(lines[i], ground, grid, seaLevel, world.SampleSpacing, world.FollowLand, world.TidyCourses ? seed + i : (int?)null);
                     }
                 }
             }
@@ -667,6 +667,12 @@ namespace RealisticRivers.Planner
                     double step = Distance(line[i - 1], line[i]);
                     travelled += step;
                     double wavelength = Math.Max(minWavelength, 10.9 * Math.Pow(width, 1.01));
+                    if (world.IrregularBends)
+                    {
+                        // Real bends come at uneven spacing: the wavelength wanders either way along the river.
+                        wavelength *= 1 + BendLengthSpread * (2 * ValueNoise.Sample(seed + 6, travelled / (BendLengthNoise * wavelength), phase0 * 11, 1) - 1);
+                    }
+
                     phase += 2 * Math.PI * step / wavelength;
                 }
 
@@ -690,7 +696,15 @@ namespace RealisticRivers.Planner
                     fade = Math.Min(fade, (totalLength - travelled) / taper);
                 }
 
-                offsets[i] = amplitude * Math.Clamp(fade, 0, 1) * (0.75 * Math.Sin(phase) + 0.25 * Math.Sin(1.73 * phase + secondPhase));
+                double shape = 0.75 * Math.Sin(phase) + 0.25 * Math.Sin(1.73 * phase + secondPhase);
+                if (world.IrregularBends)
+                {
+                    // Bends lean downstream or upstream by a varying amount (the skew of a Kinoshita curve).
+                    double skew = BendSkew * (2 * ValueNoise.Sample(seed + 7, travelled / (BendLengthNoise * wavelengthHere), phase0 * 13, 1) - 1);
+                    shape += skew * Math.Cos(3 * phase);
+                }
+
+                offsets[i] = amplitude * Math.Clamp(fade, 0, 1) * shape;
                 if (world.SlopeMeanders)
                 {
                     // Small streams wander on a short, irregular wavelength of their own.
@@ -699,7 +713,8 @@ namespace RealisticRivers.Planner
                     if (world.StreamWander)
                     {
                         // A swing on a carrier wave, its size and length varied by slow noise along the stream.
-                        double wanderLength = WobbleWavelength * (1 - WanderLengthSpread + 2 * WanderLengthSpread * ValueNoise.Sample(seed + 4, travelled, phase0 * 5, WanderNoiseLength));
+                        double spread = world.IrregularBends ? IrregularWanderSpread : WanderLengthSpread;
+                        double wanderLength = WobbleWavelength * (1 - spread + 2 * spread * ValueNoise.Sample(seed + 4, travelled, phase0 * 5, WanderNoiseLength));
                         if (i > 0)
                         {
                             wanderPhase += 2 * Math.PI * Distance(line[i - 1], line[i]) / wanderLength;
@@ -707,6 +722,12 @@ namespace RealisticRivers.Planner
 
                         double wanderSwing = WanderSwingMin + (WanderSwingMax - WanderSwingMin) * ValueNoise.Sample(seed + 5, travelled, phase0 * 3, WanderNoiseLength);
                         wobble = wanderSwing * Math.Sin(wanderPhase);
+                        if (world.IrregularBends)
+                        {
+                            // A second, unrelated swing on top, and quieter stretches where the stream runs nearly straight.
+                            double calm = ValueNoise.Sample(seed + 8, travelled, phase0 * 17, WanderCalmLength);
+                            wobble = wanderSwing * Math.Clamp(1.6 * calm - 0.1, 0.15, 1) * (0.7 * Math.Sin(wanderPhase) + 0.3 * Math.Sin(2.37 * wanderPhase + secondPhase));
+                        }
                     }
                     else
                     {
@@ -779,6 +800,30 @@ namespace RealisticRivers.Planner
 
         private const double WanderNoiseLength = 180;
 
+        /// <summary>
+        /// With <see cref="WorldRiverSettings.IrregularBends"/>: share by which a bend's wavelength varies either way along
+        /// a river, and the length of the noise varying it, in wavelengths. Real meander trains vary their spacing by about
+        /// a third either way about the mean of some 10 to 14 widths (Leopold and Wolman (1960), "River meanders",
+        /// GSA Bulletin 71, 769-794, fig. 1 scatter); 0.35 is used.
+        /// </summary>
+        private const double BendLengthSpread = 0.35;
+
+        private const double BendLengthNoise = 2.5;
+
+        /// <summary>
+        /// With <see cref="WorldRiverSettings.IrregularBends"/>: largest skew of a bend, as the share of a third harmonic
+        /// added to its swing (Kinoshita (1961), the skewed and flattened sine-generated curve, in Parker, Sawai and
+        /// Ikeda (1982), "Bend theory of river meanders. Part 2", J. Fluid Mech. 115, 303-314). Not in the source as a
+        /// number: about the skew of natural bends there.
+        /// </summary>
+        private const double BendSkew = 0.18;
+
+        /// <summary>With <see cref="WorldRiverSettings.IrregularBends"/>: share by which a small stream's wander wavelength varies either way. Not in a source.</summary>
+        private const double IrregularWanderSpread = 0.45;
+
+        /// <summary>With <see cref="WorldRiverSettings.IrregularBends"/>: length, in blocks, of the noise that quiets a small stream's wander in stretches. Not in a source.</summary>
+        private const double WanderCalmLength = 420;
+
         /// <summary>Stream widths, in blocks, below which the small wander is full and above which it is gone.</summary>
         private const double WobbleFullWidth = 4;
 
@@ -849,15 +894,21 @@ namespace RealisticRivers.Planner
         /// either side) using the exact predicted ground until it has crossed land and reached a stretch of open
         /// water; the shortest such path is added. Lines that already end in open water are left alone.
         /// </summary>
-        private static void ExtendMouth(List<PathPoint> line, IGround ground, PlanningGrid grid, int seaLevel, double spacing, bool dryShores)
+        /// <param name="tidySeed">
+        /// With <see cref="WorldRiverSettings.TidyCourses"/>, a seed: the mouth is traced to the water beyond the waves'
+        /// shores where the ground knows them (see <see cref="IShoreGround"/>), and the traced stretch swings gently
+        /// (see <see cref="WanderMouth"/>) instead of running dead straight. Null for the older straight trace.
+        /// </param>
+        private static void ExtendMouth(List<PathPoint> line, IGround ground, PlanningGrid grid, int seaLevel, double spacing, bool dryShores, int? tidySeed = null)
         {
+            IShoreGround shores = tidySeed.HasValue ? ground as IShoreGround : null;
             PathPoint end = line[line.Count - 1];
             PathPoint before = line[Math.Max(0, line.Count - 5)];
             double heading = Math.Atan2(end.Z - before.Z, end.X - before.X);
             List<PathPoint> best = null;
             foreach (double turn in MouthTurns)
             {
-                List<PathPoint> path = TraceToOpenWater(end, heading + turn, ground, grid, seaLevel, spacing, dryShores);
+                List<PathPoint> path = TraceToOpenWater(end, heading + turn, ground, grid, seaLevel, spacing, dryShores, shores);
                 if (path != null && (best == null || path.Count < best.Count))
                 {
                     best = path;
@@ -867,6 +918,11 @@ namespace RealisticRivers.Planner
             if (best == null)
             {
                 return;
+            }
+
+            if (tidySeed.HasValue)
+            {
+                WanderMouth(end, best, tidySeed.Value);
             }
 
             int join = line.Count - 1;
@@ -942,7 +998,7 @@ namespace RealisticRivers.Planner
         /// Points from a mouth in one direction to open water, or null if it never gets there or crosses no land. With
         /// <paramref name="dryShores"/>, shallow water that vanilla fills in dry climates counts as land.
         /// </summary>
-        private static List<PathPoint> TraceToOpenWater(PathPoint start, double heading, IGround ground, PlanningGrid grid, int seaLevel, double spacing, bool dryShores)
+        private static List<PathPoint> TraceToOpenWater(PathPoint start, double heading, IGround ground, PlanningGrid grid, int seaLevel, double spacing, bool dryShores, IShoreGround shores = null)
         {
             var path = new List<PathPoint>();
             double stepX = Math.Cos(heading) * spacing;
@@ -961,7 +1017,7 @@ namespace RealisticRivers.Planner
                 int blockX = (int)Math.Floor(x);
                 int blockZ = (int)Math.Floor(z);
                 GroundColumn column = ground.At(blockX, blockZ);
-                int groundY = ErosionShift.NewSurface(column.Height, grid.CutAt(x, z), seaLevel);
+                int groundY = shores != null ? shores.ShoreHeight(blockX, blockZ) : ErosionShift.NewSurface(column.Height, grid.CutAt(x, z), seaLevel);
                 path.Add(new PathPoint(x, z, start.AreaKm2));
                 bool wet = dryShores ? ground.StaysWet(groundY, column.Rain) : groundY < seaLevel - 1;
                 crossedLand |= !wet;
@@ -973,6 +1029,47 @@ namespace RealisticRivers.Planner
             }
 
             return null;
+        }
+
+        /// <summary>
+        /// Swings a traced mouth (see <see cref="ExtendMouth"/>) gently from side to side, a lowland bend of about 11 river
+        /// widths, its swing a sixth of that, easing in from the old end and out over the last stretch in open water, so
+        /// a river crossing a coastal plain does not run there in a ruler-straight line. Not in a source beyond the bend
+        /// length of Leopold and Wolman (1960) used by the meanders.
+        /// </summary>
+        private static void WanderMouth(PathPoint from, List<PathPoint> path, int seed)
+        {
+            int count = path.Count;
+            int land = count - OpenWaterPoints;
+            if (land < 4)
+            {
+                return;
+            }
+
+            double width = Math.Max(2, RiverHydraulics.Width(RiverHydraulics.Discharge(from.AreaKm2)));
+            double wavelength = Math.Max(96, 10.9 * width);
+            double phase = ValueNoise.Hash(seed, (int)from.X, (int)from.Z) * 2 * Math.PI;
+            PathPoint previous = from;
+            double travelled = 0;
+            var moved = new PathPoint[count];
+            for (int i = 0; i < count; i++)
+            {
+                PathPoint p = path[i];
+                double dx = p.X - previous.X;
+                double dz = p.Z - previous.Z;
+                double step = Math.Sqrt(dx * dx + dz * dz);
+                travelled += step;
+                double ease = Math.Min(1, Math.Min(travelled / (wavelength / 2), (double)Math.Max(0, land - i) / OpenWaterPoints));
+                double length = step > 0 ? step : 1;
+                double swing = wavelength / 6 * ease * Math.Sin(phase + 2 * Math.PI * travelled / wavelength);
+                moved[i] = new PathPoint(p.X - dz / length * swing, p.Z + dx / length * swing, p.AreaKm2);
+                previous = p;
+            }
+
+            for (int i = 0; i < count; i++)
+            {
+                path[i] = moved[i];
+            }
         }
 
         /// <summary>Points on each side used to measure the water surface slope (8 points = 64 blocks at the default spacing).</summary>
