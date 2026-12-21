@@ -12,18 +12,24 @@ using Vintagestory.API.Server;
 namespace RealisticRivers.Testing
 {
     /// <summary>
-    /// In test data folders only (when <see cref="AutoTestConfig"/> is enabled): times every world generation step of
-    /// standard worlds, the game's and the mod's, so a test report can say where generation time goes. Each step is
-    /// wrapped in a timer once the world generator is set up; in ordinary worlds nothing is wrapped.
+    /// In test data folders (when <see cref="AutoTestConfig"/> is enabled) and while gameplay is profiled from the start
+    /// (<see cref="RiversConfig.ProfileGameplay"/>): times every world generation step of standard worlds, the game's
+    /// and the mod's, so a report can say where generation time goes. Each step is wrapped in a timer once the world
+    /// generator is set up; in other worlds nothing is wrapped.
     /// </summary>
     public sealed class WorldGenTimings : ModSystem
     {
         private static readonly ConcurrentDictionary<string, Step> Steps = new ConcurrentDictionary<string, Step>();
 
+        private static long columnsGenerated;
+
         private ICoreServerAPI sapi;
 
         /// <summary>Whether the steps are being timed in this world.</summary>
         public static bool Active { get; private set; }
+
+        /// <summary>Chunk columns generated since the world started, while <see cref="Active"/>.</summary>
+        public static long ColumnsGenerated => Interlocked.Read(ref columnsGenerated);
 
         public override bool ShouldLoad(EnumAppSide forSide)
         {
@@ -41,6 +47,7 @@ namespace RealisticRivers.Testing
             sapi = api;
             Active = false;
             Steps.Clear();
+            Interlocked.Exchange(ref columnsGenerated, 0);
             api.Event.InitWorldGenerator(OnInitWorldGen, "standard");
         }
 
@@ -56,8 +63,18 @@ namespace RealisticRivers.Testing
                 sapi.Logger.Warning("[realisticrivers] World generation steps are not timed: {0} could not be read: {1}", AutoTestConfig.FileName, e.Message);
             }
 
+            bool profiling = false;
+            try
+            {
+                profiling = sapi.LoadModConfig<RiversConfig>(RiversConfig.FileName)?.ProfileGameplay == true;
+            }
+            catch (Exception e)
+            {
+                sapi.Logger.Warning("[realisticrivers] {0} could not be read for the profiler setting: {1}", RiversConfig.FileName, e.Message);
+            }
+
             IWorldGenHandler handlers = sapi.Event.GetRegisteredWorldGenHandlers("standard");
-            if (autoTest == null || !autoTest.Enabled || handlers == null)
+            if (!(autoTest?.Enabled == true || profiling) || handlers == null)
             {
                 return;
             }
@@ -88,6 +105,7 @@ namespace RealisticRivers.Testing
                 };
             }
 
+            bool counting = false;
             for (int pass = 0; pass < handlers.OnChunkColumnGen.Length; pass++)
             {
                 List<ChunkColumnGenerationDelegate> columns = handlers.OnChunkColumnGen[pass];
@@ -101,24 +119,34 @@ namespace RealisticRivers.Testing
                 {
                     ChunkColumnGenerationDelegate inner = columns[k];
                     Step step = StepFor(passName, inner);
+
+                    // The first step of the first pass runs once for every chunk column generated.
+                    bool countsColumns = !counting;
+                    counting = true;
                     columns[k] = request =>
                     {
                         long start = Stopwatch.GetTimestamp();
                         inner(request);
                         step.Add(start);
+                        if (countsColumns)
+                        {
+                            Interlocked.Increment(ref columnsGenerated);
+                        }
                     };
                 }
             }
 
             Active = true;
-            sapi.Logger.Notification("[realisticrivers] Timing every world generation step for the test report.");
+            sapi.Logger.Notification("[realisticrivers] Timing every world generation step for the {0}.", profiling ? "gameplay profile" : "test report");
         }
 
         /// <summary>The timer for one step, named by its pass and the class whose method it calls.</summary>
         private static Step StepFor(string pass, Delegate handler)
         {
-            string owner = handler.Target?.GetType().Name ?? handler.Method.DeclaringType?.Name ?? "?";
-            return Steps.GetOrAdd($"{pass}: {owner}", name => new Step(name));
+            Type ownerType = handler.Target?.GetType() ?? handler.Method.DeclaringType;
+            string owner = ownerType?.Name ?? "?";
+            bool mine = ownerType?.Assembly == typeof(WorldGenTimings).Assembly;
+            return Steps.GetOrAdd($"{pass}: {owner}", name => new Step(name, mine));
         }
 
         /// <summary>The time and calls of every step so far, by step name.</summary>
@@ -138,20 +166,21 @@ namespace RealisticRivers.Testing
                 return string.Empty;
             }
 
-            var lines = new List<(string Name, double Seconds, long Calls)>();
+            var lines = new List<(string Name, double Seconds, long Calls, bool Mine)>();
             foreach (Step step in Steps.Values)
             {
                 (double seconds, long calls) = since != null && since.TryGetValue(step.Name, out var before) ? before : (0, 0);
                 if (step.Calls > calls)
                 {
-                    lines.Add((step.Name, step.Seconds - seconds, step.Calls - calls));
+                    lines.Add((step.Name, step.Seconds - seconds, step.Calls - calls, step.Mine));
                 }
             }
 
             var summary = new StringBuilder();
             double total = lines.Sum(line => line.Seconds);
-            summary.AppendLine($"World generation steps: {total:0.0} s in all, summed over every thread.");
-            foreach ((string name, double seconds, long calls) in lines.OrderByDescending(line => line.Seconds))
+            double mine = lines.Where(line => line.Mine).Sum(line => line.Seconds);
+            summary.AppendLine($"World generation steps: {total:0.0} s in all, summed over every thread; Realistic Rivers' own steps {mine:0.0} s of it ({100 * mine / Math.Max(total, 1e-9):0}%).");
+            foreach ((string name, double seconds, long calls, _) in lines.OrderByDescending(line => line.Seconds))
             {
                 summary.AppendLine($"  {name}: {seconds:0.00} s over {calls} calls ({1000 * seconds / calls:0.0} ms each).");
             }
@@ -171,12 +200,16 @@ namespace RealisticRivers.Testing
             private long ticks;
             private long calls;
 
-            public Step(string name)
+            public Step(string name, bool mine)
             {
                 Name = name;
+                Mine = mine;
             }
 
             public string Name { get; }
+
+            /// <summary>Whether the step is one of this mod's.</summary>
+            public bool Mine { get; }
 
             public double Seconds => Interlocked.Read(ref ticks) / (double)Stopwatch.Frequency;
 

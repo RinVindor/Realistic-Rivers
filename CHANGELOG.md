@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.38
+- Gameplay profiler, to find what makes generation slow and what makes the game lag or stutter while playing. `/realisticrivers profile start` begins recording, `stop` saves the report, `save` saves it so far; the new `ProfileGameplay` setting records from the moment every world loads (config version 9). It records:
+  - every server tick, with the slow ones (50 ms or more) broken down by the game's own frame profiler into what they spent their time on, so the report lists the sections behind the lag, the slowest ticks one by one, and the time no section accounts for;
+  - every render frame on each player's computer the same way (stutter), leaving out frames while the game is paused;
+  - garbage collection pauses and memory allocated, and how many slow ticks and frames had a full collection in them;
+  - chunk generation: columns loaded and generated, the longest generation queue, the river planner's and the own land's build times, and with `ProfileGameplay` on as the world loads, the time of every world generation step, the game's and this mod's, with this mod's share.
+  Reports go to `RealisticRivers/profile/` in the game's data folder: `<time>_server.txt` and `_client.txt` with a `.csv` timeline every 10 seconds each, saved every 5 minutes and when the world closes. Nothing is recorded or changed while the profiler is off.
+
 ## 0.9.37
 - Brings back 0.9.35's glacial landforms (cirques, hanging valleys, moraines, drumlins and eskers), which the 0.9.36 merge left out, so the mod builds again. Worlds whose river settings were locked by 0.9.36 (settings version 47) keep their land without them; 0.9.35's worlds (46) keep them (settings version 48).
 
