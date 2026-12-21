@@ -7,7 +7,8 @@ namespace RealisticRivers.Planner
 {
     /// <summary>
     /// Plans tiles on demand and keeps the most recently used ones. Tiles are recomputed from the seed whenever they
-    /// are needed again, so nothing is saved. One tile is planned at a time; each plan uses several threads.
+    /// are needed again, so nothing is saved. One tile is planned at a time; each plan uses several threads. Plans that
+    /// chunk generation is waiting for (and the neighbours they need) go before plans started ahead of players.
     /// </summary>
     public sealed class TileCache
     {
@@ -17,7 +18,10 @@ namespace RealisticRivers.Planner
         private readonly int threads;
         private readonly int capacity;
         private readonly CancellationToken cancel;
-        private readonly SemaphoreSlim buildGate = new SemaphoreSlim(1, 1);
+        private readonly object gateLock = new object();
+        private readonly List<Waiter> waiting = new List<Waiter>();
+        private bool gateBusy;
+        private long waitOrder;
         private readonly object entriesLock = new object();
         private readonly Dictionary<long, Entry> entries = new Dictionary<long, Entry>();
         private long useCounter;
@@ -117,10 +121,35 @@ namespace RealisticRivers.Planner
             return 2;
         }
 
-        /// <summary>A tile, planning it first if needed. Blocks the calling thread; never call it on the main thread.</summary>
+        /// <summary>
+        /// A tile, planning it first if needed. Blocks the calling thread; never call it on the main thread. Something is
+        /// waiting for this tile, so its plan (and its neighbours', which it needs first) goes before those started ahead.
+        /// </summary>
         public RiverTile Get(int tileX, int tileZ)
         {
-            return EntryFor(tileX, tileZ).Tile.Value;
+            Entry entry = EntryFor(tileX, tileZ);
+            if (!entry.Tile.IsValueCreated)
+            {
+                MarkUrgent(entry, tileX, tileZ);
+            }
+
+            return entry.Tile.Value;
+        }
+
+        /// <summary>Plans that something waits for go first at the gate; so do the neighbours a stitched tile needs first.</summary>
+        private void MarkUrgent(Entry entry, int tileX, int tileZ)
+        {
+            entry.Urgent = true;
+            if (world.StitchTiles && world.CarveRivers && !TileStitcher.IsLead(tileX, tileZ))
+            {
+                foreach ((int nx, int nz) in new[] { (tileX - 1, tileZ), (tileX + 1, tileZ), (tileX, tileZ - 1), (tileX, tileZ + 1) })
+                {
+                    if (nx >= 0 && nz >= 0 && (long)nx * world.TileSize < ground.MapSizeX && (long)nz * world.TileSize < ground.MapSizeZ)
+                    {
+                        EntryFor(nx, nz).Urgent = true;
+                    }
+                }
+            }
         }
 
         /// <summary>Starts planning a tile in the background if it is not planned or being planned.</summary>
@@ -173,7 +202,9 @@ namespace RealisticRivers.Planner
             {
                 if (!entries.TryGetValue(key, out Entry entry))
                 {
-                    entry = new Entry { Tile = new Lazy<RiverTile>(() => Build(tileX, tileZ), LazyThreadSafetyMode.ExecutionAndPublication) };
+                    entry = new Entry();
+                    Entry created = entry;
+                    entry.Tile = new Lazy<RiverTile>(() => Build(created, tileX, tileZ), LazyThreadSafetyMode.ExecutionAndPublication);
                     entries[key] = entry;
                     Evict();
                 }
@@ -208,7 +239,7 @@ namespace RealisticRivers.Planner
             }
         }
 
-        private RiverTile Build(int tileX, int tileZ)
+        private RiverTile Build(Entry entry, int tileX, int tileZ)
         {
             // A tile that takes its neighbours' rivers near the edges needs their plans first. They never need another
             // tile's plan in turn, so this cannot wait on itself; they are fetched before taking the build gate.
@@ -219,6 +250,11 @@ namespace RealisticRivers.Planner
                 // are made one at a time, and would otherwise meet the land's builds one after another.
                 int reach = world.TileSize + world.Halo;
                 ground.Prepare(tileX * world.TileSize - reach, tileZ * world.TileSize - reach, (tileX + 1) * world.TileSize + reach, (tileZ + 1) * world.TileSize + reach);
+                if (entry.Urgent)
+                {
+                    MarkUrgent(entry, tileX, tileZ);
+                }
+
                 neighbours = new[]
                 {
                     Neighbour(tileX - 1, tileZ),
@@ -229,7 +265,7 @@ namespace RealisticRivers.Planner
             }
 
             RiverTile tile;
-            buildGate.Wait(cancel);
+            EnterGate(entry);
             try
             {
                 tile = RiverTilePlanner.Build(ground, world, seed, tileX, tileZ, threads, cancel);
@@ -238,7 +274,7 @@ namespace RealisticRivers.Planner
             }
             finally
             {
-                buildGate.Release();
+                LeaveGate();
             }
 
             RiverTile result = neighbours != null ? TileStitcher.Stitch(tile, neighbours, out _, world.TrimAlongside, world.JoinCorners, world.WholeRivers, world.TidyCourses) : tile;
@@ -260,7 +296,89 @@ namespace RealisticRivers.Planner
                 return null;
             }
 
-            return Get(tileX, tileZ);
+            // Not Get: whether it is urgent comes from the tile that needs it (see MarkUrgent).
+            return EntryFor(tileX, tileZ).Tile.Value;
+        }
+
+        /// <summary>
+        /// Waits for the turn to plan: one plan at a time, and when several wait, urgent ones (see <see cref="Get"/>) first,
+        /// then in the order they came.
+        /// </summary>
+        private void EnterGate(Entry entry)
+        {
+            Waiter waiter;
+            lock (gateLock)
+            {
+                if (!gateBusy)
+                {
+                    gateBusy = true;
+                    return;
+                }
+
+                waiter = new Waiter(entry, ++waitOrder);
+                waiting.Add(waiter);
+            }
+
+            try
+            {
+                waiter.Go.Wait(cancel);
+            }
+            catch (OperationCanceledException)
+            {
+                lock (gateLock)
+                {
+                    if (waiting.Remove(waiter))
+                    {
+                        throw;
+                    }
+                }
+
+                // The turn was handed over as the wait was cancelled: pass it on.
+                LeaveGate();
+                throw;
+            }
+        }
+
+        private void LeaveGate()
+        {
+            lock (gateLock)
+            {
+                if (waiting.Count == 0)
+                {
+                    gateBusy = false;
+                    return;
+                }
+
+                int next = 0;
+                for (int i = 1; i < waiting.Count; i++)
+                {
+                    Waiter best = waiting[next];
+                    Waiter candidate = waiting[i];
+                    if ((candidate.Entry.Urgent && !best.Entry.Urgent) || (candidate.Entry.Urgent == best.Entry.Urgent && candidate.Order < best.Order))
+                    {
+                        next = i;
+                    }
+                }
+
+                Waiter chosen = waiting[next];
+                waiting.RemoveAt(next);
+                chosen.Go.Set();
+            }
+        }
+
+        private sealed class Waiter
+        {
+            public Waiter(Entry entry, long order)
+            {
+                Entry = entry;
+                Order = order;
+            }
+
+            public Entry Entry { get; }
+
+            public long Order { get; }
+
+            public ManualResetEventSlim Go { get; } = new ManualResetEventSlim(false);
         }
 
         /// <summary>Whole tiles from a block coordinate, rounding towards negative infinity.</summary>
@@ -280,6 +398,9 @@ namespace RealisticRivers.Planner
             public Lazy<RiverTile> Tile;
             public long LastUse;
             public int Started;
+
+            /// <summary>Something waits for this plan (see <see cref="MarkUrgent"/>).</summary>
+            public volatile bool Urgent;
         }
     }
 }

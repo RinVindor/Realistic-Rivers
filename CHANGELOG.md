@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.46
+- Shorter pauses in new land, from the two causes the 0.9.45 profiler found in game.
+  - River plans: chunk generation waited up to 19 s for the river plan of a 16 km tile. Plans are made one at a time, and a tile on the "stitched" half of the checkerboard needs its four neighbours' plans first, so a chunk could wait behind plans started ahead of players and then for five plans in a row. Plans something is waiting for (and the neighbours they need) now go first, and tiles are planned farther ahead: within 3 km of each player instead of 2 km, and the tile 6 km ahead of the way they are moving.
+  - Volcano lava: the game lays lava floors in caves at the bottom of the world wherever its geologic activity is 88 or more, and lights every lava block while the chunk is made; in game this took up to 1.3 s per chunk column (11,000 lava light updates in 5 minutes) and up to 12 s in another world. The mod raised that activity to up to 230 over a wide ring around each volcano, so its hot springs gathered there. Activity high enough for lava and hot springs is now kept to the middle of each volcano (full out to 0.3 of its radius, gone by 0.6); the ground around stays just below. Needs a new world (settings version 52, `VolcanoLavaCore`); worlds locked before keep the wide hot ground.
+
 ## 0.9.45
 - The gameplay profiler splits the game's lighting step, which can hold up new land for seconds, into its two parts: sunlight, and the light of glowing blocks placed earlier (such as the lava the game's caves lay at the bottom of the world where its geologic activity is high). It counts those light updates by block, and lists the slowest parts with their chunk, position and the geologic activity there. Only times and counts; the game's lighting is unchanged. Also in the terrain test report.
 
