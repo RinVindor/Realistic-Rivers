@@ -82,6 +82,18 @@ namespace RealisticRivers.Core
             return waterY - localDepth;
         }
 
+        /// <summary>Steepness of the walls kept beside a channel in a gorge, in blocks of rise per block of distance. Not in a source: near-vertical rock.</summary>
+        public const double GorgeWallSlope = 4;
+
+        /// <summary>
+        /// Highest ground allowed at a distance beyond the edge of a channel in a gorge: a block of ledge at the water,
+        /// then rock walls rising <see cref="GorgeWallSlope"/> blocks per block.
+        /// </summary>
+        public static int GorgeBankTop(double distanceFromEdge, int waterY)
+        {
+            return waterY + 1 + (int)Math.Ceiling(Math.Max(0, distanceFromEdge - 1) * GorgeWallSlope);
+        }
+
         /// <summary>
         /// Highest ground allowed at a distance beyond the channel edge: level with the water on the shore, then a
         /// gentle lower bank, then valley sides that slope up from it.

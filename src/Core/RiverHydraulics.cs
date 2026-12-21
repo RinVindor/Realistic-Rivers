@@ -50,9 +50,10 @@ namespace RealisticRivers.Core
         /// Deepest point of a channel below its water, in whole blocks, at least 1: the mean depth at the mean flow, or,
         /// in worlds with deep water, the full channel's (see <see cref="BankfullDepthGain"/>).
         /// </summary>
-        public static int ChannelDepth(double discharge, bool bankfull)
+        /// <param name="scale">The world's depth multiplier (see <c>WorldRiverSettings.DepthScale</c>), 1 for real-world depths.</param>
+        public static int ChannelDepth(double discharge, bool bankfull, double scale = 1)
         {
-            return Math.Max(1, (int)Math.Round(Depth(discharge) * (bankfull ? BankfullDepthGain : 1)));
+            return Math.Max(1, (int)Math.Round(Depth(discharge) * (bankfull ? BankfullDepthGain : 1) * scale));
         }
 
         /// <summary>
@@ -74,9 +75,31 @@ namespace RealisticRivers.Core
         /// <see cref="ChannelDepth"/> scaled by <paramref name="factor"/> (from <see cref="BendDepthFactor"/>), in whole
         /// blocks, at least 1.
         /// </summary>
-        public static int ChannelDepth(double discharge, bool bankfull, double factor)
+        /// <param name="scale">The world's depth multiplier, 1 for real-world depths.</param>
+        public static int ChannelDepth(double discharge, bool bankfull, double factor, double scale)
         {
-            return Math.Max(1, (int)Math.Round(Depth(discharge) * (bankfull ? BankfullDepthGain : 1) * Math.Max(1, factor)));
+            return Math.Max(1, (int)Math.Round(Depth(discharge) * (bankfull ? BankfullDepthGain : 1) * Math.Max(1, factor) * scale));
+        }
+
+        /// <summary>
+        /// Most times deeper than its ordinary reaches a river runs where rock walls squeeze it narrower (see
+        /// <see cref="GorgeFactor"/>). Source: in bedrock canyons the flow plunges into scoured pools; Venditti et al.
+        /// (2014), "Flow in bedrock canyons", Nature 513, 534-537, measured pools in the Fraser River's canyons about 3 to
+        /// 4 times the depth of the reaches between; the Congo's lower canyon is over 200 m deep, some 10 times its
+        /// alluvial reaches (Jackson et al. (2009), "Three-dimensional flow structure and bed morphology in large
+        /// elongate meander loops"; Oberg et al. (2009), Congo flow measurements). 4 is used: the largest rivers a game
+        /// world holds are far smaller than the Congo.
+        /// </summary>
+        public const double MaxGorgeFactor = 4;
+
+        /// <summary>
+        /// How many times deeper, and narrower, a channel of natural width <paramref name="naturalWidth"/> runs where
+        /// rock walls leave it only <paramref name="confinedWidth"/>: the same flow through a narrower section, its
+        /// cross-section kept (width times depth), between 1 and <see cref="MaxGorgeFactor"/>.
+        /// </summary>
+        public static double GorgeFactor(double naturalWidth, double confinedWidth)
+        {
+            return confinedWidth <= 0 ? MaxGorgeFactor : Math.Clamp(naturalWidth / confinedWidth, 1, MaxGorgeFactor);
         }
 
         /// <summary>

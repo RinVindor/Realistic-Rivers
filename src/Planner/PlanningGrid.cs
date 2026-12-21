@@ -192,6 +192,90 @@ namespace RealisticRivers.Planner
             AnchorZ[cell] = (float)(sumZ / wet);
         }
 
+        /// <summary>Cells either way along the edge searched for one that leads into the grid (see <see cref="InflowCell"/>): 8 cells is 512 blocks at the default size.</summary>
+        public const int InflowSearchCells = 8;
+
+        /// <summary>Rows of cells inward from the edge searched, one after another, until one leads into the grid (see <see cref="InflowCell"/>).</summary>
+        public const int InflowSearchDepth = 16;
+
+        /// <summary>Steps a cell's flow is followed to see that it leads into the grid rather than straight back out of it.</summary>
+        private const int InflowLeadSteps = 24;
+
+        /// <summary>
+        /// The cell that drainage crossing into the grid at a block position on its edge is added to: of the cells one in
+        /// from that edge within <see cref="InflowSearchCells"/> along it, the lowest whose flow leads into the grid (it
+        /// runs <see cref="InflowLeadSteps"/> steps without leaving it, or ends in water); where none does, the next row
+        /// in, and so on for <see cref="InflowSearchDepth"/> rows (where the edge of the grid drains outward, the river
+        /// from outside joins the first stream inside that does not). The land around the grid is
+        /// routed at a coarser scale, so its river can cross a cell or two away from the fine valley it belongs to.
+        /// Returns -1 when no cell there leads in (the flow would only leave again).
+        /// </summary>
+        public int InflowCell(double blockX, double blockZ)
+        {
+            if (Receivers == null || Width < 3 || Height < 3)
+            {
+                return -1;
+            }
+
+            int cx = Math.Clamp((int)Math.Floor((blockX - OriginX) / CellSize), 0, Width - 1);
+            int cz = Math.Clamp((int)Math.Floor((blockZ - OriginZ) / CellSize), 0, Height - 1);
+
+            // Which edge the crossing is on: search along it, one cell in.
+            int toWest = cx;
+            int toEast = Width - 1 - cx;
+            int toNorth = cz;
+            int toSouth = Height - 1 - cz;
+            int nearest = Math.Min(Math.Min(toWest, toEast), Math.Min(toNorth, toSouth));
+            bool alongZ = nearest == toWest || nearest == toEast;
+            int fixedX = nearest == toWest ? 1 : Width - 2;
+            int fixedZ = nearest == toNorth ? 1 : Height - 2;
+            int inX = nearest == toWest ? 1 : nearest == toEast ? -1 : 0;
+            int inZ = nearest == toNorth ? 1 : nearest == toSouth ? -1 : 0;
+            int best = -1;
+            float bestHeight = float.MaxValue;
+            for (int depth = 0; depth < InflowSearchDepth && best < 0; depth++)
+            {
+                for (int offset = -InflowSearchCells; offset <= InflowSearchCells; offset++)
+                {
+                    int x = alongZ ? fixedX + inX * depth : Math.Clamp(cx + offset, 1, Width - 2);
+                    int z = alongZ ? Math.Clamp(cz + offset, 1, Height - 2) : fixedZ + inZ * depth;
+                    if (x < 1 || z < 1 || x > Width - 2 || z > Height - 2)
+                    {
+                        continue;
+                    }
+
+                    int cell = z * Width + x;
+                    if (Heights[cell] < bestHeight && LeadsIn(cell))
+                    {
+                        best = cell;
+                        bestHeight = Heights[cell];
+                    }
+                }
+            }
+
+            return best;
+        }
+
+        /// <summary>True when a cell's flow runs <see cref="InflowLeadSteps"/> steps without leaving the grid, or ends in water inside it.</summary>
+        private bool LeadsIn(int cell)
+        {
+            for (int step = 0; step < InflowLeadSteps; step++)
+            {
+                int next = Receivers[cell];
+                if (next == FlowRouting.NoReceiver)
+                {
+                    int x = cell % Width;
+                    int z = cell / Width;
+                    bool onEdge = x == 0 || z == 0 || x == Width - 1 || z == Height - 1;
+                    return !onEdge;
+                }
+
+                cell = next;
+            }
+
+            return true;
+        }
+
         /// <summary>True when a cell or one of its eight neighbours is water.</summary>
         public bool NearWater(int cell)
         {
@@ -287,7 +371,11 @@ namespace RealisticRivers.Planner
         /// of tiny basins.
         /// </summary>
         /// <param name="seed">World seed, for the pattern water follows across flat ground.</param>
-        public void Route(bool edgesAreOutlets, double minOutletKm2, int seed)
+        /// <param name="inflows">
+        /// Optional drainage flowing into the grid from beyond it (see <see cref="IUpstreamGround"/>). Each is added, weighted
+        /// by the rain there, to the cell near its crossing that leads into the grid (see <see cref="InflowCell"/>).
+        /// </param>
+        public void Route(bool edgesAreOutlets, double minOutletKm2, int seed, IReadOnlyList<Landscape.UpstreamInflow.Entry> inflows = null)
         {
             Outlets = LargeWater(minOutletKm2);
             for (int i = 0; i < Outlets.Length; i++)
@@ -306,6 +394,19 @@ namespace RealisticRivers.Planner
             {
                 area[i] = cellArea;
                 wetArea[i] = cellArea * RainWeight(Rain[i]);
+            }
+
+            if (inflows != null)
+            {
+                foreach (Landscape.UpstreamInflow.Entry entry in inflows)
+                {
+                    int target = InflowCell(entry.X, entry.Z);
+                    if (target >= 0)
+                    {
+                        area[target] += entry.AreaKm2;
+                        wetArea[target] += entry.AreaKm2 * RainWeight(Rain[target]);
+                    }
+                }
             }
 
             DrainageKm2 = FlowRouting.Accumulate(receivers, order, area);

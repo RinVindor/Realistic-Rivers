@@ -91,4 +91,17 @@ namespace RealisticRivers.Planner
         /// </summary>
         void FillErodibility(int x, int z, int surfaceY, Span<float> layers);
     }
+
+    /// <summary>
+    /// Ground that knows the wider land around a planned rectangle, so rivers entering it can be sized by their whole
+    /// basin (see <see cref="WorldRiverSettings.WholeBasins"/>).
+    /// </summary>
+    public interface IUpstreamGround
+    {
+        /// <summary>
+        /// Where drainage from the land outside a block rectangle flows into it, and how much (see
+        /// <see cref="Landscape.UpstreamInflow"/>).
+        /// </summary>
+        System.Collections.Generic.List<Landscape.UpstreamInflow.Entry> FindInflow(int originX, int originZ, int endX, int endZ, int threads, System.Threading.CancellationToken cancel);
+    }
 }

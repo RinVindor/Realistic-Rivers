@@ -475,7 +475,7 @@ namespace RealisticRivers.Gen
                     return result;
                 }
 
-                result.SolidTop = Math.Min(groundY, ChannelShape.BankTop(fromEdge, river.WaterY));
+                result.SolidTop = Math.Min(groundY, river.Gorge ? ChannelShape.GorgeBankTop(fromEdge, river.WaterY) : ChannelShape.BankTop(fromEdge, river.WaterY));
                 return result;
             }
         }

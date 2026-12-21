@@ -13,7 +13,7 @@ namespace RealisticRivers.Tests
         private const int SeaLevel = 110;
         private const int MapSize = 8192;
         private const int Coast = 3200;
-        private const int ValleyZ = 2048;
+        internal const int ValleyZ = 2048;
         private const int Seed = 12345;
 
         /// <summary>

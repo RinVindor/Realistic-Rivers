@@ -39,6 +39,9 @@ namespace RealisticRivers.Core
         /// </summary>
         public bool NearShore;
 
+        /// <summary>True where the river runs through a gorge: the walls beside the channel are kept steep, not cut back to a walkable bank.</summary>
+        public bool Gorge;
+
         /// <summary>Downstream direction of the nearest stretch of river (a unit vector; zero when unknown).</summary>
         public double FlowX;
 

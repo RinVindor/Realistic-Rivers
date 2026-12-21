@@ -42,5 +42,8 @@ namespace RealisticRivers.Planner
 
         /// <summary>How far the meander moved the point sideways from the smoothed line, in blocks.</summary>
         public float Shift;
+
+        /// <summary>True where the river runs squeezed between rock walls (see <c>RiverTilePlanner.SqueezeThroughGorges</c>): its walls are kept steep.</summary>
+        public bool Gorge;
     }
 }

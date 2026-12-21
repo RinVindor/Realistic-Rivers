@@ -11,7 +11,7 @@ namespace RealisticRivers.Terrain
     /// terrain filler (<see cref="OwnTerrainSystem"/>) builds its chunks from the same <see cref="Land"/>. Own land has
     /// its valleys already, so it is not eroded.
     /// </summary>
-    public sealed class OwnLandGround : IGround, IDisposable
+    public sealed class OwnLandGround : IGround, IUpstreamGround, IDisposable
     {
         private readonly TerrainSampler sampler;
         private readonly ThreadLocal<WorldgenNoiseSet> noiseSets;
@@ -72,6 +72,13 @@ namespace RealisticRivers.Terrain
         public void Prepare(int minX, int minZ, int maxX, int maxZ)
         {
             Land.World.Prepare(minX, minZ, maxX, maxZ, threads);
+        }
+
+        public System.Collections.Generic.List<Landscape.UpstreamInflow.Entry> FindInflow(int originX, int originZ, int endX, int endZ, int threads, CancellationToken cancel)
+        {
+            // The wide layer is smooth at its own cell size and the same whichever tile asks.
+            Landscape.LandscapeWorld world = Land.World;
+            return Landscape.UpstreamInflow.Find(world.WideAt, Landscape.LandscapeWorld.WideCell, originX, originZ, endX, endZ, threads, cancel);
         }
 
         public bool StaysWet(int groundY, int rain)

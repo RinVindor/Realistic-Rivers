@@ -6,7 +6,7 @@ namespace RealisticRivers
         public const string FileName = "realisticrivers.json";
 
         /// <summary>Layout version of this file; raise it and migrate when a default changes.</summary>
-        public const int CurrentVersion = 9;
+        public const int CurrentVersion = 10;
 
         public int ConfigVersion { get; set; } = CurrentVersion;
 
@@ -33,6 +33,11 @@ namespace RealisticRivers
 
         /// <summary>Smallest rain-weighted drainage area, in km², that becomes a river. Locked into each world.</summary>
         public double RiverMinDrainageKm2 { get; set; } = 0.5;
+
+        /// <summary>
+        /// Multiplies every river's depth: 1 (the default) is real-world depth, up to 4. Locked into each new world.
+        /// </summary>
+        public double RiverDepthScale { get; set; } = 1.0;
 
         /// <summary>Multiplies every river's width. Locked into each world.</summary>
         public double RiverWidthScale { get; set; } = 1.0;
@@ -104,15 +109,22 @@ namespace RealisticRivers
             // Version 7 added OwnLandPondFixes, on.
             // Version 8 added VolcanoAmount, 1.
             // Version 9 added ProfileGameplay, off.
+            // Version 10 added RiverDepthScale, 1.
             if (ConfigVersion < 8)
             {
                 VolcanoAmount = 1.0;
+            }
+
+            if (ConfigVersion < 10)
+            {
+                RiverDepthScale = 1.0;
             }
 
             ConfigVersion = CurrentVersion;
             VolcanoAmount = System.Math.Clamp(VolcanoAmount, 0, 3);
             RiverMinDrainageKm2 = System.Math.Clamp(RiverMinDrainageKm2, 0.05, 1000);
             RiverWidthScale = System.Math.Clamp(RiverWidthScale, 0.1, 10);
+            RiverDepthScale = System.Math.Clamp(RiverDepthScale, 0.5, 4);
             ErosionStrength = System.Math.Clamp(ErosionStrength, 0, 5);
             ErosionMaxCutDepth = System.Math.Clamp(ErosionMaxCutDepth, 0, 200);
             PlannerThreads = System.Math.Clamp(PlannerThreads, 0, 64);
