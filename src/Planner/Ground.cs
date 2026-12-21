@@ -104,4 +104,11 @@ namespace RealisticRivers.Planner
         /// </summary>
         System.Collections.Generic.List<Landscape.UpstreamInflow.Entry> FindInflow(int originX, int originZ, int endX, int endZ, int threads, System.Threading.CancellationToken cancel);
     }
+
+    /// <summary>Ground whose coasts the waves reshape after planning (beaches, barriers), and which can say where they lie.</summary>
+    public interface IShoreGround
+    {
+        /// <summary>Top solid block of a column with the waves' shore laid on it.</summary>
+        int ShoreHeight(int x, int z);
+    }
 }

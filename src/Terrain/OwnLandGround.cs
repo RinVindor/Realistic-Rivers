@@ -11,7 +11,7 @@ namespace RealisticRivers.Terrain
     /// terrain filler (<see cref="OwnTerrainSystem"/>) builds its chunks from the same <see cref="Land"/>. Own land has
     /// its valleys already, so it is not eroded.
     /// </summary>
-    public sealed class OwnLandGround : IGround, IUpstreamGround, IDisposable
+    public sealed class OwnLandGround : IGround, IUpstreamGround, IShoreGround, IDisposable
     {
         private readonly TerrainSampler sampler;
         private readonly ThreadLocal<WorldgenNoiseSet> noiseSets;
@@ -60,6 +60,11 @@ namespace RealisticRivers.Terrain
         {
             (float oceanBlocks, _) = sampler.SeaAndRain(noiseSets.Value, x, z, WavyCoasts);
             return Land.Read(x, z, oceanBlocks, shores: false);
+        }
+
+        public int ShoreHeight(int x, int z)
+        {
+            return ShoreAt(x, z).Ground;
         }
 
         /// <summary>A column's ground with its shore, in blocks, and the coastal landform it is part of (see <see cref="SimulatedLand.ShoreAt"/>).</summary>

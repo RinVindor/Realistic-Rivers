@@ -248,6 +248,7 @@ namespace RealisticRivers.Planner
             result.ReachShore = world.EndAtShore && world.ReachShore;
             result.CutLandOnLakeCourse = world.WholeRivers;
             result.MaxCutLandPoints = world.TidyCourses ? WorldRiverSettings.ShortLandCutPoints : 0;
+            result.CutWholeMouth = world.TidyCourses;
             return result;
         }
 

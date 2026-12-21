@@ -320,7 +320,9 @@ namespace RealisticRivers.Planner
         /// <summary>
         /// With <see cref="WholeRivers"/>, only short stretches of land on a course through water are cut (see
         /// <see cref="ShortLandCutPoints"/>), so a course that runs along a shore does not become a long straight channel
-        /// beside the water; and a loose end led downhill after stitching follows a smoothed path. Worlds whose settings
+        /// beside the water; a loose end led downhill after stitching follows a smoothed path; and a river mouth is traced
+        /// to the water beyond the waves' beaches and barriers, swinging gently across the coastal plain, and cut all the
+        /// way there. Worlds whose settings
         /// were locked by 0.9.43 (version 50) cut every such stretch.
         /// </summary>
         public bool TidyCourses { get; set; } = true;
