@@ -380,7 +380,7 @@ namespace RealisticRivers.Planner
 
             if (maps.climateGen is not VolcanicHeatLayer)
             {
-                maps.climateGen = new VolcanicHeatLayer(Settings.Seed + 2311, maps.climateGen, land.Volcanoes, World.VolcanoLavaCore);
+                maps.climateGen = new VolcanicHeatLayer(Settings.Seed + 2311, maps.climateGen, land.Volcanoes, World.VolcanoLavaCore, World.VolcanoVentLava);
             }
         }
 

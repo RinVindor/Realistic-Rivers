@@ -29,15 +29,21 @@ namespace RealisticRivers.Vanilla
         private readonly Volcanoes volcanoes;
         private readonly int seed;
         private readonly bool lavaCore;
+        private readonly bool ventOnly;
 
         /// <param name="lavaCore">
         /// Keep values from <see cref="LavaValue"/> up to the volcanoes' middles (<see cref="Volcanoes.CoreHeatAt"/>);
         /// around them the heat stays just below (see <see cref="Planner.WorldRiverSettings.VolcanoLavaCore"/>).
         /// </param>
-        public VolcanicHeatLayer(long seed, MapLayerBase inner, Volcanoes volcanoes, bool lavaCore = false)
+        /// <param name="ventOnly">
+        /// With <paramref name="lavaCore"/>, only the vent (<see cref="Volcanoes.VentHeatAt"/>) instead of the whole
+        /// middle (see <see cref="Planner.WorldRiverSettings.VolcanoVentLava"/>).
+        /// </param>
+        public VolcanicHeatLayer(long seed, MapLayerBase inner, Volcanoes volcanoes, bool lavaCore = false, bool ventOnly = false)
             : base(seed)
         {
             this.lavaCore = lavaCore;
+            this.ventOnly = ventOnly;
             this.inner = inner ?? throw new ArgumentNullException(nameof(inner));
             this.volcanoes = volcanoes ?? throw new ArgumentNullException(nameof(volcanoes));
             this.seed = (int)seed;
@@ -68,7 +74,7 @@ namespace RealisticRivers.Vanilla
                     if (lavaCore)
                     {
                         // Lava and hot springs only under the volcano's middle; the ground around stays warm.
-                        int core = (int)Math.Round(HotValue * volcanoes.CoreHeatAt(bx, bz) * patchy);
+                        int core = (int)Math.Round(HotValue * (ventOnly ? volcanoes.VentHeatAt(bx, bz) : volcanoes.CoreHeatAt(bx, bz)) * patchy);
                         hot = Math.Max(Math.Min(hot, LavaValue - 1), core >= LavaValue ? core : 0);
                     }
                     int i = z * sizeX + x;

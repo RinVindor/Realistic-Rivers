@@ -147,6 +147,29 @@ namespace RealisticRivers.Tests
         }
 
         [Fact]
+        public void VentLavaStaysWithinAFewHundredBlocksEvenUnderABigShield()
+        {
+            // Seed and spot from a world in game: a young shield 4 km across whose middle put cave lava under 2.4 km.
+            const int seed = 1034325523;
+            var continents = new Continents(new Plates(seed, 1), seed, 0.6, 1, null, true);
+            var volcanoes = new Volcanoes(seed, continents, 1.5);
+            Volcanoes.Volcano shield = volcanoes.Near(506700, 531130, 3000).First();
+            Assert.True(shield.Radius > 2000, $"radius {shield.Radius}");
+            Assert.True(230 * volcanoes.CoreHeatAt(506700, 531130) >= 88);
+            Assert.True(230 * volcanoes.VentHeatAt(506700, 531130) < 88);
+
+            Assert.Equal(volcanoes.CoreHeatAt(shield.X, shield.Z), volcanoes.VentHeatAt(shield.X, shield.Z), 6);
+            for (double r = 0; r < 2 * shield.Radius; r += 25)
+            {
+                Assert.True(volcanoes.VentHeatAt(shield.X + r, shield.Z) <= volcanoes.CoreHeatAt(shield.X + r, shield.Z) + 1e-9);
+                if (r >= Volcanoes.VentEdge)
+                {
+                    Assert.True(230 * volcanoes.VentHeatAt(shield.X + r, shield.Z) < 88, $"lava at {r} blocks");
+                }
+            }
+        }
+
+        [Fact]
         public void VolcanoesAreHotAndTheLandFarFromThemIsNot()
         {
             Volcanoes volcanoes = Make(777);
