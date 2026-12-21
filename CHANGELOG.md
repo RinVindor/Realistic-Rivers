@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.40
+- New chunks on the mod's own land wait less for the land to be built. The land is built in 16 km tiles, each taking 1 to 2 seconds, and until now a tile was built only when the first chunk column on it was generated, so chunk generation stopped meanwhile and new land was slow to appear. Every 2 seconds the land within 2 km of each player, and 4 km ahead of the way they are moving, is now built in the background if it is missing. The land is the same; it is only built sooner.
+- The mod's background work (land builds, river planning, the spawn search) no longer crowds out the game's own threads. Parallel parts of land builds ran at normal priority with no cap, and builds side by side multiplied that, so they could take every core from chunk generation and from the client's render thread on the same computer. Each loop now uses at most `PlannerThreads` threads (half the logical processors when 0), all below normal priority: free cores are still used, but the game comes first whenever it needs one.
+- The gameplay profiler's report gives each world generation step's slowest call and how many calls took 100 ms or more (mostly chunk columns waiting for land or a river tile), and the server timeline has four new columns: land builds finished and their seconds, and such waits and their seconds.
+
 ## 0.9.39
 - The gameplay profiler no longer stops a world from loading when `ProfileGameplay` is on. It switched on the game's frame profiler in the middle of the server's first tick, and the game then failed to end that tick ("Exception thrown by server during startup"). It now begins a fresh profiled tick when it switches the game's profiler on, as the game's own `/debug logticks` does.
 

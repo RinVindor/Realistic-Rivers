@@ -266,6 +266,9 @@ namespace RealisticRivers.Landscape
         /// <summary>Mean time to build one tile, in milliseconds, or 0.</summary>
         public long MeanTileMilliseconds => TilesBuilt == 0 ? 0 : Interlocked.Read(ref tileMilliseconds) / TilesBuilt;
 
+        /// <summary>Milliseconds every wide window and tile built this session took, summed.</summary>
+        public long BuildMilliseconds => Interlocked.Read(ref windowMilliseconds) + Interlocked.Read(ref tileMilliseconds);
+
         /// <summary>
         /// Ground height and lake surface at a block position, in blocks above sea level; the lake surface equals the
         /// ground where there is no lake.
@@ -389,9 +392,8 @@ namespace RealisticRivers.Landscape
                 Covering(originX, originZ, originX + size, originZ + size, WideCell, WideCore, WideBlend, windowKeys);
             }
 
-            var options = new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, threads) };
-            System.Threading.Tasks.Parallel.ForEach(windowKeys, options, key => WindowAt(key.X, key.Z));
-            System.Threading.Tasks.Parallel.ForEach(tileKeys, options, key => TileAt(key.X, key.Z));
+            BackgroundWork.ForEach(windowKeys, threads, key => WindowAt(key.X, key.Z));
+            BackgroundWork.ForEach(tileKeys, threads, key => TileAt(key.X, key.Z));
         }
 
         /// <summary>Adds the grids (not already listed) whose share is above 0 anywhere in a block rectangle.</summary>
@@ -680,7 +682,7 @@ namespace RealisticRivers.Landscape
             }
 
             int[] cells = needed.Slice(0, count).ToArray();
-            System.Threading.Tasks.Parallel.For(0, count / 2, k => grid(cells[2 * k], cells[2 * k + 1]));
+            BackgroundWork.For(0, count / 2, k => grid(cells[2 * k], cells[2 * k + 1]));
         }
 
         /// <summary>A grid's share at an offset from the start of the area it owns: 1 inside, easing to 0 across the blend band at each end.</summary>
@@ -754,20 +756,9 @@ namespace RealisticRivers.Landscape
                 }
             }
 
-            // Builds run for seconds on several threads at once; below normal priority they leave the server's own threads
-            // (and a game client on the same computer) room to keep up, so the client does not lose the server meanwhile.
-            Thread thread = Thread.CurrentThread;
-            ThreadPriority priority = thread.Priority;
-            thread.Priority = ThreadPriority.BelowNormal;
-            Grid grid;
-            try
-            {
-                grid = build();
-            }
-            finally
-            {
-                thread.Priority = priority;
-            }
+            // Builds run for seconds on several threads at once; below normal priority (their parallel parts too, see
+            // BackgroundWork) they leave the server's own threads and a game client on the same computer room to keep up.
+            Grid grid = BackgroundWork.Low(build);
 
             var arrays = new System.Collections.Generic.List<float[]> { grid.Heights };
             if (grid.Filled != null)
@@ -831,7 +822,7 @@ namespace RealisticRivers.Landscape
             sim.IceLine = Glaciers == null ? null : new float[n * n];
 
             // Every corner's start is its own, so rows are set up side by side.
-            System.Threading.Tasks.Parallel.For(0, n, z =>
+            BackgroundWork.For(0, n, z =>
             {
                 for (int x = 0; x < n; x++)
                 {
@@ -912,7 +903,7 @@ namespace RealisticRivers.Landscape
             sim.IceLine = Glaciers == null ? null : new float[n * n];
 
             // Each corner reads only its own place, so rows are read side by side (here and below).
-            System.Threading.Tasks.Parallel.For(0, n, z =>
+            BackgroundWork.For(0, n, z =>
             {
                 for (int x = 0; x < n; x++)
                 {
@@ -942,7 +933,7 @@ namespace RealisticRivers.Landscape
                 }
             });
 
-            System.Threading.Tasks.Parallel.For(0, n, z =>
+            BackgroundWork.For(0, n, z =>
             {
                 for (int x = 0; x < n; x++)
                 {

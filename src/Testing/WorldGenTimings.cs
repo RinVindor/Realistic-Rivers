@@ -150,29 +150,51 @@ namespace RealisticRivers.Testing
         }
 
         /// <summary>The time and calls of every step so far, by step name.</summary>
-        public static Dictionary<string, (double Seconds, long Calls)> Snapshot()
+        public static Dictionary<string, StepTotals> Snapshot()
         {
-            return Steps.Values.ToDictionary(step => step.Name, step => (step.Seconds, step.Calls));
+            return Steps.Values.ToDictionary(step => step.Name, step => step.Totals());
+        }
+
+        /// <summary>
+        /// Calls of the mod's own steps that took at least <see cref="SlowCallMs"/> so far, and the seconds they took:
+        /// mostly a chunk column waiting for land or a river tile not built yet.
+        /// </summary>
+        public static (long Calls, double Seconds) OwnSlowCalls()
+        {
+            long calls = 0;
+            double seconds = 0;
+            foreach (Step step in Steps.Values)
+            {
+                if (step.Mine)
+                {
+                    StepTotals totals = step.Totals();
+                    calls += totals.SlowCalls;
+                    seconds += totals.SlowSeconds;
+                }
+            }
+
+            return (calls, seconds);
         }
 
         /// <summary>
         /// The steps' time since <paramref name="since"/> (a <see cref="Snapshot"/>), most first, one per line; empty when
         /// nothing was timed.
         /// </summary>
-        public static string Report(Dictionary<string, (double Seconds, long Calls)> since)
+        public static string Report(Dictionary<string, StepTotals> since)
         {
             if (!Active)
             {
                 return string.Empty;
             }
 
-            var lines = new List<(string Name, double Seconds, long Calls, bool Mine)>();
+            var lines = new List<(string Name, double Seconds, long Calls, bool Mine, StepTotals Now, StepTotals Before)>();
             foreach (Step step in Steps.Values)
             {
-                (double seconds, long calls) = since != null && since.TryGetValue(step.Name, out var before) ? before : (0, 0);
-                if (step.Calls > calls)
+                StepTotals now = step.Totals();
+                StepTotals before = since != null && since.TryGetValue(step.Name, out StepTotals earlier) ? earlier : default;
+                if (now.Calls > before.Calls)
                 {
-                    lines.Add((step.Name, step.Seconds - seconds, step.Calls - calls, step.Mine));
+                    lines.Add((step.Name, now.Seconds - before.Seconds, now.Calls - before.Calls, step.Mine, now, before));
                 }
             }
 
@@ -180,10 +202,15 @@ namespace RealisticRivers.Testing
             double total = lines.Sum(line => line.Seconds);
             double mine = lines.Where(line => line.Mine).Sum(line => line.Seconds);
             summary.AppendLine($"World generation steps: {total:0.0} s in all, summed over every thread; Realistic Rivers' own steps {mine:0.0} s of it ({100 * mine / Math.Max(total, 1e-9):0}%).");
-            foreach ((string name, double seconds, long calls, _) in lines.OrderByDescending(line => line.Seconds))
+            foreach ((string name, double seconds, long calls, _, StepTotals now, StepTotals before) in lines.OrderByDescending(line => line.Seconds))
             {
-                summary.AppendLine($"  {name}: {seconds:0.00} s over {calls} calls ({1000 * seconds / calls:0.0} ms each).");
+                long slow = now.SlowCalls - before.SlowCalls;
+                string slowText = slow > 0 ? $"; {slow} took {SlowCallMs} ms or more, {now.SlowSeconds - before.SlowSeconds:0.0} s in all" : "";
+                string worst = since == null || now.WorstSince(before) ? $", worst {now.WorstMs:0} ms" : "";
+                summary.AppendLine($"  {name}: {seconds:0.00} s over {calls} calls ({1000 * seconds / calls:0.0} ms each{worst}{slowText}).");
             }
+
+            summary.AppendLine($"A call of {SlowCallMs} ms or more in the mod's own steps is mostly a chunk column waiting for land or a river tile still being built.");
 
             return summary.ToString();
         }
@@ -195,10 +222,54 @@ namespace RealisticRivers.Testing
         }
 
         /// <summary>Time spent in one step, safe to add to from several threads.</summary>
+        /// <summary>A step's call that takes this long or more is counted as slow, in milliseconds.</summary>
+        public const int SlowCallMs = 100;
+
+        /// <summary>
+        /// A step's totals at one moment. <see cref="WorstMs"/> is the slowest call so far, and <see cref="WorstAtCall"/>
+        /// the number of the call it was, so a report since an earlier moment can tell whether it came after it.
+        /// </summary>
+        public readonly struct StepTotals
+        {
+            public StepTotals(double seconds, long calls, long slowCalls, double slowSeconds, double worstMs, long worstAtCall)
+            {
+                Seconds = seconds;
+                Calls = calls;
+                SlowCalls = slowCalls;
+                SlowSeconds = slowSeconds;
+                WorstMs = worstMs;
+                WorstAtCall = worstAtCall;
+            }
+
+            public double Seconds { get; }
+
+            public long Calls { get; }
+
+            public long SlowCalls { get; }
+
+            public double SlowSeconds { get; }
+
+            public double WorstMs { get; }
+
+            public long WorstAtCall { get; }
+
+            /// <summary>Whether the slowest call came after <paramref name="before"/> was taken.</summary>
+            public bool WorstSince(StepTotals before)
+            {
+                return WorstAtCall > before.Calls;
+            }
+        }
+
         private sealed class Step
         {
+            private static readonly long SlowTicks = Stopwatch.Frequency * SlowCallMs / 1000;
+            private readonly object worstLock = new object();
             private long ticks;
             private long calls;
+            private long slowCalls;
+            private long slowTicks;
+            private long worstTicks;
+            private long worstAtCall;
 
             public Step(string name, bool mine)
             {
@@ -217,8 +288,40 @@ namespace RealisticRivers.Testing
 
             public void Add(long start)
             {
-                Interlocked.Add(ref ticks, Stopwatch.GetTimestamp() - start);
-                Interlocked.Increment(ref calls);
+                long took = Stopwatch.GetTimestamp() - start;
+                Interlocked.Add(ref ticks, took);
+                long call = Interlocked.Increment(ref calls);
+                if (took >= SlowTicks)
+                {
+                    Interlocked.Increment(ref slowCalls);
+                    Interlocked.Add(ref slowTicks, took);
+                }
+
+                if (took > Interlocked.Read(ref worstTicks))
+                {
+                    lock (worstLock)
+                    {
+                        if (took > worstTicks)
+                        {
+                            worstTicks = took;
+                            worstAtCall = call;
+                        }
+                    }
+                }
+            }
+
+            public StepTotals Totals()
+            {
+                double frequency = Stopwatch.Frequency;
+                long worst;
+                long worstCall;
+                lock (worstLock)
+                {
+                    worst = worstTicks;
+                    worstCall = worstAtCall;
+                }
+
+                return new StepTotals(Interlocked.Read(ref ticks) / frequency, Interlocked.Read(ref calls), Interlocked.Read(ref slowCalls), Interlocked.Read(ref slowTicks) / frequency, 1000 * worst / frequency, worstCall);
             }
         }
     }

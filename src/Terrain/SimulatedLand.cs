@@ -504,7 +504,7 @@ namespace RealisticRivers.Terrain
             int cells = (int)Math.Ceiling(((size - 1.0) * step + 2 * reach) / cell) + 3;
             int[] ocean = noiseSets.Value.OceanGen.GenLayer(startX, startZ, cells, cells);
             var result = new float[size * size];
-            System.Threading.Tasks.Parallel.For(0, size, z =>
+            BackgroundWork.For(0, size, z =>
             {
                 for (int x = 0; x < size; x++)
                 {
@@ -589,7 +589,7 @@ namespace RealisticRivers.Terrain
             // Coarse grids, and the plates' sea at any spacing: the generator at each sample point alone, which is far less
             // work than the whole square (the plates' sea has no blur, so a cell alone gives the same value). Each point
             // stands alone, so rows are read side by side, each thread with its own generator.
-            System.Threading.Tasks.Parallel.For(0, size, z =>
+            BackgroundWork.For(0, size, z =>
             {
                 WorldgenNoiseSet rowNoise = noiseSets.Value;
                 for (int x = 0; x < size; x++)

@@ -28,6 +28,20 @@ namespace RealisticRivers.Terrain
         /// <summary>Type name of the game's terrain step, whose chunk handler this system replaces.</summary>
         public const string VanillaTerrainStep = "GenTerra";
 
+        /// <summary>How often the land ahead of players is checked and built if missing, in milliseconds.</summary>
+        private const int PrefetchIntervalMs = 2000;
+
+        /// <summary>Land kept built around each player, in blocks: beyond any chunk view distance.</summary>
+        private const int PrefetchReach = 2048;
+
+        /// <summary>How far ahead of a moving player the land is built, in blocks, along the way they have been going.</summary>
+        private const int PrefetchLead = 4096;
+
+        /// <summary>Blocks a player must move between checks to count as moving; more than <see cref="TeleportBlocks"/> is a jump, with no way ahead.</summary>
+        private const int MovedBlocks = 16;
+
+        private const int TeleportBlocks = 2000;
+
         private ICoreServerAPI sapi;
         private GlobalConfig blocks;
         private SimulatedLand land;
@@ -36,6 +50,10 @@ namespace RealisticRivers.Terrain
         private long chunksFilled;
         private bool wavyCoasts;
         private bool storyShores;
+        private long prefetchListener;
+        private int prefetching;
+        private int prefetchFailuresLogged;
+        private Dictionary<string, (double X, double Z)> lastSeen = new Dictionary<string, (double X, double Z)>();
 
         /// <summary>
         /// What the waves laid on the chunk columns filled but not yet given their soil (see <see cref="ShoreMaterialSystem"/>),
@@ -84,6 +102,98 @@ namespace RealisticRivers.Terrain
         {
             sapi = api;
             api.Event.InitWorldGenerator(OnInitWorldGen, "standard");
+            prefetchListener = api.Event.RegisterGameTickListener(OnPrefetchTick, PrefetchIntervalMs);
+        }
+
+        public override void Dispose()
+        {
+            if (sapi != null && prefetchListener != 0)
+            {
+                sapi.Event.UnregisterGameTickListener(prefetchListener);
+                prefetchListener = 0;
+            }
+        }
+
+        /// <summary>
+        /// Builds, in the background and below normal priority, the land around each online player and ahead of the way
+        /// they are moving, so new chunk columns rarely wait for a tile (1 to 2 s each) to be built in the middle of
+        /// chunk generation. The land is the same either way: this only builds it sooner. Runs on the main thread; one
+        /// round of builds at a time.
+        /// </summary>
+        private void OnPrefetchTick(float deltaSeconds)
+        {
+            if (!Active || Volatile.Read(ref prefetching) != 0)
+            {
+                return;
+            }
+
+            int mapX = sapi.WorldManager.MapSizeX;
+            int mapZ = sapi.WorldManager.MapSizeZ;
+            var areas = new List<(double MinX, double MinZ, double MaxX, double MaxZ)>();
+            var seen = new Dictionary<string, (double X, double Z)>();
+            foreach (IPlayer player in sapi.World.AllOnlinePlayers)
+            {
+                Vintagestory.API.Common.Entities.EntityPos pos = player.Entity?.Pos;
+                if (pos == null)
+                {
+                    continue;
+                }
+
+                double x = pos.X;
+                double z = pos.Z;
+                double minX = x - PrefetchReach, maxX = x + PrefetchReach, minZ = z - PrefetchReach, maxZ = z + PrefetchReach;
+                if (lastSeen.TryGetValue(player.PlayerUID, out (double X, double Z) before))
+                {
+                    double dx = x - before.X;
+                    double dz = z - before.Z;
+                    double moved = Math.Sqrt(dx * dx + dz * dz);
+                    if (moved >= MovedBlocks && moved <= TeleportBlocks)
+                    {
+                        double aheadX = x + dx / moved * PrefetchLead;
+                        double aheadZ = z + dz / moved * PrefetchLead;
+                        minX = Math.Min(minX, aheadX - PrefetchReach);
+                        maxX = Math.Max(maxX, aheadX + PrefetchReach);
+                        minZ = Math.Min(minZ, aheadZ - PrefetchReach);
+                        maxZ = Math.Max(maxZ, aheadZ + PrefetchReach);
+                    }
+                }
+
+                seen[player.PlayerUID] = (x, z);
+                areas.Add((Math.Max(0, minX), Math.Max(0, minZ), Math.Min(mapX - 1, maxX), Math.Min(mapZ - 1, maxZ)));
+            }
+
+            lastSeen = seen;
+            if (areas.Count == 0)
+            {
+                return;
+            }
+
+            Volatile.Write(ref prefetching, 1);
+            Landscape.LandscapeWorld world = land.World;
+            System.Threading.Tasks.Task.Run(() =>
+            {
+                try
+                {
+                    foreach ((double minX, double minZ, double maxX, double maxZ) in areas)
+                    {
+                        if (minX < maxX && minZ < maxZ)
+                        {
+                            world.Prepare(minX, minZ, maxX, maxZ, BackgroundWork.Threads);
+                        }
+                    }
+                }
+                catch (Exception e)
+                {
+                    if (Interlocked.Increment(ref prefetchFailuresLogged) <= 3)
+                    {
+                        sapi.Logger.Warning("[realisticrivers] Building the land ahead of players failed: {0}", e.GetBaseException().Message);
+                    }
+                }
+                finally
+                {
+                    Volatile.Write(ref prefetching, 0);
+                }
+            });
         }
 
         /// <summary>Top of the land with no ocean at a column: a lake's surface where one stands, else the ground.</summary>

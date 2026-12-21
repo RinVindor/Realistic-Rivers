@@ -72,8 +72,7 @@ namespace RealisticRivers.Planner
             }
 
             var moves = new double[work.Count];
-            var options = new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, threads), CancellationToken = cancel };
-            Parallel.For(0, work.Count, options, index =>
+            BackgroundWork.For(0, work.Count, threads, cancel, index =>
             {
                 (int i, int p) = work[index];
                 moves[index] = BestMove(lines[i], p, groundY[i][p], (x, z) => RiverTilePlanner.PredictedGround(ground, grid, x, z, lakeSurface));

@@ -42,7 +42,7 @@ namespace RealisticRivers.Testing
         private DateTime startedAt;
         private long firstLoadedTicks;
         private bool finished;
-        private Dictionary<string, (double Seconds, long Calls)> stepsAtStart;
+        private Dictionary<string, WorldGenTimings.StepTotals> stepsAtStart;
 
         public TerrainTestRun(RiverPlannerSystem planner, ICoreServerAPI api, int radiusChunks, Action<string> report, Action onFinished)
         {
