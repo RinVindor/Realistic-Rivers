@@ -99,7 +99,7 @@ namespace RealisticRivers.Profiling
             generatingPeak = 0;
 
             var recorder = new TickRecorder("tick", SlowTickMs, "generating_chunks,columns_loaded,columns_generated", TimelineColumns);
-            watch = new MainThreadWatch(sapi.World.FrameProfiler, recorder);
+            watch = new MainThreadWatch(() => sapi.World.FrameProfiler, recorder);
             watch.Start();
 
             // Every tick: an interval of 1 ms is due again at the next tick, whatever the server's tick rate.
@@ -124,7 +124,16 @@ namespace RealisticRivers.Profiling
             reportPath = Save();
             watch.Stop();
             watch = null;
-            channel.BroadcastPacket(new ProfilerControl { Recording = false, Name = name });
+            try
+            {
+                channel.BroadcastPacket(new ProfilerControl { Recording = false, Name = name });
+            }
+            catch (Exception e)
+            {
+                // Players who are leaving as the server shuts down save their own report when they leave the world.
+                sapi.Logger.Warning("[realisticrivers] Players could not be told to stop profiling: {0}", e.Message);
+            }
+
             sapi.Logger.Notification("[realisticrivers] Gameplay profiler stopped; report saved to {0}.", reportPath);
             return true;
         }

@@ -27,6 +27,12 @@ namespace RealisticRivers.Profiling
 
         private const string RendererName = "realisticrivers-profiler";
 
+        /// <summary>
+        /// The mark the game puts first in every render frame's breakdown (<c>ClientPlatformWindows.window_RenderFrame</c>,
+        /// game 1.23): the frame-rate cap's wait. Breakdowns without it are of mouse clicks, which the game profiles apart.
+        /// </summary>
+        private const string FrameMark = "sleep";
+
         private ICoreClientAPI capi;
         private MainThreadWatch watch;
         private long autosaveListener;
@@ -98,7 +104,7 @@ namespace RealisticRivers.Profiling
             }
 
             name = recordingName ?? DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture);
-            watch = new MainThreadWatch(capi.World.FrameProfiler, new TickRecorder("frame", SlowFrameMs));
+            watch = new MainThreadWatch(() => capi.World.FrameProfiler, new TickRecorder("frame", SlowFrameMs), root => root.Marks?.ContainsKey(FrameMark) == true);
             watch.Start();
             capi.Event.RegisterRenderer(this, EnumRenderStage.Before, RendererName);
             autosaveListener = capi.Event.RegisterGameTickListener(_ => Save(), AutosaveMs);
@@ -184,6 +190,7 @@ namespace RealisticRivers.Profiling
             var report = new StringBuilder();
             report.AppendLine($"Realistic Rivers {Mod.Info.Version} gameplay profile, client side. Game {GameVersion.ShortGameVersion}, {Environment.ProcessorCount} logical processors.");
             report.AppendLine($"Recording {name}, started {recorder.StartedAt:yyyy-MM-dd HH:mm:ss}, saved {DateTime.Now:HH:mm:ss}. Frames while the game was paused are left out.");
+            report.AppendLine("A frame's breakdown starts with \"sleep\", the wait for the frame-rate cap, which is not lag; mouse clicks are handled between frames and show as time outside the game's sections.");
             report.AppendLine("The server's ticks and world generation are in the matching _server.txt (in this folder in single player).");
             report.AppendLine();
             report.AppendLine("== Stutter: render frames ==");

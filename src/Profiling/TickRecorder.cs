@@ -195,7 +195,19 @@ namespace RealisticRivers.Profiling
         private void CloseBucket()
         {
             long allocated = GC.GetTotalAllocatedBytes();
-            string row = string.Join(",",
+            string row = BucketRow(allocated);
+            if (extraColumns != null)
+            {
+                row += "," + extraColumns();
+            }
+
+            timeline.Add(row);
+            bucket = new Bucket(bucket.StartSecond + TimelineSeconds, allocated);
+        }
+
+        private string BucketRow(long allocated)
+        {
+            return string.Join(",",
                 bucket.StartSecond.ToString(CultureInfo.InvariantCulture),
                 bucket.Count.ToString(CultureInfo.InvariantCulture),
                 (bucket.Count == 0 ? 0 : bucket.SumMs / bucket.Count).ToString("0.0", CultureInfo.InvariantCulture),
@@ -204,13 +216,6 @@ namespace RealisticRivers.Profiling
                 bucket.PauseMs.ToString("0", CultureInfo.InvariantCulture),
                 bucket.FullCollections.ToString(CultureInfo.InvariantCulture),
                 ((allocated - bucket.AllocatedAtStart) / (1024.0 * 1024.0)).ToString("0", CultureInfo.InvariantCulture));
-            if (extraColumns != null)
-            {
-                row += "," + extraColumns();
-            }
-
-            timeline.Add(row);
-            bucket = new Bucket(bucket.StartSecond + TimelineSeconds, allocated);
         }
 
         /// <summary>The timeline as CSV, one row every <see cref="TimelineSeconds"/> seconds.</summary>
@@ -222,6 +227,12 @@ namespace RealisticRivers.Profiling
             foreach (string row in timeline)
             {
                 csv.AppendLine(row);
+            }
+
+            // The period still running, without the further columns, which are counted per whole period.
+            if (bucket.Count > 0)
+            {
+                csv.AppendLine(BucketRow(GC.GetTotalAllocatedBytes()));
             }
 
             return csv.ToString();
@@ -291,7 +302,7 @@ namespace RealisticRivers.Profiling
                 report.AppendLine($"Time in slow {unit}s the game's profiler did not split up (waiting, garbage collection, or work outside its sections): {slowOutsideMs:0} ms.");
                 report.AppendLine();
                 report.AppendLine($"Where the time in slow {unit}s went, by innermost section (summed over every slow {unit}):");
-                foreach ((string path, double ms, long calls) in slowTicks.Leaves(15))
+                foreach ((string path, double ms, long calls) in slowTicks.Leaves(15).Where(leaf => leaf.Milliseconds >= 1))
                 {
                     report.AppendLine($"  {ms:0} ms ({100 * ms / Math.Max(slowSumMs, 1):0}%), {calls} calls: {path}");
                 }
