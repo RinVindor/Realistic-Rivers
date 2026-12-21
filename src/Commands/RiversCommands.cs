@@ -7,6 +7,7 @@ using System.Text;
 using RealisticRivers.Core;
 using RealisticRivers.Gen;
 using RealisticRivers.Planner;
+using RealisticRivers.Profiling;
 using RealisticRivers.Testing;
 using RealisticRivers.Vanilla;
 using Vintagestory.API.Common;
@@ -21,6 +22,9 @@ namespace RealisticRivers.Commands
     {
         /// <summary>Subcommand that switches the river water debug tint.</summary>
         private const string TintCommand = "tint";
+
+        /// <summary>Subcommand that starts, stops and saves the gameplay profiler.</summary>
+        private const string ProfileCommand = "profile";
 
         public const string RootCommand = "realisticrivers";
         public const string DataFolder = "RealisticRivers";
@@ -114,6 +118,11 @@ namespace RealisticRivers.Commands
                     .WithDescription("Turns this world's river water into the game's own still water ('on'), so the world can be played without this mod: loaded chunks now, chunks within radiusChunks of you as they load, every chunk loaded later, and new rivers. 'off' stops converting (converted water stays). Nothing: show the state")
                     .WithArgs(parsers.OptionalWord("onOrOff"), parsers.OptionalInt("radiusChunks", 0))
                     .HandleWith(OnVanillaWater)
+                .EndSubCommand()
+                .BeginSubCommand(ProfileCommand)
+                    .WithDescription("Records where time goes while playing: slow server ticks and render frames with what they spent their time on, and chunk generation. 'start', 'stop' (saves the report), 'save' (saves it and keeps recording), or nothing to show how the recording is going. Reports go to RealisticRivers/profile in the game's data folder")
+                    .WithArgs(parsers.OptionalWord("startStopOrSave"))
+                    .HandleWith(OnProfile)
                 .EndSubCommand()
                 .BeginSubCommand("verify")
                     .WithDescription("Compares predicted terrain height and rock with the loaded chunks around you")
@@ -1097,6 +1106,38 @@ namespace RealisticRivers.Commands
             };
             run.Start(x, z, "deltascan");
             return TextCommandResult.Success("Delta scan started; a tile takes about ten seconds to plan.");
+        }
+
+        private TextCommandResult OnProfile(TextCommandCallingArgs args)
+        {
+            GameplayProfilerSystem profiler = api.ModLoader.GetModSystem<GameplayProfilerSystem>();
+            if (profiler == null)
+            {
+                return TextCommandResult.Error("The gameplay profiler is not loaded.");
+            }
+
+            string action = (args[0] as string)?.ToLowerInvariant();
+            switch (action)
+            {
+                case null:
+                case "":
+                    return TextCommandResult.Success(profiler.Status());
+                case "start":
+                    return profiler.Start()
+                        ? TextCommandResult.Success("The gameplay profiler is recording the server's ticks, chunk generation and every player's render frames. Play as usual, then '/realisticrivers profile stop'.")
+                        : TextCommandResult.Success("The gameplay profiler is already recording. " + profiler.Status());
+                case "stop":
+                    return profiler.Stop(out string path)
+                        ? TextCommandResult.Success($"Gameplay profile saved to {path ?? "(could not be written; see the server log)"}. Players' frame reports are saved beside it on their own computers.")
+                        : TextCommandResult.Success("The gameplay profiler was not recording.");
+                case "save":
+                    string saved = profiler.Save();
+                    return saved != null
+                        ? TextCommandResult.Success($"Gameplay profile so far saved to {saved}; still recording.")
+                        : TextCommandResult.Success("The gameplay profiler is not recording, so there is nothing to save.");
+                default:
+                    return TextCommandResult.Error("Use 'start', 'stop', 'save', or nothing.");
+            }
         }
 
         private TextCommandResult OnTint(TextCommandCallingArgs args)

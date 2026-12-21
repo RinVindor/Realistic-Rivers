@@ -6,7 +6,7 @@ namespace RealisticRivers
         public const string FileName = "realisticrivers.json";
 
         /// <summary>Layout version of this file; raise it and migrate when a default changes.</summary>
-        public const int CurrentVersion = 8;
+        public const int CurrentVersion = 9;
 
         public int ConfigVersion { get; set; } = CurrentVersion;
 
@@ -77,6 +77,14 @@ namespace RealisticRivers
         /// <summary>Side length, in km, of the detail map drawn by "/realisticrivers map detail".</summary>
         public int DetailMapSizeKm { get; set; } = 8;
 
+        /// <summary>
+        /// Records where time goes while playing, from the moment a world loads: the server's ticks, every world
+        /// generation step and each player's render frames, with the slow ones broken down. Saved to
+        /// RealisticRivers/profile in the game's data folder every few minutes and when the world closes. Also started and
+        /// stopped with "/realisticrivers profile". Not locked into the world.
+        /// </summary>
+        public bool ProfileGameplay { get; set; }
+
         public int EffectiveThreads()
         {
             return PlannerThreads > 0 ? PlannerThreads : System.Math.Max(1, System.Environment.ProcessorCount / 2);
@@ -92,6 +100,7 @@ namespace RealisticRivers
             // Version 6 added OwnTerrain, off.
             // Version 7 added OwnLandPondFixes, on.
             // Version 8 added VolcanoAmount, 1.
+            // Version 9 added ProfileGameplay, off.
             if (ConfigVersion < 8)
             {
                 VolcanoAmount = 1.0;
