@@ -19,13 +19,25 @@ namespace RealisticRivers.Vanilla
         /// <summary>The geologic activity value at full heat; the game makes hot springs above 128.</summary>
         public const int HotValue = 230;
 
+        /// <summary>
+        /// Below this the game's caves get no lava floor (it lays lava up to y = activity x 16 / 128 and lights the layer
+        /// at y 11) and no hot spring (above 128).
+        /// </summary>
+        public const int LavaValue = 88;
+
         private readonly MapLayerBase inner;
         private readonly Volcanoes volcanoes;
         private readonly int seed;
+        private readonly bool lavaCore;
 
-        public VolcanicHeatLayer(long seed, MapLayerBase inner, Volcanoes volcanoes)
+        /// <param name="lavaCore">
+        /// Keep values from <see cref="LavaValue"/> up to the volcanoes' middles (<see cref="Volcanoes.CoreHeatAt"/>);
+        /// around them the heat stays just below (see <see cref="Planner.WorldRiverSettings.VolcanoLavaCore"/>).
+        /// </param>
+        public VolcanicHeatLayer(long seed, MapLayerBase inner, Volcanoes volcanoes, bool lavaCore = false)
             : base(seed)
         {
+            this.lavaCore = lavaCore;
             this.inner = inner ?? throw new ArgumentNullException(nameof(inner));
             this.volcanoes = volcanoes ?? throw new ArgumentNullException(nameof(volcanoes));
             this.seed = (int)seed;
@@ -53,6 +65,12 @@ namespace RealisticRivers.Vanilla
                     // A little patchy, so not every cell over a volcano is equally hot.
                     double patchy = 0.8 + 0.2 * ValueNoise.Sample(seed + 59, bx, bz, 4 * scale);
                     int hot = (int)Math.Round(HotValue * heat * patchy);
+                    if (lavaCore)
+                    {
+                        // Lava and hot springs only under the volcano's middle; the ground around stays warm.
+                        int core = (int)Math.Round(HotValue * volcanoes.CoreHeatAt(bx, bz) * patchy);
+                        hot = Math.Max(Math.Min(hot, LavaValue - 1), core >= LavaValue ? core : 0);
+                    }
                     int i = z * sizeX + x;
                     if (hot > (values[i] & 0xFF))
                     {

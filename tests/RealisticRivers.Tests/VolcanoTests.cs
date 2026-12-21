@@ -121,6 +121,32 @@ namespace RealisticRivers.Tests
         }
 
         [Fact]
+        public void LavaHeatStaysUnderTheVolcanosMiddle()
+        {
+            Volcanoes volcanoes = Make(777);
+            Volcanoes.Volcano young = volcanoes.Near(Centre, Centre, 80000).First(v => v.Age == Volcanoes.Age.Young && v.Kind != Volcanoes.Kind.CinderField);
+            Assert.Equal(1, volcanoes.CoreHeatAt(young.X, young.Z), 6);
+            Assert.True(volcanoes.CoreHeatAt(young.X + 0.7 * young.Radius, young.Z) <= volcanoes.HeatAt(young.X + 0.7 * young.Radius, young.Z));
+
+            // The game lays cave lava from geologic activity 88 (of the layer's 230 at full heat): around the volcano that
+            // ground is now a small part of what the wide heat made.
+            int wide = 0;
+            int core = 0;
+            double reach = 1.4 * young.Radius;
+            for (double dz = -reach; dz <= reach; dz += reach / 20)
+            {
+                for (double dx = -reach; dx <= reach; dx += reach / 20)
+                {
+                    wide += 230 * volcanoes.HeatAt(young.X + dx, young.Z + dz) >= 88 ? 1 : 0;
+                    core += 230 * volcanoes.CoreHeatAt(young.X + dx, young.Z + dz) >= 88 ? 1 : 0;
+                }
+            }
+
+            Assert.True(core > 0);
+            Assert.True(core * 3 < wide, $"lava ground {core} of {wide} points");
+        }
+
+        [Fact]
         public void VolcanoesAreHotAndTheLandFarFromThemIsNot()
         {
             Volcanoes volcanoes = Make(777);

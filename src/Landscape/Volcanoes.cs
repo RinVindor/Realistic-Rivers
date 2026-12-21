@@ -336,6 +336,36 @@ namespace RealisticRivers.Landscape
             return heat;
         }
 
+        /// <summary>Share of a volcano's radius out to which its middle is fully hot (see <see cref="CoreHeatAt"/>).</summary>
+        public const double CoreFull = 0.3;
+
+        /// <summary>Share of a volcano's radius at which its middle's heat has fallen to 0.</summary>
+        public const double CoreEdge = 0.6;
+
+        /// <summary>
+        /// How hot the middle of a volcano is under a block position, 0 to 1: like <see cref="HeatAt"/> (and as strong for
+        /// young, worn and old volcanoes) out to <see cref="CoreFull"/> of the radius, falling to 0 at <see cref="CoreEdge"/>.
+        /// Where the game's cave lava and hot springs belong: under the volcano itself, not the whole country around it.
+        /// </summary>
+        public double CoreHeatAt(double x, double z)
+        {
+            if (amount <= 0)
+            {
+                return 0;
+            }
+
+            double heat = 0;
+            foreach (Volcano v in PatchAt((int)Math.Floor(x / Patch), (int)Math.Floor(z / Patch)))
+            {
+                double r = Math.Sqrt((x - v.X) * (x - v.X) + (z - v.Z) * (z - v.Z));
+                double strength = v.Age == Age.Young ? 1 : v.Age == Age.Worn ? 0.8 : 0.55;
+                double near = 1 - Smooth((r - CoreFull * v.Radius) / ((CoreEdge - CoreFull) * v.Radius));
+                heat = Math.Max(heat, strength * near);
+            }
+
+            return heat;
+        }
+
         /// <summary>Every volcano whose centre lies within a distance of a block position, nearest first.</summary>
         public List<Volcano> Near(double x, double z, double radius)
         {

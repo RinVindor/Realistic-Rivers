@@ -29,11 +29,24 @@ namespace RealisticRivers.Planner
         private const int PrefetchIntervalMs = 3000;
 
         /// <summary>Tiles within this many blocks of a player are planned ahead of chunk generation.</summary>
-        private const int PrefetchReach = 2048;
+        private const int PrefetchReach = 3072;
+
+        /// <summary>
+        /// How far ahead of a moving player, in blocks along the way they have been going, the tile there is planned too.
+        /// A tile on the far side of an edge can take 20 s or more to plan (its four neighbours first), so it is started
+        /// well before the player's chunks reach it.
+        /// </summary>
+        private const int PrefetchLead = 6144;
+
+        /// <summary>Blocks a player must move between checks to count as moving; more is a jump (teleport), with no way ahead.</summary>
+        private const int MovedBlocks = 16;
+
+        private const int TeleportBlocks = 2000;
 
         private ICoreServerAPI sapi;
         private CancellationTokenSource cancel;
         private long prefetchListener;
+        private Dictionary<string, (double X, double Z)> lastSeen = new Dictionary<string, (double X, double Z)>();
 
         public RiversConfig Config { get; private set; }
         public VanillaWorldgenSettings Settings { get; private set; }
@@ -367,7 +380,7 @@ namespace RealisticRivers.Planner
 
             if (maps.climateGen is not VolcanicHeatLayer)
             {
-                maps.climateGen = new VolcanicHeatLayer(Settings.Seed + 2311, maps.climateGen, land.Volcanoes);
+                maps.climateGen = new VolcanicHeatLayer(Settings.Seed + 2311, maps.climateGen, land.Volcanoes, World.VolcanoLavaCore);
             }
         }
 
@@ -379,6 +392,7 @@ namespace RealisticRivers.Planner
                 return;
             }
 
+            var seen = new Dictionary<string, (double X, double Z)>();
             foreach (IPlayer player in sapi.World.AllOnlinePlayers)
             {
                 EntityPos pos = player.Entity?.Pos;
@@ -399,7 +413,23 @@ namespace RealisticRivers.Planner
                         Tiles.Prefetch(tileX, tileZ);
                     }
                 }
+
+                // The tile ahead of the way the player is going, after the ones around them (plans start in this order).
+                if (lastSeen.TryGetValue(player.PlayerUID, out (double X, double Z) before))
+                {
+                    double moveX = pos.X - before.X;
+                    double moveZ = pos.Z - before.Z;
+                    double moved = Math.Sqrt(moveX * moveX + moveZ * moveZ);
+                    if (moved >= MovedBlocks && moved <= TeleportBlocks)
+                    {
+                        Tiles.Prefetch(Tiles.TileXOf((int)(pos.X + moveX / moved * PrefetchLead)), Tiles.TileXOf((int)(pos.Z + moveZ / moved * PrefetchLead)));
+                    }
+                }
+
+                seen[player.PlayerUID] = (pos.X, pos.Z);
             }
+
+            lastSeen = seen;
         }
 
         /// <summary>Runs planner work off the main thread and hands the result back on the main thread.</summary>
