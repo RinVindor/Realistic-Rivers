@@ -37,7 +37,7 @@ namespace RealisticRivers.Profiling
         private long tickListener;
         private long autosaveListener;
         private string name;
-        private Dictionary<string, (double Seconds, long Calls)> stepsAtStart;
+        private Dictionary<string, WorldGenTimings.StepTotals> stepsAtStart;
         private long columnsGeneratedAtStart;
         private int tilesPlannedAtStart;
         private double planSecondsAtStart;
@@ -46,6 +46,9 @@ namespace RealisticRivers.Profiling
         private long columnsLoadedInBucket;
         private long columnsGeneratedLastBucket;
         private int generatingPeak;
+        private long landBuildsLastBucket;
+        private long landBuildMsLastBucket;
+        private (long Calls, double Seconds) ownSlowLastBucket;
 
         public bool Recording => watch != null;
 
@@ -97,8 +100,12 @@ namespace RealisticRivers.Profiling
             Interlocked.Exchange(ref columnsLoaded, 0);
             Interlocked.Exchange(ref columnsLoadedInBucket, 0);
             generatingPeak = 0;
+            Landscape.LandscapeWorld land = sapi.ModLoader.GetModSystem<OwnTerrainSystem>()?.Land?.World;
+            landBuildsLastBucket = land == null ? 0 : land.WindowsBuilt + land.TilesBuilt;
+            landBuildMsLastBucket = land?.BuildMilliseconds ?? 0;
+            ownSlowLastBucket = WorldGenTimings.OwnSlowCalls();
 
-            var recorder = new TickRecorder("tick", SlowTickMs, "generating_chunks,columns_loaded,columns_generated", TimelineColumns);
+            var recorder = new TickRecorder("tick", SlowTickMs, "generating_chunks,columns_loaded,columns_generated,land_builds,land_build_s,own_gen_waits,own_gen_wait_s", TimelineColumns);
             watch = new MainThreadWatch(() => sapi.World.FrameProfiler, recorder);
             watch.Start();
 
@@ -193,7 +200,31 @@ namespace RealisticRivers.Profiling
                 Interlocked.Exchange(ref columnsLoadedInBucket, 0).ToString(CultureInfo.InvariantCulture),
                 WorldGenTimings.Active ? (generated - columnsGeneratedLastBucket).ToString(CultureInfo.InvariantCulture) : "");
             columnsGeneratedLastBucket = generated;
-            return row;
+
+            // Land builds finished in the period (wide windows and tiles) and the seconds they took, summed over threads;
+            // and calls of the mod's own world generation steps of 100 ms or more: chunk columns that waited for them.
+            Landscape.LandscapeWorld land = sapi.ModLoader.GetModSystem<OwnTerrainSystem>()?.Land?.World;
+            string builds = "", buildSeconds = "";
+            if (land != null)
+            {
+                long built = land.WindowsBuilt + land.TilesBuilt;
+                long ms = land.BuildMilliseconds;
+                builds = (built - landBuildsLastBucket).ToString(CultureInfo.InvariantCulture);
+                buildSeconds = ((ms - landBuildMsLastBucket) / 1000.0).ToString("0.0", CultureInfo.InvariantCulture);
+                landBuildsLastBucket = built;
+                landBuildMsLastBucket = ms;
+            }
+
+            string waits = "", waitSeconds = "";
+            if (WorldGenTimings.Active)
+            {
+                (long calls, double seconds) = WorldGenTimings.OwnSlowCalls();
+                waits = (calls - ownSlowLastBucket.Calls).ToString(CultureInfo.InvariantCulture);
+                waitSeconds = (seconds - ownSlowLastBucket.Seconds).ToString("0.0", CultureInfo.InvariantCulture);
+                ownSlowLastBucket = (calls, seconds);
+            }
+
+            return string.Join(",", row, builds, buildSeconds, waits, waitSeconds);
         }
 
         /// <summary>Writes the report and the timeline as they stand; returns the report's path.</summary>
@@ -263,6 +294,8 @@ namespace RealisticRivers.Profiling
                 Landscape.LandscapeWorld land = own.Land.World;
                 report.AppendLine($"Own land this session: {land.WindowsBuilt} wide windows built (mean {land.MeanWindowMilliseconds / 1000.0:0.0} s), {land.TilesBuilt} tiles built (mean {land.MeanTileMilliseconds / 1000.0:0.0} s), {land.GridsLoaded} read back from the land cache.");
             }
+
+            report.AppendLine($"Background work (land builds, river planning): up to {Core.BackgroundWork.Threads} threads a job, below normal priority.");
 
             report.AppendLine();
             report.AppendLine($"The timeline, every {TickRecorder.TimelineSeconds} s, is in {name}_server.csv.");

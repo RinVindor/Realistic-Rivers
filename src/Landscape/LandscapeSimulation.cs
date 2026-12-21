@@ -593,7 +593,7 @@ namespace RealisticRivers.Landscape
                 return;
             }
 
-            System.Threading.Tasks.Parallel.For(0, bands, band =>
+            BackgroundWork.For(0, bands, band =>
             {
                 int from = band * Height / bands;
                 int to = (band + 1) * Height / bands;

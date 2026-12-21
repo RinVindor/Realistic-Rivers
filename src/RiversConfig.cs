@@ -56,7 +56,10 @@ namespace RealisticRivers
         /// </summary>
         public bool RiverCurrent { get; set; } = true;
 
-        /// <summary>Threads the planner may use. 0 picks half the processor cores.</summary>
+        /// <summary>
+        /// Threads each piece of the mod's background work (land builds, river planning) may use side by side, below
+        /// normal priority so the game's own threads come first. 0 picks half the logical processors.
+        /// </summary>
         public int PlannerThreads { get; set; }
 
         /// <summary>Planned 16 km tiles kept in memory.</summary>
@@ -87,7 +90,7 @@ namespace RealisticRivers
 
         public int EffectiveThreads()
         {
-            return PlannerThreads > 0 ? PlannerThreads : System.Math.Max(1, System.Environment.ProcessorCount / 2);
+            return PlannerThreads > 0 ? PlannerThreads : Core.BackgroundWork.DefaultThreads();
         }
 
         /// <summary>Brings an older file up to date and clamps values to safe ranges.</summary>

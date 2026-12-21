@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
-using System.Threading.Tasks;
+using System.Threading;
+using RealisticRivers.Core;
 
 namespace RealisticRivers.Planner
 {
@@ -90,7 +91,7 @@ namespace RealisticRivers.Planner
             int reach = radius / step;
             int side = 2 * reach + 1;
             var candidates = new List<Spot>[side];
-            Parallel.For(0, side, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, threads) }, row =>
+            BackgroundWork.For(0, side, threads, CancellationToken.None, row =>
             {
                 var found = new List<Spot>();
                 int dz = (row - reach) * step;

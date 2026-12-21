@@ -123,8 +123,7 @@ namespace RealisticRivers.Planner
             bool rock = withRock && ground.Erodible;
             Erodibility = rock ? new float[Width * Height * StreamPowerErosion.Layers] : null;
             int seaLevel = ground.SeaLevel;
-            var options = new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, threads), CancellationToken = cancel };
-            Parallel.For(0, Height, options, cellZ =>
+            BackgroundWork.For(0, Height, threads, cancel, cellZ =>
             {
                 for (int cellX = 0; cellX < Width; cellX++)
                 {

@@ -93,6 +93,7 @@ namespace RealisticRivers.Planner
         {
             sapi = api;
             Config = LoadConfig(api);
+            BackgroundWork.Threads = Config.EffectiveThreads();
             api.Event.InitWorldGenerator(OnInitWorldGen, "standard");
             api.Event.ServerRunPhase(EnumServerRunPhase.RunGame, OnRunGame);
             new RiversCommands(this, api).Register();

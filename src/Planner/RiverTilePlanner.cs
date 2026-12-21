@@ -918,8 +918,7 @@ namespace RealisticRivers.Planner
                 }
             }
 
-            var options = new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, threads), CancellationToken = cancel };
-            Parallel.For(0, work.Count, options, index =>
+            BackgroundWork.For(0, work.Count, threads, cancel, index =>
             {
                 (int line, int point) = work[index];
                 PathPoint position = lines[line][point];
