@@ -187,8 +187,16 @@ namespace RealisticRivers.Landscape
         /// With <paramref name="lakes"/>, basins too deep for the room above the sea keep a sloping bed (see
         /// <see cref="Landscape.Lakes.BowlKnee"/>) instead of a flat floor just above sea level.
         /// </param>
-        public LandscapeWorld(int seed, double landformScale, SeaMask seaMask, int pace = 1, bool dryLand = false, bool valleys = false, Continents continents = null, Bedrock bedrock = null, Glaciers glaciers = null, bool sediment = false, bool lakes = false, int widePace = 1, bool deepLakes = false, bool lakeBowls = false, bool glacialForms = false)
+        /// <param name="aridity">
+        /// How dry the land is (see <see cref="Landscape.Aridity"/>), or null for land shaped as if moist everywhere, as on
+        /// worlds made before 0.9.42. On dry land less of the rain reaches the streams, so they wear the land more slowly
+        /// and plateaus and escarpments stand; its rivers lay steeper, thicker fans; its valleys are narrow and steep-sided
+        /// (canyons rather than floodplains); lakes that fill and spill are rare; and with <paramref name="lakes"/>, its
+        /// basins close (see <see cref="Basins"/>): their rivers end in salt lakes or on dry playas.
+        /// </param>
+        public LandscapeWorld(int seed, double landformScale, SeaMask seaMask, int pace = 1, bool dryLand = false, bool valleys = false, Continents continents = null, Bedrock bedrock = null, Glaciers glaciers = null, bool sediment = false, bool lakes = false, int widePace = 1, bool deepLakes = false, bool lakeBowls = false, bool glacialForms = false, Aridity aridity = null)
         {
+            Aridity = aridity;
             GlacialForms = glaciers != null && glacialForms;
             Lakes = lakes;
             DeepLakes = lakes && deepLakes;
@@ -229,6 +237,12 @@ namespace RealisticRivers.Landscape
 
         /// <summary>Whether tiles get cirques, hanging valleys and moraines and keep the ice's thickness (see the constructor).</summary>
         public bool GlacialForms { get; }
+
+        /// <summary>How dry the land is, or null where it is shaped as if moist everywhere (see the constructor).</summary>
+        public Aridity Aridity { get; }
+
+        /// <summary>Whether dry land's basins close (see <see cref="Basins"/>): needs <see cref="Aridity"/> and <see cref="Lakes"/>.</summary>
+        public bool ClosedBasins => Aridity != null && Lakes;
 
         /// <summary>Whether rivers lay down sediment (see the constructor).</summary>
         public bool Sediment { get; }
@@ -460,6 +474,31 @@ namespace RealisticRivers.Landscape
 
             (x, z) = Warped(x, z);
             return (GlacialLandforms.Form)(int)Math.Round(TileLayerAt(x, z, g => g.Forms, true));
+        }
+
+        /// <summary>
+        /// The part of a closed basin a block position lies in (see <see cref="Basins.Part"/>; none without
+        /// <see cref="ClosedBasins"/>): its sloping sides, its dry floor, or its salt lake.
+        /// </summary>
+        public Basins.Part BasinAt(double x, double z)
+        {
+            return BasinWithFloorAt(x, z).Part;
+        }
+
+        /// <summary>
+        /// <see cref="BasinAt"/>, and the level of the basin's flat floor in simulated blocks (0 outside basins): ground
+        /// at or below it is the basin's floor, which the cells' parts show only to the nearest cell.
+        /// </summary>
+        public (Basins.Part Part, double Floor) BasinWithFloorAt(double x, double z)
+        {
+            if (!ClosedBasins)
+            {
+                return (Basins.Part.None, 0);
+            }
+
+            (x, z) = Warped(x, z);
+            var part = (Basins.Part)(int)Math.Round(TileLayerAt(x, z, g => g.Basins, true));
+            return part == Basins.Part.None ? (part, 0) : (part, TileLayerAt(x, z, g => g.BasinFloors, true));
         }
 
         /// <summary>
@@ -724,7 +763,8 @@ namespace RealisticRivers.Landscape
                 float[][] stored = store.Load(key, size * size);
                 bool window = kind == "w";
                 int glacial = !window && GlacialForms ? 2 : 0;
-                if (stored != null && stored.Length >= (Sediment ? 2 : 1) + glacial && stored.Length <= (window ? 2 : 3) + (Sediment ? 1 : 0) + glacial)
+                int basinLayer = !window && ClosedBasins ? 2 : 0;
+                if (stored != null && stored.Length >= (Sediment ? 2 : 1) + glacial + basinLayer && stored.Length <= (window ? 2 : 3) + (Sediment ? 1 : 0) + glacial + basinLayer)
                 {
                     Interlocked.Increment(ref gridsLoaded);
                     int core = window ? WideCore : TileCore;
@@ -733,7 +773,16 @@ namespace RealisticRivers.Landscape
 
                     // A window keeps its heights and, with glaciers, its fjords; a tile its heights, lake surfaces and fjords.
                     // With sediment, the sediment's thickness comes next in both; with glacial landforms a tile's ice and
-                    // forms come last.
+                    // forms come next, and with closed basins a tile's basin parts last of all.
+                    float[] basinParts = null;
+                    float[] basinFloors = null;
+                    if (basinLayer > 0)
+                    {
+                        basinParts = stored[stored.Length - 2];
+                        basinFloors = stored[stored.Length - 1];
+                        Array.Resize(ref stored, stored.Length - 2);
+                    }
+
                     float[] iceLayer = null;
                     float[] formLayer = null;
                     if (glacial > 0)
@@ -752,7 +801,9 @@ namespace RealisticRivers.Landscape
 
                     float[] filled = !window && stored.Length >= 2 ? stored[1] : null;
                     float[] fjords = window ? (stored.Length == 2 ? stored[1] : null) : (stored.Length == 3 ? stored[2] : null);
-                    return new Grid(size, ((double)gx * core - halo) * cell, ((double)gz * core - halo) * cell, stored[0], filled, seed, fjords, alluvium, iceLayer, formLayer);
+                    double originX = ((double)gx * core - halo) * cell;
+                    double originZ = ((double)gz * core - halo) * cell;
+                    return new Grid(size, originX, originZ, stored[0], filled, seed, fjords, alluvium, iceLayer, formLayer, basinParts, window ? null : DrynessGrid(size, originX, originZ, cell), basinFloors);
                 }
             }
 
@@ -780,6 +831,12 @@ namespace RealisticRivers.Landscape
             {
                 arrays.Add(grid.Ice ?? new float[size * size]);
                 arrays.Add(grid.Forms ?? new float[size * size]);
+            }
+
+            if (kind == "t" && ClosedBasins)
+            {
+                arrays.Add(grid.Basins ?? new float[size * size]);
+                arrays.Add(grid.BasinFloors ?? new float[size * size]);
             }
 
             store?.Save(key, arrays.ToArray());
@@ -820,6 +877,7 @@ namespace RealisticRivers.Landscape
             var sim = new LandscapeSimulation(n, n, WideCell);
             bool[] sea = seaMask(originX, originZ, WideCell, n);
             sim.IceLine = Glaciers == null ? null : new float[n * n];
+            sim.Runoff = Aridity == null ? null : new float[n * n];
 
             // Every corner's start is its own, so rows are set up side by side.
             BackgroundWork.For(0, n, z =>
@@ -835,6 +893,11 @@ namespace RealisticRivers.Landscape
                     if (sim.IceLine != null)
                     {
                         sim.IceLine[i] = Glaciers.IceLineAt(bx, bz);
+                    }
+
+                    if (sim.Runoff != null)
+                    {
+                        sim.Runoff[i] = Aridity.RunoffAt(bx, bz);
                     }
 
                     double rough = ValueNoise.Sample(seed + 5, bx, bz, WideCell * 4) + 0.5 * ValueNoise.Sample(seed + 8, bx, bz, WideCell * 1.7);
@@ -881,7 +944,7 @@ namespace RealisticRivers.Landscape
                     water[i] = sim.IsSea[i] || (fjords != null && fjords[i] > 0);
                 }
 
-                alluvium = Landscape.Sediment.Deposit(n, n, WideCell, sim.Heights, uplift, water, sim.Pinned, Incision);
+                alluvium = Landscape.Sediment.Deposit(n, n, WideCell, sim.Heights, uplift, water, sim.Pinned, Incision, Aridity == null ? null : DrynessGrid(n, originX, originZ, WideCell));
             }
 
             Interlocked.Increment(ref windowsBuilt);
@@ -901,6 +964,15 @@ namespace RealisticRivers.Landscape
             var sim = new LandscapeSimulation(n, n, TileCell);
             bool[] sea = seaMask(originX, originZ, TileCell, n);
             sim.IceLine = Glaciers == null ? null : new float[n * n];
+            float[] dryness = Aridity == null ? null : DrynessGrid(n, originX, originZ, TileCell);
+            if (dryness != null)
+            {
+                sim.Runoff = new float[n * n];
+                for (int i = 0; i < dryness.Length; i++)
+                {
+                    sim.Runoff[i] = Landscape.Aridity.RunoffShare(dryness[i]);
+                }
+            }
 
             // Each corner reads only its own place, so rows are read side by side (here and below).
             BackgroundWork.For(0, n, z =>
@@ -1005,6 +1077,8 @@ namespace RealisticRivers.Landscape
 
             float[] filled = sim.Filled;
             float[] forms = null;
+            float[] basins = null;
+            float[] basinFloors = null;
             if (GlacialForms)
             {
                 // Cirques, hanging valleys and moraines, only where no neighbouring tile blends in, so each is whole.
@@ -1029,8 +1103,25 @@ namespace RealisticRivers.Landscape
                 }
 
                 int margin = TileBlend / 2;
-                Landscape.Lakes.Dig(n, originX, originZ, TileCell, sim.Heights, outlet, Glaciers != null ? ice : null, seed, TileHalo + margin, TileHalo + TileCore - margin, DeepLakes ? Landscape.Lakes.DeepGain : 1, LakeBowls);
+                Landscape.Lakes.Dig(n, originX, originZ, TileCell, sim.Heights, outlet, Glaciers != null ? ice : null, seed, TileHalo + margin, TileHalo + TileCore - margin, DeepLakes ? Landscape.Lakes.DeepGain : 1, LakeBowls, dryness);
+                float[] levels = null;
+                if (ClosedBasins)
+                {
+                    // Dry land's closed basins: their water (if any) stands below the sill, so it never flows out.
+                    basins = Landscape.Basins.Close(n, originX, originZ, TileCell, sim.Heights, outlet, dryness, sim.Runoff, seed, TileHalo + margin, TileHalo + TileCore - margin, out levels, out basinFloors);
+                }
+
                 FlowRouting.Route(n, n, sim.Heights, outlet, false, null, out filled, out _, out _);
+                if (basins != null)
+                {
+                    for (int i = 0; i < filled.Length; i++)
+                    {
+                        if (basins[i] > 0)
+                        {
+                            filled[i] = Math.Max(sim.Heights[i], levels[i]);
+                        }
+                    }
+                }
                 if (LakeBowls)
                 {
                     Landscape.Lakes.Bowl(n, sim.Heights, filled, LakeDepth);
@@ -1039,7 +1130,27 @@ namespace RealisticRivers.Landscape
 
             Interlocked.Increment(ref tilesBuilt);
             Interlocked.Add(ref tileMilliseconds, clock.ElapsedMilliseconds);
-            return new Grid(n, originX, originZ, sim.Heights, filled, seed, fjords, alluvium, GlacialForms ? ice : null, forms);
+            return new Grid(n, originX, originZ, sim.Heights, filled, seed, fjords, alluvium, GlacialForms ? ice : null, forms, basins, dryness, basinFloors);
+        }
+
+        /// <summary>How dry the land is at each corner of a square grid (see <see cref="Landscape.Aridity"/>), or null without <see cref="Aridity"/>.</summary>
+        private float[] DrynessGrid(int n, double originX, double originZ, int cell)
+        {
+            if (Aridity == null)
+            {
+                return null;
+            }
+
+            var result = new float[n * n];
+            BackgroundWork.For(0, n, z =>
+            {
+                for (int x = 0; x < n; x++)
+                {
+                    result[z * n + x] = (float)Aridity.DrynessAt(originX + (double)x * cell, originZ + (double)z * cell);
+                }
+            });
+
+            return result;
         }
 
         /// <summary>
@@ -1183,8 +1294,20 @@ namespace RealisticRivers.Landscape
         {
             private readonly Lazy<ValleyNetwork> valleys;
 
-            public Grid(int size, double originX, double originZ, float[] heights, float[] filled, int seed, float[] fjords = null, float[] alluvium = null, float[] ice = null, float[] forms = null)
+            public Grid(int size, double originX, double originZ, float[] heights, float[] filled, int seed, float[] fjords = null, float[] alluvium = null, float[] ice = null, float[] forms = null, float[] basins = null, float[] dryness = null, float[] basinFloors = null)
             {
+                Basins = basins;
+                BasinFloors = basinFloors;
+                bool[] sinks = null;
+                if (basins != null)
+                {
+                    sinks = new bool[basins.Length];
+                    for (int i = 0; i < basins.Length; i++)
+                    {
+                        sinks[i] = basins[i] >= (float)Landscape.Basins.Part.Playa;
+                    }
+                }
+
                 Ice = ice;
                 Forms = forms;
                 Fjords = fjords;
@@ -1194,7 +1317,7 @@ namespace RealisticRivers.Landscape
                 OriginZ = originZ;
                 Heights = heights;
                 Filled = filled;
-                valleys = new Lazy<ValleyNetwork>(() => ValleyNetwork.Build(size, TileCell, heights, filled, SeaFloor, (x, z) => Smooth(heights, x, z), originX, originZ, seed, alluvium), LazyThreadSafetyMode.ExecutionAndPublication);
+                valleys = new Lazy<ValleyNetwork>(() => ValleyNetwork.Build(size, TileCell, heights, filled, SeaFloor, (x, z) => Smooth(heights, x, z), originX, originZ, seed, alluvium, dryness, sinks), LazyThreadSafetyMode.ExecutionAndPublication);
             }
 
             /// <summary>The square's streams, traced on first use (tiles only: wide windows are never shaped).</summary>
@@ -1246,6 +1369,12 @@ namespace RealisticRivers.Landscape
 
             /// <summary>With glacial landforms (tiles only): the <see cref="GlacialLandforms.Form"/> each corner is part of.</summary>
             public float[] Forms { get; }
+
+            /// <summary>With closed basins (tiles only): the <see cref="Landscape.Basins.Part"/> each corner is.</summary>
+            public float[] Basins { get; }
+
+            /// <summary>With closed basins (tiles only): the level of the flat floor of the basin each corner lies in.</summary>
+            public float[] BasinFloors { get; }
 
             /// <summary>With glaciers: 1 at corners that are fjord (see <see cref="ShapedWithFjords"/>), else 0.</summary>
             public float[] Fjords { get; }

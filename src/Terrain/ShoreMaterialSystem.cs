@@ -10,7 +10,9 @@ namespace RealisticRivers.Terrain
     /// On the mod's own land with coasts shaped by the waves (<see cref="Shores"/>), covers beaches, dunes and barriers
     /// with sand and cove beaches with shingle, of the rock beneath them, after the game has laid its soil: the terrain
     /// filler only knows plain rock, and the game's soil pass would cover a beach with grass. Columns the terrain filler
-    /// marked are taken over to a few blocks deep, and grass the game planted on them is cleared.
+    /// marked are taken over to a few blocks deep (dunes of dry land's sand seas right through), and grass the game
+    /// planted on them is cleared. The floors of dry land's closed basins (<see cref="Basins"/>) get a pale crust of
+    /// chalk.
     /// </summary>
     public class ShoreMaterialSystem : ModSystem
     {
@@ -23,6 +25,7 @@ namespace RealisticRivers.Terrain
         private OwnTerrainSystem terrain;
         private Dictionary<int, int> sandByRock;
         private Dictionary<int, int> gravelByRock;
+        private int playaId;
 
         public override bool ShouldLoad(EnumAppSide forSide)
         {
@@ -45,6 +48,7 @@ namespace RealisticRivers.Terrain
         {
             terrain ??= sapi.ModLoader.GetModSystem<OwnTerrainSystem>();
             Shores.Material[] materials = terrain?.TakeShoreMaterials(request.ChunkX, request.ChunkZ);
+            ushort[] sandDepths = terrain?.TakeSandDepths(request.ChunkX, request.ChunkZ);
             if (materials == null)
             {
                 return;
@@ -67,10 +71,29 @@ namespace RealisticRivers.Terrain
                     continue;
                 }
 
-                Dictionary<int, int> byRock = materials[i] == Shores.Material.Gravel ? gravelByRock : sandByRock;
-                if (topRock == null || !byRock.TryGetValue(topRock[i], out int cover))
+                int cover;
+                int depth = Depth;
+                if (materials[i] == Shores.Material.Playa)
                 {
-                    continue;
+                    cover = playaId;
+                    depth = 2;
+                    if (cover <= 0)
+                    {
+                        continue;
+                    }
+                }
+                else
+                {
+                    Dictionary<int, int> byRock = materials[i] == Shores.Material.Gravel ? gravelByRock : sandByRock;
+                    if (topRock == null || !byRock.TryGetValue(topRock[i], out cover))
+                    {
+                        continue;
+                    }
+
+                    if (sandDepths != null)
+                    {
+                        depth = System.Math.Max(depth, sandDepths[i]);
+                    }
                 }
 
                 int top = terrainHeight[i];
@@ -79,7 +102,7 @@ namespace RealisticRivers.Terrain
                     continue;
                 }
 
-                for (int y = top; y > top - Depth && y > 0; y--)
+                for (int y = top; y > top - depth && y > 0; y--)
                 {
                     int index = Index3d(i, y);
                     IChunkBlocks data = chunks[y / ChunkSize].Data;
@@ -132,6 +155,7 @@ namespace RealisticRivers.Terrain
 
             gravelByRock = gravel;
             sandByRock = sand;
+            playaId = sapi.World.GetBlock(new AssetLocation("game", "rock-chalk"))?.BlockId ?? 0;
         }
 
         private static int Index3d(int columnIndex, int y)

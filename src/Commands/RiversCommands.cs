@@ -431,11 +431,14 @@ namespace RealisticRivers.Commands
             ["esker"] = 5,
         };
 
+        /// <summary>Dry landforms <c>goto</c> finds on worlds with them (see <see cref="RealisticRivers.Landscape.DryLand"/>).</summary>
+        private static readonly string[] AridKinds = { "mesa", "butte", "canyon", "dune", "playa", "saltlake" };
+
         /// <summary>Volcano kinds <c>goto</c> finds on worlds with volcanoes: any volcano, a caldera, or a cinder cone field.</summary>
         private static readonly string[] VolcanoKinds = { "volcano", "caldera", "cinder" };
 
         /// <summary>Kinds of place <c>goto</c> takes you to (declared after the shore kinds it lists, which must exist first).</summary>
-        private static readonly string[] GotoKinds = LandformSearch.Names.Concat(ShoreKinds.Keys).Append("lake").Concat(VolcanoKinds).Concat(GlacialKinds.Keys).ToArray();
+        private static readonly string[] GotoKinds = LandformSearch.Names.Concat(ShoreKinds.Keys).Append("lake").Concat(VolcanoKinds).Concat(GlacialKinds.Keys).Concat(AridKinds).ToArray();
 
         /// <summary>Most coastal points a shore search looks at closely before giving up.</summary>
         private const int ShoreChecks = 400;
@@ -831,6 +834,164 @@ namespace RealisticRivers.Commands
             return TextCommandResult.Success($"Looking for a{(kindName == "esker" ? "n" : string.Empty)} {(kindName == "hanging" ? "hanging valley" : kindName)} within {radius / 1000} km; this can take a minute.");
         }
 
+        /// <summary>
+        /// Finds the nearest dry landform of a kind: on a grid over the dry land (or over closed basins, for playas and
+        /// salt lakes), nearest first, then by a close look around each point.
+        /// </summary>
+        private TextCommandResult GotoArid(TextCommandCallingArgs args, IServerPlayer player, string kindName)
+        {
+            if (!(planner.Ground is RealisticRivers.Terrain.OwnLandGround own) || own.Land.Dry == null)
+            {
+                return TextCommandResult.Error("This world's land has no dry landforms: they need the mod's own terrain on worlds whose river settings were locked from 0.9.42 on, with Arid landforms on.");
+            }
+
+            string label = kindName == "saltlake" ? "salt lake" : kindName;
+            bool basin = kindName == "playa" || kindName == "saltlake";
+            int radius = Math.Clamp((int)args[1], 1, 16) * 1000;
+            int groupId = args.Caller.FromChatGroupId;
+            BlockPos pos = args.Caller.Pos.AsBlockPos;
+            Vec3d target = null;
+            planner.RunInBackground(() =>
+            {
+                RealisticRivers.Terrain.SimulatedLand land = own.Land;
+                RealisticRivers.Landscape.LandscapeWorld world = land.World;
+                int size = 2 * (radius / GotoStep) + 1;
+                int originX = pos.X - size / 2 * GotoStep;
+                int originZ = pos.Z - size / 2 * GotoStep;
+                own.Prepare(originX, originZ, originX + (size - 1) * GotoStep, originZ + (size - 1) * GotoStep);
+                var candidates = new System.Collections.Concurrent.ConcurrentBag<(double Distance, int X, int Z)>();
+                System.Threading.Tasks.Parallel.For(0, size, z =>
+                {
+                    for (int x = 0; x < size; x++)
+                    {
+                        int bx = originX + x * GotoStep;
+                        int bz = originZ + z * GotoStep;
+                        bool hit = basin
+                            ? world.BasinAt(bx, bz) >= RealisticRivers.Landscape.Basins.Part.Playa
+                            : world.Aridity.DrynessAt(bx, bz) >= 0.4;
+                        if (hit)
+                        {
+                            double dx = x - size / 2;
+                            double dz = z - size / 2;
+                            candidates.Add((dx * dx + dz * dz, bx, bz));
+                        }
+                    }
+                });
+
+                var sorted = candidates.ToList();
+                sorted.Sort();
+                int checks = 0;
+                foreach ((double _, int cx, int cz) in sorted)
+                {
+                    if (++checks > ShoreChecks)
+                    {
+                        break;
+                    }
+
+                    for (int dz = -2; dz <= 2; dz++)
+                    {
+                        for (int dx = -2; dx <= 2; dx++)
+                        {
+                            int sx = cx + dx * 16;
+                            int sz = cz + dz * 16;
+                            if (!IsArid(own, kindName, sx, sz, out int y))
+                            {
+                                continue;
+                            }
+
+                            target = new Vec3d(sx + 0.5, y + 2, sz + 0.5);
+                            double distance = Math.Sqrt((double)(sx - pos.X) * (sx - pos.X) + (double)(sz - pos.Z) * (sz - pos.Z));
+                            return $"Teleporting {distance / 1000:0.#} km to a {label} at x {sx}, z {sz}, ground y {y}. If the land there is not generated yet it is made as it loads.";
+                        }
+                    }
+                }
+
+                return $"No {label} found within {radius / 1000} km of you. Dry landforms lie where the game's climate gives little rain: mesas and buttes where flat rock layers are, dunes on sand seas, playas and salt lakes in closed basins. Try a larger radius (up to 16).";
+            }, message =>
+            {
+                Reply(player, groupId, message);
+                if (target != null)
+                {
+                    player.Entity.TeleportTo(target);
+                }
+            });
+
+            return TextCommandResult.Success($"Looking for a {label} within {radius / 1000} km; this can take a minute.");
+        }
+
+        /// <summary>Whether a column is part of a dry landform of a kind, and the Y to stand on there.</summary>
+        private static bool IsArid(RealisticRivers.Terrain.OwnLandGround own, string kindName, int x, int z, out int y)
+        {
+            RealisticRivers.Terrain.SimulatedLand.Built column = own.Read(x, z);
+            y = Math.Max(column.Ground, column.LakeTop);
+            if (column.SeaWater || column.Ground < own.SeaLevel)
+            {
+                return false;
+            }
+
+            switch (kindName)
+            {
+                case "saltlake":
+                    return column.SaltLake;
+                case "playa":
+                    return column.Arid == RealisticRivers.Landscape.DryLand.Form.Playa;
+                case "dune":
+                    return column.Arid == RealisticRivers.Landscape.DryLand.Form.Dune && column.SandDepth > 6;
+                case "mesa":
+                case "butte":
+                {
+                    if (column.Arid != RealisticRivers.Landscape.DryLand.Form.Stepped || column.LakeTop > column.Ground)
+                    {
+                        return false;
+                    }
+
+                    // A flat top standing clear of the land around it: a butte is narrow (the land drops within 64 blocks
+                    // on every side), a mesa is broad (it drops on some sides only).
+                    int drops = 0;
+                    for (int k = 0; k < 8; k++)
+                    {
+                        double angle = k * Math.PI / 4;
+                        int reach = kindName == "butte" ? 48 : 160;
+                        int around = own.At(x + (int)(reach * Math.Cos(angle)), z + (int)(reach * Math.Sin(angle))).Height;
+                        if (around <= column.Ground - 8)
+                        {
+                            drops++;
+                        }
+                    }
+
+                    return kindName == "butte" ? drops == 8 : drops >= 3 && drops < 8;
+                }
+
+                case "canyon":
+                {
+                    // A dry stream's bed with walls at least 20 blocks high close on both sides.
+                    (double distance, double area) = own.Land.World.StreamAt(x, z);
+                    if (distance > 8 || area < 2 || own.Land.World.Aridity.DrynessAt(x, z) < 0.4)
+                    {
+                        return false;
+                    }
+
+                    int walls = 0;
+                    for (int k = 0; k < 4; k++)
+                    {
+                        double angle = k * Math.PI / 4;
+                        (double sx, double sz) = (Math.Cos(angle), Math.Sin(angle));
+                        int a = own.At(x + (int)(64 * sx), z + (int)(64 * sz)).Height;
+                        int b = own.At(x - (int)(64 * sx), z - (int)(64 * sz)).Height;
+                        if (a >= column.Ground + 20 && b >= column.Ground + 20)
+                        {
+                            walls++;
+                        }
+                    }
+
+                    return walls > 0;
+                }
+
+                default:
+                    return false;
+            }
+        }
+
         private TextCommandResult OnGoto(TextCommandCallingArgs args)
         {
             string kindName = (string)args[0];
@@ -864,6 +1025,11 @@ namespace RealisticRivers.Commands
             if (GlacialKinds.TryGetValue(kindName, out int glacialKind))
             {
                 return GotoGlacial(args, player, kindName, glacialKind);
+            }
+
+            if (AridKinds.Contains(kindName))
+            {
+                return GotoArid(args, player, kindName);
             }
 
             var kind = (LandformSearch.Kind)Array.IndexOf(LandformSearch.Names, kindName);

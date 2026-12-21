@@ -84,6 +84,15 @@ namespace RealisticRivers.Landscape
         /// <summary>How much wider a floor on thick sediment is, as a share of its width elsewhere.</summary>
         public const double FillWidening = 1.0;
 
+        /// <summary>
+        /// How much narrower, as a share, a valley floor is on fully dry land (see <see cref="Aridity"/>): rare floods cut
+        /// down rather than spread, so dry-land rivers run in canyons and washes instead of across wide floodplains.
+        /// </summary>
+        public const double DryNarrowing = 0.6;
+
+        /// <summary>How much shorter, as a share, the valley sides' reach is on fully dry land, so canyon walls are steep.</summary>
+        public const double DrySteepening = 0.5;
+
         /// <summary>Ground this much above its filled level is a lake, not a stream.</summary>
         private const float LakeDepth = 0.75f;
 
@@ -157,13 +166,21 @@ namespace RealisticRivers.Landscape
         /// are wider, and along some stretches the river has cut back down into its fill and left the old floor as
         /// terraces, steps of flat ground along the valley sides.
         /// </param>
-        public static ValleyNetwork Build(int size, double cell, float[] heights, float[] filled, float seaFloor, Func<double, double, double> surface, double originX, double originZ, int seed, float[] alluvium = null)
+        /// <param name="dryness">
+        /// How dry the land is at each corner (see <see cref="Aridity"/>), or null for moist land everywhere: dry valleys
+        /// have narrow floors and steep sides, and none of the wet climates' fill-and-cut terraces.
+        /// </param>
+        /// <param name="sinks">
+        /// Corners where water ends on land, or null: the floors and salt lakes of closed basins (see <see cref="Basins"/>).
+        /// Streams end there as at the sea, so no valley is cut on through the basin's rim.
+        /// </param>
+        public static ValleyNetwork Build(int size, double cell, float[] heights, float[] filled, float seaFloor, Func<double, double, double> surface, double originX, double originZ, int seed, float[] alluvium = null, float[] dryness = null, bool[] sinks = null)
         {
             int count = size * size;
             var outlet = new bool[count];
             for (int i = 0; i < count; i++)
             {
-                outlet[i] = heights[i] <= seaFloor + 0.01f;
+                outlet[i] = heights[i] <= seaFloor + 0.01f || (sinks != null && sinks[i]);
             }
 
             FlowRouting.Route(size, size, heights, outlet, true, null, out float[] routed, out int[] receivers, out int[] order);
@@ -253,6 +270,11 @@ namespace RealisticRivers.Landscape
                 double drop = level[i] - (IsStream(r) ? level[r] : Math.Max(0, Math.Min(level[i], Math.Max(heights[r], lakes[r]))));
                 floorWidth[i] = (float)FloorHalfWidth(area[i], drop / Math.Max(1, run));
                 gentleness[i] = (float)Math.Clamp((SteepSlope - drop / Math.Max(1, run)) / (SteepSlope - GentleSlope), 0, 1);
+                if (dryness != null)
+                {
+                    floorWidth[i] *= (float)(1 - DryNarrowing * dryness[i]);
+                    gentleness[i] *= 1 - dryness[i];
+                }
                 if (alluvium != null)
                 {
                     floorWidth[i] = (float)Math.Min(MaxFloorHalfWidth, floorWidth[i] * (1 + FillWidening * Math.Min(1, alluvium[i] / FullFillDepth)));
@@ -334,8 +356,9 @@ namespace RealisticRivers.Landscape
                     bandThere = TerraceWidthPerCut * (endH - endLow);
                 }
 
-                segments[8].Add((float)(floorHere + bandHere + SideReach(floorHere)));
-                segments[9].Add((float)(floorThere + bandThere + SideReach(floorThere)));
+                double steep = dryness == null ? 1 : 1 - DrySteepening * dryness[i];
+                segments[8].Add((float)(floorHere + bandHere + steep * SideReach(floorHere)));
+                segments[9].Add((float)(floorThere + bandThere + steep * SideReach(floorThere)));
 
                 double reachCells = Math.Max(segments[8][segment], segments[9][segment]) / cell;
                 int minX = Math.Max(0, (int)Math.Floor(Math.Min(px[i], endX) - reachCells));

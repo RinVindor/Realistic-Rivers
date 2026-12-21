@@ -154,6 +154,9 @@ namespace RealisticRivers.Landscape
 
             /// <summary>Shingle: pocket beaches in cliff coves.</summary>
             Gravel,
+
+            /// <summary>The pale crust of a dry basin's floor: playas and the salt flats around salt lakes (see <see cref="Basins"/>).</summary>
+            Playa,
         }
 
         /// <summary>The landform a column is part of (for finding them and for reports).</summary>

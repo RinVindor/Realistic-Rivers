@@ -102,7 +102,12 @@ namespace RealisticRivers.Landscape
         /// Basins dug deeper than <see cref="MinFloor"/> allows keep a sloping bed (see <see cref="BowlKnee"/>) instead of
         /// a flat floor at <see cref="MinFloor"/>. False gives the lakes of worlds made before 0.9.36.
         /// </param>
-        public static int Dig(int n, double originX, double originZ, int cellBlocks, float[] heights, bool[] outlet, float[] ice, int seed, int ownedMin, int ownedMax, float gain = 1, bool bowls = false)
+        /// <param name="dryness">
+        /// How dry the land is at each cell (see <see cref="Aridity"/>), or null for moist land everywhere: lakes that fill
+        /// to their sill and spill are rare on dry land (its basins hold salt lakes and playas instead, see
+        /// <see cref="Basins"/>), so the chance of one falls with the square of the dryness.
+        /// </param>
+        public static int Dig(int n, double originX, double originZ, int cellBlocks, float[] heights, bool[] outlet, float[] ice, int seed, int ownedMin, int ownedMax, float gain = 1, bool bowls = false, float[] dryness = null)
         {
             int count = n * n;
             FlowRouting.Route(n, n, heights, outlet, false, null, out float[] filled, out int[] receivers, out int[] order);
@@ -111,30 +116,7 @@ namespace RealisticRivers.Landscape
             Array.Fill(own, cellKm2);
             double[] area = FlowRouting.Accumulate(receivers, order, own);
 
-            // Each cell's donors (the cells draining into it), as one list with an offset per cell.
-            var donorStart = new int[count + 1];
-            for (int i = 0; i < count; i++)
-            {
-                if (receivers[i] != FlowRouting.NoReceiver)
-                {
-                    donorStart[receivers[i] + 1]++;
-                }
-            }
-
-            for (int i = 0; i < count; i++)
-            {
-                donorStart[i + 1] += donorStart[i];
-            }
-
-            var donors = new int[donorStart[count]];
-            var fillAt = (int[])donorStart.Clone();
-            for (int i = 0; i < count; i++)
-            {
-                if (receivers[i] != FlowRouting.NoReceiver)
-                {
-                    donors[fillAt[receivers[i]]++] = i;
-                }
-            }
+            (int[] donorStart, int[] donors) = Donors(count, receivers);
 
             // The ice over each cell or, fading, over the valley just upstream: lakes held back by moraines lie past the ice's end.
             float[] iceNear = null;
@@ -185,6 +167,12 @@ namespace RealisticRivers.Landscape
 
                     bool glacial = sites[0].Glacial;
                     double chance = glacial ? GlacialChance : DistrictChance * Smooth((ValueNoise.Sample(seed + 1301, blockX, blockZ, DistrictWavelength) - 0.45) / 0.35);
+                    if (dryness != null)
+                    {
+                        double dry = dryness[(z0 + BlockCells / 2) * n + x0 + BlockCells / 2];
+                        chance *= (1 - dry) * (1 - dry);
+                    }
+
                     if (ValueNoise.Hash(seed + 1302, (int)bx, (int)bz) >= chance)
                     {
                         continue;
@@ -257,7 +245,7 @@ namespace RealisticRivers.Landscape
             return result;
         }
 
-        private enum Outcome
+        internal enum Outcome
         {
             Dug,
             TooBig,
@@ -532,8 +520,38 @@ namespace RealisticRivers.Landscape
             return raised;
         }
 
+        /// <summary>Each cell's donors (the cells draining into it), as one list with an offset per cell: cell c's are donors[start[c]] to donors[start[c + 1] - 1].</summary>
+        internal static (int[] Start, int[] Donors) Donors(int count, int[] receivers)
+        {
+            var donorStart = new int[count + 1];
+            for (int i = 0; i < count; i++)
+            {
+                if (receivers[i] != FlowRouting.NoReceiver)
+                {
+                    donorStart[receivers[i] + 1]++;
+                }
+            }
+
+            for (int i = 0; i < count; i++)
+            {
+                donorStart[i + 1] += donorStart[i];
+            }
+
+            var donors = new int[donorStart[count]];
+            var fillAt = (int[])donorStart.Clone();
+            for (int i = 0; i < count; i++)
+            {
+                if (receivers[i] != FlowRouting.NoReceiver)
+                {
+                    donors[fillAt[receivers[i]]++] = i;
+                }
+            }
+
+            return (donorStart, donors);
+        }
+
         /// <summary>Whether a basin cell touches ground outside the basin lower than the lake's level, where the water would run out around the sill.</summary>
-        private static bool LeaksAt(int n, int cell, float level, float[] heights, int[] inBasin, int lakeId)
+        internal static bool LeaksAt(int n, int cell, float level, float[] heights, int[] inBasin, int lakeId)
         {
             int x = cell % n;
             int z = cell / n;
@@ -565,7 +583,7 @@ namespace RealisticRivers.Landscape
             return t * t * (3 - 2 * t);
         }
 
-        private static long FloorDiv(long a, long b)
+        internal static long FloorDiv(long a, long b)
         {
             return a >= 0 ? a / b : (a - b + 1) / b;
         }

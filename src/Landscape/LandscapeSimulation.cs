@@ -126,6 +126,13 @@ namespace RealisticRivers.Landscape
         /// </remarks>
         public float[] IceLine { get; set; }
 
+        /// <summary>
+        /// Share of the rain falling on each cell that reaches the streams (see <see cref="Aridity.RunoffShare"/>), or null
+        /// for all of it everywhere. Drainage area is summed weighted by it, so streams on dry land carry less water and
+        /// wear their beds more slowly, while a river fed from wetter land upstream keeps its flow as it crosses dry land.
+        /// </summary>
+        public float[] Runoff { get; set; }
+
         /// <summary>Thickness of the ice over each cell at the end of <see cref="Run"/>, in blocks (0 where there was none, and with no <see cref="IceLine"/>).</summary>
         public float[] Ice { get; private set; }
 
@@ -154,7 +161,11 @@ namespace RealisticRivers.Landscape
             int count = Width * Height;
             double cellKm2 = CellBlocks * CellBlocks / 1e6;
             var ownArea = new double[count];
-            Array.Fill(ownArea, cellKm2);
+            for (int i = 0; i < count; i++)
+            {
+                ownArea[i] = Runoff == null ? cellKm2 : cellKm2 * Runoff[i];
+            }
+
             var outlet = new bool[count];
             for (int i = 0; i < count; i++)
             {

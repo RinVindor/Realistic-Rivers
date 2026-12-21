@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.42
+- Dry land on the mod's own terrain. How dry a place is comes from the game's own rain map (and its warmth: hot land is drier for the same rain), so deserts lie where the game's climate puts them. Needs a new world; worlds whose river settings were locked before 0.9.42 keep their land (`AridLandforms`, settings version 49, land cache letter `a`).
+  - Wear follows the rain: in the land's simulation dry cells give less water to the streams, so dry land keeps steeper, sharper relief, its valleys are narrower and steeper-sided (canyons where big streams cross high dry land), and bigger alluvial fans spread at dry range fronts.
+  - Mesas and buttes: where the rock lies in flat layers (old continental interiors, rifts, coastal plains, from the plates' rock map), dry land is stepped into flat benches and cliffs with scree slopes under them, and remnants of the upper layers stand as mesas and buttes. The rock of those steps is laid in beds of sandstone, claystone, shale and conglomerate under sandstone or limestone caps (new pass after the volcanic rock).
+  - Dune seas on the driest warm lowlands: transverse ridges, crescent barchans where sand is short, long linear dunes elsewhere, all lined up with one prevailing wind per world, 3 to 20 blocks high and laid in sand. Streams' floodplains stay clear of them.
+  - Closed basins: in dry land some hollows are dug behind sills so that their water never reaches the sea. Rivers end there. A basin with enough inflow holds a salt lake (salt water), the rest a flat dry playa with a pale crust.
+  - `/realisticrivers goto mesa|butte|canyon|dune|playa|saltlake` finds the nearest of each.
+
 ## 0.9.40
 - New chunks on the mod's own land wait less for the land to be built. The land is built in 16 km tiles, each taking 1 to 2 seconds, and until now a tile was built only when the first chunk column on it was generated, so chunk generation stopped meanwhile and new land was slow to appear. Every 2 seconds the land within 2 km of each player, and 4 km ahead of the way they are moving, is now built in the background if it is missing. The land is the same; it is only built sooner.
 - The mod's background work (land builds, river planning, the spawn search) no longer crowds out the game's own threads. Parallel parts of land builds ran at normal priority with no cap, and builds side by side multiplied that, so they could take every core from chunk generation and from the client's render thread on the same computer. Each loop now uses at most `PlannerThreads` threads (half the logical processors when 0), all below normal priority: free cores are still used, but the game comes first whenever it needs one.

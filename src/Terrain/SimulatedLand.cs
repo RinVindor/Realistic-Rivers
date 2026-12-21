@@ -76,7 +76,14 @@ namespace RealisticRivers.Terrain
         /// the tiles, drumlins and eskers laid on top (see <see cref="Planner.WorldRiverSettings.GlacialLandforms"/>).
         /// </param>
         /// <param name="lakeBowls">Deep lake basins keep a sloping bed (see <see cref="Planner.WorldRiverSettings.LakeBowls"/>).</param>
-        public SimulatedLand(VanillaWorldgenSettings settings, int pace, bool oceanCoasts, bool valleyFloors = false, bool plateRock = false, bool fjords = false, bool tallLand = false, bool sediment = false, bool waveCoasts = false, bool wavyCoasts = false, bool lakes = false, int widePace = 1, bool deepWater = false, double volcanoAmount = 0, bool lakeBowls = false, bool glacialForms = false)
+        /// <param name="aridForms">
+        /// Dry land wears into its own landforms (see <see cref="Planner.WorldRiverSettings.AridLandforms"/>): the land
+        /// simulation's streams carry less water there (see <see cref="LandscapeWorld"/>'s aridity), flat-lying rock is
+        /// stepped into mesas, buttes and cliff-and-bench canyon walls (<see cref="Landscape.Mesas"/>), sand seas carry
+        /// dunes (<see cref="Landscape.Dunes"/>), and with <paramref name="lakes"/> basins close around salt lakes and
+        /// playas (<see cref="Basins"/>).
+        /// </param>
+        public SimulatedLand(VanillaWorldgenSettings settings, int pace, bool oceanCoasts, bool valleyFloors = false, bool plateRock = false, bool fjords = false, bool tallLand = false, bool sediment = false, bool waveCoasts = false, bool wavyCoasts = false, bool lakes = false, int widePace = 1, bool deepWater = false, double volcanoAmount = 0, bool lakeBowls = false, bool glacialForms = false, bool aridForms = false)
         {
             this.wavyCoasts = wavyCoasts;
             this.tallLand = tallLand;
@@ -91,7 +98,12 @@ namespace RealisticRivers.Terrain
             plateOceans = settings.PlateOceans;
             Bedrock bedrock = plateRock ? new Bedrock(new Plates(settings.Seed, settings.LandformScale), settings.PlateOceans, settings.Seed) : null;
             Glaciers glaciers = fjords ? new Glaciers(SeaLevelTemperature, verticalScale, tallLand) : null;
-            World = new LandscapeWorld(settings.Seed, settings.LandformScale, SeaMask, pace, oceanCoasts, valleyFloors, settings.PlateOceans, bedrock, glaciers, sediment, lakes, widePace, deepWater, lakeBowls, glacialForms);
+            Aridity aridity = aridForms ? new Aridity(SeaLevelClimate, bedrock, settings.Seed) : null;
+            World = new LandscapeWorld(settings.Seed, settings.LandformScale, SeaMask, pace, oceanCoasts, valleyFloors, settings.PlateOceans, bedrock, glaciers, sediment, lakes, widePace, deepWater, lakeBowls, glacialForms, aridity);
+            if (aridity != null)
+            {
+                Dry = new DryLand(World, settings.Seed, verticalScale, Fit);
+            }
             if (World.GlacialForms)
             {
                 LandscapeWorld world = World;
@@ -110,6 +122,12 @@ namespace RealisticRivers.Terrain
                 Volcanoes = new Volcanoes(settings.Seed, plateOceans, verticalScale, volcanoAmount, VolcanoSiteAllowed);
             }
         }
+
+        /// <summary>Dry land's landforms (stepped rock, dunes, closed basins' floors), or null on worlds without them.</summary>
+        public DryLand Dry { get; }
+
+        /// <summary>The stepped layers of dry land's flat-lying rock, or null on worlds without dry landforms.</summary>
+        public Mesas Mesas => Dry?.Mesas;
 
         /// <summary>The volcanoes on the land, or null on worlds without them.</summary>
         public Volcanoes Volcanoes { get; }
@@ -215,13 +233,14 @@ namespace RealisticRivers.Terrain
         }
 
         /// <summary>
-        /// <see cref="Column"/>, and the volcanic rock of the column's top blocks, if a volcano stands there (see
-        /// <see cref="Landscape.Volcanoes"/>): loose cinder on young cinder cones is laid as shingle (gravel).
+        /// Everything the land says about a column (see <see cref="Built"/>): what <see cref="Column"/> gives, the volcanic
+        /// rock of its top blocks, if a volcano stands there (see <see cref="Landscape.Volcanoes"/>; loose cinder on young
+        /// cinder cones is laid as shingle), and what dry land made of it (salt lakes, layered rock, closed basins).
         /// </summary>
-        public (int Ground, int LakeTop, bool SeaWater, Shores.Material Shore, Volcanoes.Rock Rock, int RockDepth) FillColumn(int x, int z, double oceanBlocks)
+        /// <param name="shores">Whether the waves shape the coast (see <see cref="Shores"/>), where the world has them.</param>
+        public Built Read(int x, int z, double oceanBlocks, bool shores = true)
         {
-            Built built = Build(x, z, oceanBlocks, true, true);
-            return (built.Ground, built.LakeTop, built.SeaWater, built.Shore, built.Rock, built.RockDepth);
+            return Build(x, z, oceanBlocks, shores, true);
         }
 
         /// <summary>A column's ground (in blocks) and the coastal landform it is part of, if any (see <see cref="Landscape.Shores.Feature"/>).</summary>
@@ -231,15 +250,44 @@ namespace RealisticRivers.Terrain
             return (built.Ground, built.Feature);
         }
 
-        private struct Built
+        /// <summary>A block column of the land (see <see cref="Read"/>).</summary>
+        public struct Built
         {
+            /// <summary>Y of the top solid block.</summary>
             public int Ground;
+
+            /// <summary>Y of the top water block of a lake above sea level over the column, or <see cref="Ground"/> where there is none.</summary>
             public int LakeTop;
+
+            /// <summary>Whether water over the column is the sea's although the ocean map may call it land (fjords, lagoons, estuaries).</summary>
             public bool SeaWater;
+
+            /// <summary>What the waves (or a dry basin's floor) laid on top.</summary>
             public Shores.Material Shore;
+
+            /// <summary>The coastal landform the column is part of.</summary>
             public Shores.Feature Feature;
+
+            /// <summary>The volcanic rock of the column's top blocks.</summary>
             public Volcanoes.Rock Rock;
+
+            /// <summary>How deep that volcanic rock reaches, in blocks.</summary>
             public int RockDepth;
+
+            /// <summary>Whether the lake over the column is a closed basin's salt lake (salt water, not fresh).</summary>
+            public bool SaltLake;
+
+            /// <summary>Whether the column is a closed basin's floor or salt lake, where rivers end (see <see cref="Planner.GroundColumn.Closed"/>).</summary>
+            public bool Closed;
+
+            /// <summary>How deep, in blocks, the column's rock is laid in the layers of <see cref="Landscape.Mesas"/> (0 where it is not).</summary>
+            public int StrataDepth;
+
+            /// <summary>How deep, in blocks, a dune's sand reaches from the column's top (0 where no dune stands).</summary>
+            public int SandDepth;
+
+            /// <summary>The dry landform the column is part of, for reports and searches.</summary>
+            public DryLand.Form Arid;
         }
 
         private Built Build(int x, int z, double oceanBlocks, bool shores, bool craterLakes)
@@ -251,6 +299,7 @@ namespace RealisticRivers.Terrain
             // left out: the land meets sea level and the game's ocean value alone makes the coast and the depth. Fjords
             // keep their floor below sea level.
             double fitted = Fit(World.DryLand && !fjord ? Math.Max(ground, 0) : ground);
+            double roughness = 0;
             if (ground > 1)
             {
                 // Block-scale roughness on land, a little more on slopes' scale of hills, none near the water line.
@@ -264,13 +313,22 @@ namespace RealisticRivers.Terrain
                     bumps += RidgeDetail * (ridge - 0.5) * Math.Min(1, relief / (4 * ReliefForFullDetail));
                 }
 
-                fitted += bumps * Math.Max(0, share);
+                roughness = bumps * Math.Max(0, share);
+                fitted += roughness;
             }
 
             // Drumlins and eskers stand on the land the ice flowed over.
             if (Deposits != null)
             {
                 fitted += DepositAt(x, z, (ground, lake, relief, fjordShare)).Raise;
+            }
+
+            // Dry land: layered rock stepped into cliffs and benches, dunes on the sand seas, closed basins' floors.
+            DryLand.Column dry = default;
+            if (Dry != null && !fjord && ground > 0.5)
+            {
+                dry = Dry.At(x, z, ground, lake, relief, fitted, roughness);
+                fitted = dry.Height;
             }
 
             // Near and under the sea the game's ocean map deepens the floor, as in the game's own terrain.
@@ -293,14 +351,18 @@ namespace RealisticRivers.Terrain
                 }
             }
 
-            Shores.Material material = Landscape.Shores.Material.None;
+            Shores.Material material = dry.Material;
             Shores.Feature feature = Landscape.Shores.Feature.None;
             if (shores && Shores != null && !fjord)
             {
                 Shores.Column shore = Shores.At(x, z, floor - seaLevel);
                 floor = seaLevel + shore.Ground;
                 seaWater = shore.Sea;
-                material = shore.Material;
+                if (shore.Material != Landscape.Shores.Material.None || shore.Feature != Landscape.Shores.Feature.None)
+                {
+                    material = shore.Material;
+                }
+
                 feature = shore.Feature;
             }
 
@@ -326,8 +388,31 @@ namespace RealisticRivers.Terrain
                 material = Landscape.Shores.Material.Gravel;
             }
 
-            return new Built { Ground = groundY, LakeTop = lakeTop, SeaWater = seaWater, Shore = material, Feature = feature, Rock = rock, RockDepth = volcano.RockDepth };
+            bool saltLake = dry.Basin == Basins.Part.Lake && lakeTop > groundY;
+            bool closed = !seaWater && (dry.Basin == Basins.Part.Playa || dry.Basin == Basins.Part.Lake);
+            if (material == Landscape.Shores.Material.Playa && lakeTop > groundY)
+            {
+                // Under water the floor keeps the ground the land would have.
+                material = Landscape.Shores.Material.None;
+            }
+
+            return new Built
+            {
+                Ground = groundY,
+                LakeTop = lakeTop,
+                SeaWater = seaWater,
+                Shore = material,
+                Feature = feature,
+                Rock = rock,
+                RockDepth = volcano.RockDepth,
+                SaltLake = saltLake,
+                Closed = closed,
+                StrataDepth = rock == Landscape.Volcanoes.Rock.None && groundY >= seaLevel ? dry.StrataDepth : 0,
+                Arid = saltLake ? DryLand.Form.SaltLake : dry.Form,
+                SandDepth = material == Landscape.Shores.Material.Sand && dry.Sand > 0 ? (int)Math.Ceiling(dry.Sand) + 2 : 0,
+            };
         }
+
 
         /// <summary>
         /// A height in world blocks with summits eased under the top of the world: unchanged up to
@@ -536,12 +621,22 @@ namespace RealisticRivers.Terrain
         /// </summary>
         public double SeaLevelTemperature(double x, double z)
         {
+            return SeaLevelClimate(x, z).Temperature;
+        }
+
+        /// <summary>
+        /// The game's rain (0 to 255) and mean temperature at sea level (°C) at a block position, from its climate map
+        /// (for <see cref="Aridity"/>; read as for <see cref="SeaLevelTemperature"/>).
+        /// </summary>
+        public (double Rain, double Temperature) SeaLevelClimate(double x, double z)
+        {
             int scale = TerraGenConfig.climateMapScale;
             int cx = (int)Math.Floor(x / scale);
             int cz = (int)Math.Floor(z / scale);
             int[] values = noiseSets.Value.ClimateGen.GenLayer(cx - 2, cz - 2, 5, 5);
             int temperature = (values[12] >> 16) & 0xFF;
-            return Vintagestory.API.Common.Climate.GetScaledAdjustedTemperatureFloat(temperature, 0);
+            int rain = (values[12] >> 8) & 0xFF;
+            return (rain, Vintagestory.API.Common.Climate.GetScaledAdjustedTemperatureFloat(temperature, 0));
         }
 
         /// <summary>

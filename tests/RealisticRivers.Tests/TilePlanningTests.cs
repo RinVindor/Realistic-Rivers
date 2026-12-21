@@ -92,6 +92,74 @@ namespace RealisticRivers.Tests
             Assert.True(Math.Abs(tile.Z[mouth] - ValleyZ) < 512, $"the largest river reaches the coast at z {tile.Z[mouth]:0}, far from the valley at {ValleyZ}");
         }
 
+        /// <summary>The coast valley with a closed basin's floor across the valley inland: rivers end there.</summary>
+        private sealed class ClosedBasinValley : IGround
+        {
+            internal const int BasinX = 1600;
+            internal const int BasinHalf = 300;
+            private readonly CoastValley valley = new CoastValley();
+
+            public int SeaLevel => valley.SeaLevel;
+
+            public int MapSizeX => valley.MapSizeX;
+
+            public int MapSizeZ => valley.MapSizeZ;
+
+            public bool Erodible => false;
+
+            public GroundColumn At(int x, int z)
+            {
+                GroundColumn column = valley.At(x, z);
+                bool closed = Math.Abs(x - BasinX) < BasinHalf && Math.Abs(z - ValleyZ) < BasinHalf;
+                return closed ? new GroundColumn(column.Height, false, 200, column.Height, true) : column;
+            }
+
+            public void Prepare(int minX, int minZ, int maxX, int maxZ)
+            {
+            }
+
+            public bool StaysWet(int groundY, int rain)
+            {
+                return valley.StaysWet(groundY, rain);
+            }
+
+            public void FillErodibility(int x, int z, int surfaceY, Span<float> layers)
+            {
+                layers.Fill(1f);
+            }
+        }
+
+        [Fact]
+        public void RiversEndInAClosedBasin()
+        {
+            RiverTile tile = Plan(new ClosedBasinValley());
+
+            // No river runs on through the basin: a river that reaches its floor ends there, and some do.
+            int ending = 0;
+            for (int chain = 0; chain < tile.ChainCount; chain++)
+            {
+                for (int p = tile.ChainStart[chain]; p < tile.ChainEnd(chain); p++)
+                {
+                    bool inside = Math.Abs(tile.X[p] - ClosedBasinValley.BasinX) < ClosedBasinValley.BasinHalf - 64
+                        && Math.Abs(tile.Z[p] - ValleyZ) < ClosedBasinValley.BasinHalf - 64;
+                    if (inside)
+                    {
+                        Assert.True(p >= tile.ChainEnd(chain) - 3, $"chain {chain} runs on through the basin at x {tile.X[p]:0}, z {tile.Z[p]:0}");
+                        break;
+                    }
+                }
+
+                int end = tile.ChainEnd(chain) - 1;
+                if (Math.Abs(tile.X[end] - ClosedBasinValley.BasinX) <= ClosedBasinValley.BasinHalf + 32
+                    && Math.Abs(tile.Z[end] - ValleyZ) <= ClosedBasinValley.BasinHalf + 32)
+                {
+                    ending++;
+                }
+            }
+
+            Assert.True(ending > 0, "no river ends in the basin");
+        }
+
         [Fact]
         public void WaterNeverRisesDownstream()
         {
