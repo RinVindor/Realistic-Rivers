@@ -110,6 +110,12 @@ namespace RealisticRivers.Terrain
             return material == EnumBlockMaterial.Soil || material == EnumBlockMaterial.Sand || material == EnumBlockMaterial.Gravel || material == EnumBlockMaterial.Stone;
         }
 
+        /// <summary>Whether nothing but a plant stands in a block: no tree of a neighbouring chunk or an earlier step.</summary>
+        private static bool IsOpen(Block block)
+        {
+            return block.BlockId == 0 || block.BlockMaterial == EnumBlockMaterial.Plant || block.IsLiquid();
+        }
+
         private void Resolve()
         {
             terrain ??= sapi.ModLoader.GetModSystem<OwnTerrainSystem>();
@@ -180,7 +186,7 @@ namespace RealisticRivers.Terrain
                 int x = request.ChunkX * ChunkSize + i % ChunkSize;
                 int z = request.ChunkZ * ChunkSize + i / ChunkSize;
                 if (ground != columns[i].Ground || ground < 4 || ground >= sapi.WorldManager.MapSizeY - 2
-                    || !IsGround(BlockAt(chunks, i, ground)) || structures.Any(box => box.ContainsOrTouches(x, ground, z)))
+                    || !IsGround(BlockAt(chunks, i, ground)) || !IsOpen(BlockAt(chunks, i, ground + 1)) || structures.Any(box => box.ContainsOrTouches(x, ground, z)))
                 {
                     Interlocked.Increment(ref skippedColumns);
                     continue;
