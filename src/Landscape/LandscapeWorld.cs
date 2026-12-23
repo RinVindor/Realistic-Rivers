@@ -194,8 +194,19 @@ namespace RealisticRivers.Landscape
         /// (canyons rather than floodplains); lakes that fill and spill are rare; and with <paramref name="lakes"/>, its
         /// basins close (see <see cref="Basins"/>): their rivers end in salt lakes or on dry playas.
         /// </param>
-        public LandscapeWorld(int seed, double landformScale, SeaMask seaMask, int pace = 1, bool dryLand = false, bool valleys = false, Continents continents = null, Bedrock bedrock = null, Glaciers glaciers = null, bool sediment = false, bool lakes = false, int widePace = 1, bool deepLakes = false, bool lakeBowls = false, bool glacialForms = false, Aridity aridity = null)
+        /// <param name="scarps">
+        /// Fault scarps, cuestas and escarpments (see <see cref="Landscape.Scarps"/>), raised in the tiles before their
+        /// streams settle and drawn into steep faces as positions are read. Null gives the land of worlds made before
+        /// 0.9.48: none.
+        /// </param>
+        /// <param name="confinedHangs">
+        /// With <paramref name="glacialForms"/>, hanging valleys stay inside the ridges around them (see
+        /// <see cref="GlacialLandforms.Shape"/>). False gives the land of worlds made before 0.9.49.
+        /// </param>
+        public LandscapeWorld(int seed, double landformScale, SeaMask seaMask, int pace = 1, bool dryLand = false, bool valleys = false, Continents continents = null, Bedrock bedrock = null, Glaciers glaciers = null, bool sediment = false, bool lakes = false, int widePace = 1, bool deepLakes = false, bool lakeBowls = false, bool glacialForms = false, Aridity aridity = null, Scarps scarps = null, bool confinedHangs = false)
         {
+            ConfinedHangs = confinedHangs;
+            Scarps = scarps;
             Aridity = aridity;
             GlacialForms = glaciers != null && glacialForms;
             Lakes = lakes;
@@ -237,6 +248,12 @@ namespace RealisticRivers.Landscape
 
         /// <summary>Whether tiles get cirques, hanging valleys and moraines and keep the ice's thickness (see the constructor).</summary>
         public bool GlacialForms { get; }
+
+        /// <summary>The land's fault scarps, cuestas and escarpments, or null where it has none (see the constructor).</summary>
+        public Scarps Scarps { get; }
+
+        /// <summary>Whether hanging valleys stay inside the ridges around them (see the constructor).</summary>
+        public bool ConfinedHangs { get; }
 
         /// <summary>How dry the land is, or null where it is shaped as if moist everywhere (see the constructor).</summary>
         public Aridity Aridity { get; }
@@ -317,10 +334,18 @@ namespace RealisticRivers.Landscape
 
         /// <summary>
         /// The position tile land is read at for a block position: with valleys, gently shifted by noise, which bends the
-        /// grid's valleys and ridges that would otherwise run straight along its rows and diagonals for many cells; the
-        /// same everywhere, so tiles still agree.
+        /// grid's valleys and ridges that would otherwise run straight along its rows and diagonals for many cells; then,
+        /// beside a scarp, drawn towards its face (see <see cref="Landscape.Scarps.Shift"/>); the same everywhere, so
+        /// tiles still agree.
         /// </summary>
         private (double X, double Z) Warped(double x, double z)
+        {
+            (x, z) = Bent(x, z);
+            return Scarps == null ? (x, z) : Scarps.Shift(x, z);
+        }
+
+        /// <summary>A position shifted by the noise that bends valleys, ridges and scarps' lines (see <see cref="Warped"/>).</summary>
+        private (double X, double Z) Bent(double x, double z)
         {
             if (!Valleys)
             {
@@ -332,6 +357,42 @@ namespace RealisticRivers.Landscape
             double shiftZ = WarpBlocks * 2 * (ValueNoise.Sample(seed + 942, x, z, WarpWavelength) - 0.5)
                 + FineWarpBlocks * 2 * (ValueNoise.Sample(seed + 944, x, z, FineWarpWavelength) - 0.5);
             return (x + shiftX, z + shiftZ);
+        }
+
+        /// <summary>
+        /// The scarp whose face a block position is nearest (see <see cref="Landscape.Scarps.At"/>), or none where none is
+        /// near or the land has no scarps.
+        /// </summary>
+        public (Scarps.Scarp Scarp, double Across, double Height) ScarpAt(double x, double z)
+        {
+            if (Scarps == null)
+            {
+                return (null, 0, 0);
+            }
+
+            (x, z) = Bent(x, z);
+            return Scarps.At(x, z);
+        }
+
+        /// <summary>
+        /// The block position at a place along and across a scarp's line (see <see cref="Landscape.Scarps.Scarp.At"/>),
+        /// where the land stands: the line is bent like the rest of the land.
+        /// </summary>
+        public (double X, double Z) OnScarp(Scarps.Scarp scarp, double along, double across)
+        {
+            (double lineX, double lineZ) = scarp.At(along, across);
+            double x = lineX;
+            double z = lineZ;
+
+            // The shift changes slowly from block to block, so stepping back by what is left over closes in on the place.
+            for (int round = 0; round < 12; round++)
+            {
+                (double bentX, double bentZ) = Bent(x, z);
+                x += lineX - bentX;
+                z += lineZ - bentZ;
+            }
+
+            return (x, z);
         }
 
         /// <summary>
@@ -1060,6 +1121,21 @@ namespace RealisticRivers.Landscape
                 }
             }
 
+            // Scarps rise before the settling steps, so the tile's streams cut down through them.
+            bool[] scarped = null;
+            if (Scarps != null)
+            {
+                var water = new bool[n * n];
+                var outlet = new bool[n * n];
+                for (int i = 0; i < water.Length; i++)
+                {
+                    water[i] = sim.IsSea[i] || fjord[i];
+                    outlet[i] = sim.IsSea[i] || sim.Pinned[i];
+                }
+
+                scarped = Scarps.Raise(n, originX, originZ, TileCell, sim.Heights, outlet, water, sim.Erodibility);
+            }
+
             Array.Clear(sim.Uplift);
             float[] iceLine = sim.IceLine;
             sim.IceLine = null;
@@ -1089,7 +1165,7 @@ namespace RealisticRivers.Landscape
                 }
 
                 int margin = TileBlend / 2;
-                forms = GlacialLandforms.Shape(n, originX, originZ, TileCell, sim.Heights, outlet, iceLine, ice, seed, TileHalo + margin, TileHalo + TileCore - margin);
+                forms = GlacialLandforms.Shape(n, originX, originZ, TileCell, sim.Heights, outlet, iceLine, ice, seed, TileHalo + margin, TileHalo + TileCore - margin, scarped, ConfinedHangs);
                 FlowRouting.Route(n, n, sim.Heights, outlet, false, null, out filled, out _, out _);
             }
 
@@ -1103,12 +1179,12 @@ namespace RealisticRivers.Landscape
                 }
 
                 int margin = TileBlend / 2;
-                Landscape.Lakes.Dig(n, originX, originZ, TileCell, sim.Heights, outlet, Glaciers != null ? ice : null, seed, TileHalo + margin, TileHalo + TileCore - margin, DeepLakes ? Landscape.Lakes.DeepGain : 1, LakeBowls, dryness);
+                Landscape.Lakes.Dig(n, originX, originZ, TileCell, sim.Heights, outlet, Glaciers != null ? ice : null, seed, TileHalo + margin, TileHalo + TileCore - margin, DeepLakes ? Landscape.Lakes.DeepGain : 1, LakeBowls, dryness, scarped);
                 float[] levels = null;
                 if (ClosedBasins)
                 {
                     // Dry land's closed basins: their water (if any) stands below the sill, so it never flows out.
-                    basins = Landscape.Basins.Close(n, originX, originZ, TileCell, sim.Heights, outlet, dryness, sim.Runoff, seed, TileHalo + margin, TileHalo + TileCore - margin, out levels, out basinFloors);
+                    basins = Landscape.Basins.Close(n, originX, originZ, TileCell, sim.Heights, outlet, dryness, sim.Runoff, seed, TileHalo + margin, TileHalo + TileCore - margin, out levels, out basinFloors, scarped);
                 }
 
                 FlowRouting.Route(n, n, sim.Heights, outlet, false, null, out filled, out _, out _);
@@ -1122,6 +1198,17 @@ namespace RealisticRivers.Landscape
                         }
                     }
                 }
+
+                for (int i = 0; scarped != null && i < filled.Length; i++)
+                {
+                    // A hollow the land kept beside a scarp's face is silted up to its rim: drawn together at the face,
+                    // its water would stand as a wall.
+                    if (scarped[i] && !sim.IsSea[i] && !sim.Pinned[i])
+                    {
+                        sim.Heights[i] = Math.Max(sim.Heights[i], filled[i]);
+                    }
+                }
+
                 if (LakeBowls)
                 {
                     Landscape.Lakes.Bowl(n, sim.Heights, filled, LakeDepth);

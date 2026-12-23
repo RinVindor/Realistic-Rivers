@@ -118,8 +118,9 @@ namespace RealisticRivers.Landscape
         /// with a dry playa): the water stands there, below the basin's sill.
         /// </param>
         /// <param name="floors">The level of the flat floor of the basin each cell lies in, in simulated blocks (0 outside basins).</param>
+        /// <param name="keepClear">Cells no basin may reach (beside scarps, see <see cref="Scarps.Raise"/>), or null for none.</param>
         /// <returns>The <see cref="Part"/> of a closed basin each cell is, as a number (0 outside basins).</returns>
-        public static float[] Close(int n, double originX, double originZ, int cellBlocks, float[] heights, bool[] outlet, float[] dryness, float[] runoff, int seed, int ownedMin, int ownedMax, out float[] levels, out float[] floors)
+        public static float[] Close(int n, double originX, double originZ, int cellBlocks, float[] heights, bool[] outlet, float[] dryness, float[] runoff, int seed, int ownedMin, int ownedMax, out float[] levels, out float[] floors, bool[] keepClear = null)
         {
             int count = n * n;
             var parts = new float[count];
@@ -144,7 +145,7 @@ namespace RealisticRivers.Landscape
             var taken = new bool[count];
             for (int i = 0; i < count; i++)
             {
-                taken[i] = outlet[i] || filled[i] > heights[i] + LakeDepth;
+                taken[i] = outlet[i] || (keepClear != null && keepClear[i]) || filled[i] > heights[i] + LakeDepth;
             }
 
             long firstX = (long)Math.Round(originX / cellBlocks);

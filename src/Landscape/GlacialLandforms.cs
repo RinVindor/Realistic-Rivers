@@ -81,6 +81,15 @@ namespace RealisticRivers.Landscape
         /// <summary>Most cells a hanging valley's raised floor may take.</summary>
         public const int MaxHangCells = 1500;
 
+        /// <summary>
+        /// With <c>confined</c> hanging valleys, how far a raised floor may stand above ground beside it that it does not
+        /// drain to, in simulated blocks: more, and its edge would show as a wall.
+        /// </summary>
+        public const double MaxRimStep = 0.75;
+
+        /// <summary>With <c>confined</c> hanging valleys, cells from the lip within which the floor may drop off to the trough.</summary>
+        public const int LipCells = 3;
+
         /// <summary>Ice thickness, in blocks, from which a cell counts as under the glacier for its moraines.</summary>
         public const float MoraineIce = 2;
 
@@ -111,7 +120,13 @@ namespace RealisticRivers.Landscape
         /// <param name="iceLine">The ice age's equilibrium line at each cell (see <see cref="LandscapeSimulation.IceLine"/>).</param>
         /// <param name="ice">Thickness of the ice-age ice over each cell, in blocks (see <see cref="LandscapeSimulation.Ice"/>).</param>
         /// <param name="seed">World seed.</param>
-        public static float[] Shape(int n, double originX, double originZ, int cellBlocks, float[] heights, bool[] outlet, float[] iceLine, float[] ice, int seed, int ownedMin, int ownedMax)
+        /// <param name="keepClear">Cells no landform may reach (beside scarps, see <see cref="Scarps.Raise"/>), or null for none.</param>
+        /// <param name="confined">
+        /// Side valleys hang only as high as the ridges around them stand, so their raised floors stay inside the valley.
+        /// False gives the land of worlds made before 0.9.49, where on gentle land whole small basins were raised above
+        /// the ground around them into plateaus with straight edges.
+        /// </param>
+        public static float[] Shape(int n, double originX, double originZ, int cellBlocks, float[] heights, bool[] outlet, float[] iceLine, float[] ice, int seed, int ownedMin, int ownedMax, bool[] keepClear = null, bool confined = false)
         {
             int count = n * n;
             var forms = new float[count];
@@ -126,13 +141,13 @@ namespace RealisticRivers.Landscape
             {
                 int x = cell % n;
                 int z = cell / n;
-                return x >= ownedMin && z >= ownedMin && x < ownedMax && z < ownedMax;
+                return x >= ownedMin && z >= ownedMin && x < ownedMax && z < ownedMax && (keepClear == null || !keepClear[cell]);
             }
 
             double Hash(int salt, int cell) => ValueNoise.Hash(seed + salt, (int)(firstX + cell % n), (int)(firstZ + cell / n));
 
             Routing routing = Route(n, cellBlocks, heights, outlet, iceLine);
-            HangValleys(n, cellBlocks, heights, outlet, routing, forms, Owned, Hash);
+            HangValleys(n, cellBlocks, heights, outlet, routing, forms, Owned, Hash, confined);
 
             routing = Route(n, cellBlocks, heights, outlet, iceLine);
             DigCirques(n, cellBlocks, heights, outlet, routing, forms, Owned, Hash);
@@ -225,9 +240,11 @@ namespace RealisticRivers.Landscape
         /// <summary>
         /// Leaves side valleys hanging above the glacial troughs they join: each side valley's floor is raised to stand
         /// a step above the trough at the mouth, falling gently from upstream to that lip, and the ground draining into
-        /// it is raised with it wherever it lay lower, so no hollow is left behind the lip.
+        /// it is raised with it wherever it lay lower, so no hollow is left behind the lip. With <paramref name="confined"/>
+        /// the step is lowered until the raised floor stays inside the ridges around the valley, and a valley whose ridges
+        /// are too low for even the least step is left as it is.
         /// </summary>
-        private static void HangValleys(int n, int cellBlocks, float[] heights, bool[] outlet, Routing routing, float[] forms, Func<int, bool> owned, Func<int, int, double> hash)
+        private static void HangValleys(int n, int cellBlocks, float[] heights, bool[] outlet, Routing routing, float[] forms, Func<int, bool> owned, Func<int, int, double> hash, bool confined)
         {
             int count = n * n;
             float glacier = (float)LandscapeSimulation.GlacierKm2;
@@ -263,41 +280,25 @@ namespace RealisticRivers.Landscape
                 }
 
                 double step = Math.Min(MaxHang, HangShare * (Thickness(routing.IceFlux[r]) - Thickness(side)));
-                float lip = (float)(heights[r] + step);
-                if (step < MinHang || heights[c] >= lip - MinHang / 2)
+                bool fits = false;
+                while (!fits && step >= MinHang)
                 {
-                    continue;
-                }
-
-                // The raised floor, worked out in full before anything changes, so a valley that would run out of the
-                // owned part of the tile, or grow too big, is left as it is.
-                raised.Clear();
-                queue.Clear();
-                raised[c] = lip;
-                queue.Enqueue(c);
-                bool fits = true;
-                while (queue.Count > 0 && fits)
-                {
-                    int v = queue.Dequeue();
-                    float level = raised[v];
-                    for (int k = routing.DonorStart[v]; k < routing.DonorStart[v + 1]; k++)
+                    float lip = (float)(heights[r] + step);
+                    if (heights[c] >= lip - MinHang / 2)
                     {
-                        int u = routing.Donors[k];
-                        float need = (float)(level + HangGrade * cellBlocks * Distance(n, u, v));
-                        if (outlet[u] || heights[u] >= need || raised.ContainsKey(u))
-                        {
-                            continue;
-                        }
-
-                        if (!owned(u) || raised.Count >= MaxHangCells)
-                        {
-                            fits = false;
-                            break;
-                        }
-
-                        raised[u] = need;
-                        queue.Enqueue(u);
+                        break;
                     }
+
+                    // The raised floor, worked out in full before anything changes, so a valley that would run out of the
+                    // owned part of the tile, or grow too big, is left as it is.
+                    fits = RaiseFloor(n, cellBlocks, c, lip, heights, outlet, routing, owned, raised, queue);
+                    if (!confined)
+                    {
+                        break;
+                    }
+
+                    fits = fits && StaysInside(n, c, r, heights, raised);
+                    step *= 0.85;
                 }
 
                 if (!fits)
@@ -311,6 +312,75 @@ namespace RealisticRivers.Landscape
                     forms[cell.Key] = (float)Form.HangingValley;
                 }
             }
+        }
+
+        /// <summary>
+        /// Works out a hanging valley's raised floor from its lip upstream, without changing the land: every cell draining
+        /// to the lip that lies below a floor rising gently away from it.
+        /// </summary>
+        /// <returns>False where the floor would run out of the owned part of the tile or grow too big.</returns>
+        private static bool RaiseFloor(int n, int cellBlocks, int mouth, float lip, float[] heights, bool[] outlet, Routing routing, Func<int, bool> owned, Dictionary<int, float> raised, Queue<int> queue)
+        {
+            raised.Clear();
+            queue.Clear();
+            raised[mouth] = lip;
+            queue.Enqueue(mouth);
+            while (queue.Count > 0)
+            {
+                int v = queue.Dequeue();
+                float level = raised[v];
+                for (int k = routing.DonorStart[v]; k < routing.DonorStart[v + 1]; k++)
+                {
+                    int u = routing.Donors[k];
+                    float need = (float)(level + HangGrade * cellBlocks * Distance(n, u, v));
+                    if (outlet[u] || heights[u] >= need || raised.ContainsKey(u))
+                    {
+                        continue;
+                    }
+
+                    if (!owned(u) || raised.Count >= MaxHangCells)
+                    {
+                        return false;
+                    }
+
+                    raised[u] = need;
+                    queue.Enqueue(u);
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// Whether a floor raised by more than <see cref="MaxRimStep"/> nowhere stands more than that above the ground beside
+        /// it, except at its lip.
+        /// </summary>
+        private static bool StaysInside(int n, int mouth, int trough, float[] heights, Dictionary<int, float> raised)
+        {
+            foreach (KeyValuePair<int, float> cell in raised)
+            {
+                int x = cell.Key % n;
+                int z = cell.Key / n;
+                if (Math.Max(Math.Abs(x - mouth % n), Math.Abs(z - mouth / n)) <= LipCells || cell.Value <= heights[cell.Key] + MaxRimStep)
+                {
+                    continue;
+                }
+
+                for (int dz = -1; dz <= 1; dz++)
+                {
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        // Owned cells keep clear of the tile's edge, so every neighbour exists.
+                        int beside = (z + dz) * n + x + dx;
+                        if (beside != trough && !raised.ContainsKey(beside) && cell.Value > heights[beside] + MaxRimStep)
+                        {
+                            return false;
+                        }
+                    }
+                }
+            }
+
+            return true;
         }
 
         /// <summary>

@@ -45,6 +45,9 @@ namespace RealisticRivers.Terrain
         private readonly System.Collections.Concurrent.ConcurrentDictionary<long, int> craterLevels = new System.Collections.Concurrent.ConcurrentDictionary<long, int>();
         private readonly System.Collections.Concurrent.ConcurrentDictionary<long, double> volcanoFloors = new System.Collections.Concurrent.ConcurrentDictionary<long, double>();
 
+        /// <summary>How far beyond a layered scarp's face, in blocks, its rock is laid in layers.</summary>
+        private const double FaceRockMargin = 16;
+
         /// <summary>No crater lake (see <see cref="CraterLevel"/>).</summary>
         private const int NoLake = int.MinValue;
 
@@ -83,7 +86,12 @@ namespace RealisticRivers.Terrain
         /// dunes (<see cref="Landscape.Dunes"/>), and with <paramref name="lakes"/> basins close around salt lakes and
         /// playas (<see cref="Basins"/>).
         /// </param>
-        public SimulatedLand(VanillaWorldgenSettings settings, int pace, bool oceanCoasts, bool valleyFloors = false, bool plateRock = false, bool fjords = false, bool tallLand = false, bool sediment = false, bool waveCoasts = false, bool wavyCoasts = false, bool lakes = false, int widePace = 1, bool deepWater = false, double volcanoAmount = 0, bool lakeBowls = false, bool glacialForms = false, bool aridForms = false)
+        /// <param name="scarps">
+        /// With <paramref name="plateRock"/>, fault scarps, cuestas and escarpments stand in the land (see
+        /// <see cref="Planner.WorldRiverSettings.Escarpments"/>).
+        /// </param>
+        /// <param name="confinedHangs">Hanging valleys stay inside their ridges (see <see cref="Planner.WorldRiverSettings.ConfinedHangs"/>).</param>
+        public SimulatedLand(VanillaWorldgenSettings settings, int pace, bool oceanCoasts, bool valleyFloors = false, bool plateRock = false, bool fjords = false, bool tallLand = false, bool sediment = false, bool waveCoasts = false, bool wavyCoasts = false, bool lakes = false, int widePace = 1, bool deepWater = false, double volcanoAmount = 0, bool lakeBowls = false, bool glacialForms = false, bool aridForms = false, bool scarps = false, bool confinedHangs = false)
         {
             this.wavyCoasts = wavyCoasts;
             this.tallLand = tallLand;
@@ -96,10 +104,12 @@ namespace RealisticRivers.Terrain
             oceanBlocksPerUnit = mapSizeY / 256 * 0.33333f;
             noiseSets = new ThreadLocal<WorldgenNoiseSet>(() => new WorldgenNoiseSet(settings), false);
             plateOceans = settings.PlateOceans;
-            Bedrock bedrock = plateRock ? new Bedrock(new Plates(settings.Seed, settings.LandformScale), settings.PlateOceans, settings.Seed) : null;
+            var plates = new Plates(settings.Seed, settings.LandformScale);
+            Bedrock bedrock = plateRock ? new Bedrock(plates, settings.PlateOceans, settings.Seed) : null;
+            Scarps faces = scarps && bedrock != null ? new Scarps(settings.Seed, plates, settings.PlateOceans, bedrock) : null;
             Glaciers glaciers = fjords ? new Glaciers(SeaLevelTemperature, verticalScale, tallLand) : null;
             Aridity aridity = aridForms ? new Aridity(SeaLevelClimate, bedrock, settings.Seed) : null;
-            World = new LandscapeWorld(settings.Seed, settings.LandformScale, SeaMask, pace, oceanCoasts, valleyFloors, settings.PlateOceans, bedrock, glaciers, sediment, lakes, widePace, deepWater, lakeBowls, glacialForms, aridity);
+            World = new LandscapeWorld(settings.Seed, settings.LandformScale, SeaMask, pace, oceanCoasts, valleyFloors, settings.PlateOceans, bedrock, glaciers, sediment, lakes, widePace, deepWater, lakeBowls, glacialForms, aridity, faces, confinedHangs);
             if (aridity != null)
             {
                 Dry = new DryLand(World, settings.Seed, verticalScale, Fit);
@@ -329,6 +339,16 @@ namespace RealisticRivers.Terrain
             {
                 dry = Dry.At(x, z, ground, lake, relief, fitted, roughness);
                 fitted = dry.Height;
+            }
+
+            // The faces of cuestas and escarpments show the layers of rock that hold them up.
+            if (Dry != null && dry.StrataDepth == 0 && dry.Sand <= 0 && World.Scarps != null && !fjord && ground > 0.5)
+            {
+                (Scarps.Scarp scarp, double across, double height) = World.ScarpAt(x, z);
+                if (scarp != null && scarp.Kind != Scarps.Kind.Fault && Math.Abs(across) < scarp.FaceHalf + FaceRockMargin)
+                {
+                    dry.StrataDepth = (int)Math.Ceiling(height * verticalScale) + 4;
+                }
             }
 
             // Near and under the sea the game's ocean map deepens the floor, as in the game's own terrain.

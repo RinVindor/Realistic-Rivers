@@ -79,7 +79,7 @@ namespace RealisticRivers.Commands
                     .HandleWith(OnMouth)
                 .EndSubCommand()
                 .BeginSubCommand("goto")
-                    .WithDescription("Teleports you to the nearest mountain summit, plateau, valley floor or fjord shore around you, or (on worlds with coasts shaped by waves) the nearest beach, sea cliff, barrier island, lagoon or estuary, or the shore of the nearest lake above sea level, or (on worlds with volcanoes) the nearest volcano, caldera or cinder cone field, or (on worlds with glacial landforms) the nearest cirque, hanging valley, moraine, drumlin or esker, searching out to this many km (the land there is built first, a few seconds for each new 16 km tile)")
+                    .WithDescription("Teleports you to the nearest mountain summit, plateau, valley floor or fjord shore around you, or (on worlds with coasts shaped by waves) the nearest beach, sea cliff, barrier island, lagoon or estuary, or the shore of the nearest lake above sea level, or (on worlds with volcanoes) the nearest volcano, caldera or cinder cone field, or (on worlds with glacial landforms) the nearest cirque, hanging valley, moraine, drumlin or esker, or (on worlds with them) the nearest mesa, butte, canyon, dune, playa, salt lake, fault scarp, cuesta or escarpment, searching out to this many km (the land there is built first, a few seconds for each new 16 km tile)")
                     .RequiresPlayer()
                     .WithArgs(parsers.WordRange("kind", GotoKinds), parsers.OptionalInt("radiusKm", 4))
                     .HandleWith(OnGoto)
@@ -434,11 +434,19 @@ namespace RealisticRivers.Commands
         /// <summary>Dry landforms <c>goto</c> finds on worlds with them (see <see cref="RealisticRivers.Landscape.DryLand"/>).</summary>
         private static readonly string[] AridKinds = { "mesa", "butte", "canyon", "dune", "playa", "saltlake" };
 
+        /// <summary>Scarps <c>goto</c> finds on worlds with them, by the name typed (see <see cref="RealisticRivers.Landscape.Scarps"/>).</summary>
+        private static readonly System.Collections.Generic.Dictionary<string, RealisticRivers.Landscape.Scarps.Kind> ScarpKinds = new System.Collections.Generic.Dictionary<string, RealisticRivers.Landscape.Scarps.Kind>
+        {
+            ["faultscarp"] = RealisticRivers.Landscape.Scarps.Kind.Fault,
+            ["cuesta"] = RealisticRivers.Landscape.Scarps.Kind.Cuesta,
+            ["escarpment"] = RealisticRivers.Landscape.Scarps.Kind.Escarpment,
+        };
+
         /// <summary>Volcano kinds <c>goto</c> finds on worlds with volcanoes: any volcano, a caldera, or a cinder cone field.</summary>
         private static readonly string[] VolcanoKinds = { "volcano", "caldera", "cinder" };
 
         /// <summary>Kinds of place <c>goto</c> takes you to (declared after the shore kinds it lists, which must exist first).</summary>
-        private static readonly string[] GotoKinds = LandformSearch.Names.Concat(ShoreKinds.Keys).Append("lake").Concat(VolcanoKinds).Concat(GlacialKinds.Keys).Concat(AridKinds).ToArray();
+        private static readonly string[] GotoKinds = LandformSearch.Names.Concat(ShoreKinds.Keys).Append("lake").Concat(VolcanoKinds).Concat(GlacialKinds.Keys).Concat(AridKinds).Concat(ScarpKinds.Keys).ToArray();
 
         /// <summary>Most coastal points a shore search looks at closely before giving up.</summary>
         private const int ShoreChecks = 400;
@@ -835,6 +843,67 @@ namespace RealisticRivers.Commands
         }
 
         /// <summary>
+        /// Finds the nearest scarp of a kind whose face stands in the land as built, and takes you to the foot of its
+        /// highest part. Scarps are known without building the land; only the land beside the ones looked at is built.
+        /// </summary>
+        private TextCommandResult GotoScarp(TextCommandCallingArgs args, IServerPlayer player, string kindName, RealisticRivers.Landscape.Scarps.Kind wanted)
+        {
+            if (planner.Ground is not RealisticRivers.Terrain.OwnLandGround own || own.Land.World.Scarps == null)
+            {
+                return TextCommandResult.Error("This world's land has no scarps: they need the mod's own terrain on worlds whose river settings were locked from 0.9.48 on.");
+            }
+
+            int radius = Math.Clamp((int)args[1], 1, 16) * 1000;
+            int groupId = args.Caller.FromChatGroupId;
+            BlockPos pos = args.Caller.Pos.AsBlockPos;
+            string label = kindName == "faultscarp" ? "fault scarp" : kindName;
+            Vec3d target = null;
+            planner.RunInBackground(() =>
+            {
+                const int Tries = 6;
+                const int Spots = 6;
+                const int LeastDrop = 10;
+                RealisticRivers.Landscape.LandscapeWorld world = own.Land.World;
+                foreach (RealisticRivers.Landscape.Scarps.Scarp scarp in world.Scarps.Near(pos.X, pos.Z, radius).Where(s => s.Kind == wanted).Take(Tries))
+                {
+                    int most = 0;
+                    for (int k = -Spots; k <= Spots; k++)
+                    {
+                        double along = 0.7 * scarp.HalfLength * k / Spots;
+                        (double footX, double footZ) = world.OnScarp(scarp, along, -scarp.FaceHalf - 12);
+                        (double lipX, double lipZ) = world.OnScarp(scarp, along, scarp.FaceHalf + 6);
+                        GroundColumn foot = own.At((int)Math.Round(footX), (int)Math.Round(footZ));
+                        GroundColumn lip = own.At((int)Math.Round(lipX), (int)Math.Round(lipZ));
+                        if (lip.Height - foot.Height > most && !foot.InLake && !foot.SaltWater)
+                        {
+                            most = lip.Height - foot.Height;
+                            target = new Vec3d((int)Math.Round(footX) + 0.5, foot.Height + 2, (int)Math.Round(footZ) + 0.5);
+                        }
+                    }
+
+                    if (most >= LeastDrop)
+                    {
+                        double distance = Math.Sqrt((target.X - pos.X) * (target.X - pos.X) + (target.Z - pos.Z) * (target.Z - pos.Z));
+                        return $"Teleporting {distance / 1000:0.#} km to the foot of {(wanted == RealisticRivers.Landscape.Scarps.Kind.Escarpment ? "an" : "a")} {label} {2 * scarp.HalfLength / 1000:0.#} km long, its face {most} blocks high here, at x {(int)target.X}, z {(int)target.Z}. If the land there is not generated yet it is made as it loads.";
+                    }
+
+                    target = null;
+                }
+
+                return $"No {label} found within {radius / 1000} km of you; try a larger radius (up to 16). Fault scarps run along rifts and the feet of ranges, cuestas stand on the flat rock of coastal plains and old continental interiors, and escarpments face the coast from 4.5 to 15 km inland.";
+            }, message =>
+            {
+                Reply(player, groupId, message);
+                if (target != null)
+                {
+                    player.Entity.TeleportTo(target);
+                }
+            });
+
+            return TextCommandResult.Success($"Looking for {(kindName == "escarpment" ? "an" : "a")} {label} within {radius / 1000} km; this can take a minute.");
+        }
+
+        /// <summary>
         /// Finds the nearest dry landform of a kind: on a grid over the dry land (or over closed basins, for playas and
         /// salt lakes), nearest first, then by a close look around each point.
         /// </summary>
@@ -1030,6 +1099,11 @@ namespace RealisticRivers.Commands
             if (AridKinds.Contains(kindName))
             {
                 return GotoArid(args, player, kindName);
+            }
+
+            if (ScarpKinds.TryGetValue(kindName, out RealisticRivers.Landscape.Scarps.Kind scarpKind))
+            {
+                return GotoScarp(args, player, kindName, scarpKind);
             }
 
             var kind = (LandformSearch.Kind)Array.IndexOf(LandformSearch.Names, kindName);
