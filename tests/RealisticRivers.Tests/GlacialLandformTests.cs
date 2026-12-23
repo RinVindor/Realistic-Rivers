@@ -108,6 +108,59 @@ namespace RealisticRivers.Tests
         }
 
         [Fact]
+        public void ConfinedValleysHangButNeverStandAboveTheirRidges()
+        {
+            (float[] heights, bool[] outlet, float[] iceLine, float[] ice) = Range();
+            float[] before = (float[])heights.Clone();
+            float[] forms = GlacialLandforms.Shape(N, 0, 0, Cell, heights, outlet, iceLine, ice, 7, 4, N - 4, confined: true);
+            Assert.Contains(forms, f => (int)f == (int)GlacialLandforms.Form.HangingValley);
+            (int free, int walls) = Walls(before, heights, forms);
+            Assert.True(walls <= free / 4, $"{walls} of {free} raised cells stand as walls");
+
+            // The same ice over gentle ground: the old way raises basins into plateaus, the confined way leaves them.
+            for (int i = 0; i < before.Length; i++)
+            {
+                before[i] = 60 + (before[i] - 40) * 0.15f;
+            }
+
+            float[] old = (float[])before.Clone();
+            forms = GlacialLandforms.Shape(N, 0, 0, Cell, old, outlet, iceLine, ice, 7, 4, N - 4);
+            Assert.True(Walls(before, old, forms).Walls > 0, "the old way no longer makes plateaus here");
+            float[] confined = (float[])before.Clone();
+            forms = GlacialLandforms.Shape(N, 0, 0, Cell, confined, outlet, iceLine, ice, 7, 4, N - 4, confined: true);
+            Assert.Equal(0, Walls(before, confined, forms).Walls);
+        }
+
+        [Fact]
+        public void WorldsLockedEarlierKeepTheirHangingValleys()
+        {
+            var old = new RealisticRivers.Planner.WorldRiverSettings { Version = 54 };
+            RealisticRivers.Planner.WorldRiverSettings.Migrate(old);
+            Assert.False(old.ConfinedHangs);
+            Assert.True(old.Escarpments);
+            Assert.True(new RealisticRivers.Planner.WorldRiverSettings().ConfinedHangs);
+        }
+
+        /// <summary>Raised hanging valley cells, and how many of them stand 2 blocks or more above a cell beside them that they stood level with or below.</summary>
+        private static (int Raised, int Walls) Walls(float[] before, float[] after, float[] forms)
+        {
+            int raised = 0;
+            int walls = 0;
+            for (int i = N + 1; i < N * (N - 1) - 1; i++)
+            {
+                if ((int)forms[i] != (int)GlacialLandforms.Form.HangingValley || after[i] < before[i] + 1)
+                {
+                    continue;
+                }
+
+                raised++;
+                walls += new[] { i - 1, i + 1, i - N, i + N }.Any(k => after[i] > after[k] + 2 && before[i] <= before[k]) ? 1 : 0;
+            }
+
+            return (raised, walls);
+        }
+
+        [Fact]
         public void NoIceNoLandforms()
         {
             (float[] heights, bool[] outlet, float[] _, float[] _) = Range();

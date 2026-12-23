@@ -12,7 +12,7 @@ namespace RealisticRivers.Planner
         public const string SaveKey = "realisticrivers:worldsettings";
 
         /// <summary>Layout version of the stored settings.</summary>
-        public const int CurrentVersion = 54;
+        public const int CurrentVersion = 55;
 
         public int Version { get; set; } = CurrentVersion;
 
@@ -396,6 +396,13 @@ namespace RealisticRivers.Planner
         public bool GlacialLandforms { get; set; } = true;
 
         /// <summary>
+        /// With <see cref="GlacialLandforms"/>, side valleys hang only as high as the ridges around them stand. Before
+        /// 0.9.49 whole small basins on gentle land were raised above the ground around them, into plateaus with straight,
+        /// blocky edges. Changes the built land (land cache letter h). Worlds locked before keep them.
+        /// </summary>
+        public bool ConfinedHangs { get; set; } = true;
+
+        /// <summary>
         /// On the mod's own land, dry land (by the game's own rain and temperature map, see <see cref="Landscape.Aridity"/>)
         /// wears into the landforms of dry country: its streams carry less water, so plateaus and escarpments stand;
         /// flat-lying rock is stepped into mesas, buttes and canyon walls of cliffs and benches, laid in bands of
@@ -639,6 +646,12 @@ namespace RealisticRivers.Planner
             {
                 // Locked before coasts wandered: coasts there keep tracing the ocean map.
                 settings.WavyCoasts = false;
+            }
+
+            if (settings.Version < 55)
+            {
+                // Locked before hanging valleys were kept inside their ridges: raised basins stay as they are.
+                settings.ConfinedHangs = false;
             }
 
             if (settings.Version < 54)

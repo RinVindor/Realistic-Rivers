@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.9.49
+- No more flat plateaus with straight, blocky edges in once-glaciated land. A hanging valley's floor was raised to stand above the main valley together with everything draining into it, even where the ridges around it were lower than the raised floor, so on gentle high land whole small basins stood up as walled plateaus (up to a quarter of the land in the worst test area). A side valley now hangs only as high as its ridges hold it, and valleys without high enough ridges are left alone, so hanging valleys are rarer. Needs a new world; worlds whose river settings were locked before 0.9.49 keep their land (`ConfinedHangs`, settings version 55, land cache letter `h`).
+
 ## 0.9.48
 - Fault scarps, cuestas and escarpments on the mod's own terrain: long steps in the land with a steep face on one side and a gentle slope away on the other. Needs a new world; worlds whose river settings were locked before 0.9.48 keep their land (`Escarpments`, settings version 54, land cache letter `f`).
   - Fault scarps run nearly straight for 4 to 10 km along both sides of rifts and along the feet of ranges, highest in the middle and dying out at both ends.

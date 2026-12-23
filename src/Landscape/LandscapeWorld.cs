@@ -199,8 +199,13 @@ namespace RealisticRivers.Landscape
         /// streams settle and drawn into steep faces as positions are read. Null gives the land of worlds made before
         /// 0.9.48: none.
         /// </param>
-        public LandscapeWorld(int seed, double landformScale, SeaMask seaMask, int pace = 1, bool dryLand = false, bool valleys = false, Continents continents = null, Bedrock bedrock = null, Glaciers glaciers = null, bool sediment = false, bool lakes = false, int widePace = 1, bool deepLakes = false, bool lakeBowls = false, bool glacialForms = false, Aridity aridity = null, Scarps scarps = null)
+        /// <param name="confinedHangs">
+        /// With <paramref name="glacialForms"/>, hanging valleys stay inside the ridges around them (see
+        /// <see cref="GlacialLandforms.Shape"/>). False gives the land of worlds made before 0.9.49.
+        /// </param>
+        public LandscapeWorld(int seed, double landformScale, SeaMask seaMask, int pace = 1, bool dryLand = false, bool valleys = false, Continents continents = null, Bedrock bedrock = null, Glaciers glaciers = null, bool sediment = false, bool lakes = false, int widePace = 1, bool deepLakes = false, bool lakeBowls = false, bool glacialForms = false, Aridity aridity = null, Scarps scarps = null, bool confinedHangs = false)
         {
+            ConfinedHangs = confinedHangs;
             Scarps = scarps;
             Aridity = aridity;
             GlacialForms = glaciers != null && glacialForms;
@@ -246,6 +251,9 @@ namespace RealisticRivers.Landscape
 
         /// <summary>The land's fault scarps, cuestas and escarpments, or null where it has none (see the constructor).</summary>
         public Scarps Scarps { get; }
+
+        /// <summary>Whether hanging valleys stay inside the ridges around them (see the constructor).</summary>
+        public bool ConfinedHangs { get; }
 
         /// <summary>How dry the land is, or null where it is shaped as if moist everywhere (see the constructor).</summary>
         public Aridity Aridity { get; }
@@ -1157,7 +1165,7 @@ namespace RealisticRivers.Landscape
                 }
 
                 int margin = TileBlend / 2;
-                forms = GlacialLandforms.Shape(n, originX, originZ, TileCell, sim.Heights, outlet, iceLine, ice, seed, TileHalo + margin, TileHalo + TileCore - margin, scarped);
+                forms = GlacialLandforms.Shape(n, originX, originZ, TileCell, sim.Heights, outlet, iceLine, ice, seed, TileHalo + margin, TileHalo + TileCore - margin, scarped, ConfinedHangs);
                 FlowRouting.Route(n, n, sim.Heights, outlet, false, null, out filled, out _, out _);
             }
 
