@@ -24,11 +24,12 @@ namespace RealisticRivers.Landscape
         /// <summary>Where drainage from outside crosses into the rectangle.</summary>
         public readonly struct Entry
         {
-            public Entry(double x, double z, double areaKm2)
+            public Entry(double x, double z, double areaKm2, double? wetAreaKm2 = null)
             {
                 X = x;
                 Z = z;
                 AreaKm2 = areaKm2;
+                WetAreaKm2 = wetAreaKm2;
             }
 
             /// <summary>Block position on the rectangle's edge (inside it) where the flow crosses.</summary>
@@ -38,6 +39,9 @@ namespace RealisticRivers.Landscape
 
             /// <summary>Drainage area, in km², of the land outside upstream of the crossing.</summary>
             public double AreaKm2 { get; }
+
+            /// <summary>The same area weighted by the rain falling on each part of it, or null where that was not asked for.</summary>
+            public double? WetAreaKm2 { get; }
         }
 
         /// <summary>
@@ -47,7 +51,11 @@ namespace RealisticRivers.Landscape
         /// </summary>
         /// <param name="coarseHeight">Height of the land, in blocks above sea level (negative in the sea), at a block position, smooth at <paramref name="coarseCell"/> scale.</param>
         /// <param name="coarseCell">Side of the coarse cells the land around is routed on, in blocks.</param>
-        public static List<Entry> Find(Func<double, double, double> coarseHeight, int coarseCell, int originX, int originZ, int endX, int endZ, int threads, CancellationToken cancel)
+        /// <param name="rainWeight">
+        /// What a km² at a block position counts for its rain (1 on average), to size rivers by the rain over their whole
+        /// basin, or null to leave <see cref="Entry.WetAreaKm2"/> out.
+        /// </param>
+        public static List<Entry> Find(Func<double, double, double> coarseHeight, int coarseCell, int originX, int originZ, int endX, int endZ, int threads, CancellationToken cancel, Func<double, double, double> rainWeight = null)
         {
             var entries = new List<Entry>();
 
@@ -59,13 +67,20 @@ namespace RealisticRivers.Landscape
             int count = coarseW * coarseH;
             var heights = new float[count];
             var sea = new bool[count];
+            double[] weight = rainWeight == null ? null : new double[count];
             BackgroundWork.For(0, coarseH, threads, cancel, cz =>
             {
                 for (int cx = 0; cx < coarseW; cx++)
                 {
-                    double h = coarseHeight((startCX + cx + 0.5) * coarseCell, (startCZ + cz + 0.5) * coarseCell);
+                    double blockX = (startCX + cx + 0.5) * coarseCell;
+                    double blockZ = (startCZ + cz + 0.5) * coarseCell;
+                    double h = coarseHeight(blockX, blockZ);
                     heights[cz * coarseW + cx] = (float)h;
                     sea[cz * coarseW + cx] = h < 0;
+                    if (weight != null && h >= 0)
+                    {
+                        weight[cz * coarseW + cx] = rainWeight(blockX, blockZ);
+                    }
                 }
             });
 
@@ -79,6 +94,17 @@ namespace RealisticRivers.Landscape
             }
 
             double[] accumulated = FlowRouting.Accumulate(receivers, order, area);
+            double[] wet = null;
+            if (weight != null)
+            {
+                for (int i = 0; i < count; i++)
+                {
+                    weight[i] *= area[i];
+                }
+
+                wet = FlowRouting.Accumulate(receivers, order, weight);
+            }
+
             for (int i = 0; i < count; i++)
             {
                 int receiver = receivers[i];
@@ -96,7 +122,7 @@ namespace RealisticRivers.Landscape
                     continue;
                 }
 
-                entries.Add(new Entry(Math.Clamp(fromX, originX, endX - 1), Math.Clamp(fromZ, originZ, endZ - 1), accumulated[i]));
+                entries.Add(new Entry(Math.Clamp(fromX, originX, endX - 1), Math.Clamp(fromZ, originZ, endZ - 1), accumulated[i], wet?[i]));
             }
 
             return entries;
