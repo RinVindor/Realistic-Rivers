@@ -36,7 +36,7 @@ What rivers lay down on **own land** where they leave ground that rises fast for
 _Avoid_: silt (that is lakes filling up in the simulation)
 
 **Lake** (raised lake):
-A lake above sea level on **own land** (`Landscape/Lakes.cs`): a basin dug behind a sill in a valley, many and deep where the ice-age glaciers were, a few in lake districts elsewhere. Its surface is level; the planner reads it from the **ground** (`GroundColumn.LakeTop`), and rivers cross it at that level and leave over its outlet. Worlds locked before 0.9.27 have none.
+A lake above sea level on **own land** (`Landscape/Lakes.cs`): a basin dug behind a sill in a valley, many and deep where the ice-age glaciers were, a few in lake districts elsewhere. Its surface is level; the planner reads it from the **ground** (`GroundColumn.LakeTop`), and rivers cross it at that level and leave over its outlet. Worlds locked before 0.9.27 have none; in worlds locked before 0.9.51 rivers do not know the part of a lake that lies over the ocean map.
 _Avoid_: pond (the game's small hollows of water, filled in beside rivers), sea
 
 **Terrace**:

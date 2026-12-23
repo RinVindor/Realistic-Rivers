@@ -356,7 +356,7 @@ namespace RealisticRivers.Planner
             var land = new SimulatedLand(Settings, World.LandPace, World.OceanCoasts, World.ValleyFloors, World.PlateRock, World.Fjords, World.TallLand, World.Sediment, World.WaveCoasts, World.WavyCoasts, World.RaisedLakes, World.WidePace, World.DeepWater, World.Volcanoes && World.PlateCoasts ? Landscape.Volcanoes.AmountFor(World.VolcanoAmount, Settings.GeologicActivity) : 0, World.LakeBowls, World.Fjords && World.GlacialLandforms, World.AridLandforms, World.PlateRock && World.Escarpments, World.Fjords && World.GlacialLandforms && World.ConfinedHangs, World.Fjords && World.SpareLowland);
             land.World.Store = LandCache.For(sapi, Settings.Seed, Settings.LandformScale, World.LandPace, World.OceanCoasts, Settings.PlateOceans != null, World.PlateRock, World.Fjords, World.Fjords && World.TallLand, World.Sediment, World.RaisedLakes, World.WidePace, World.RaisedLakes && World.DeepWater, World.RaisedLakes && World.LakeBowls, World.Fjords && World.GlacialLandforms, World.AridLandforms, World.PlateRock && World.Escarpments, World.Fjords && World.GlacialLandforms && World.ConfinedHangs, World.Fjords && World.SpareLowland);
             UseVolcanicHeat(land);
-            return new OwnLandGround(Sampler, land, World.WavyCoasts, Config.EffectiveThreads());
+            return new OwnLandGround(Sampler, land, World.WavyCoasts, Config.EffectiveThreads(), World.RaisedLakes && World.WholeLakes);
         }
 
         /// <summary>

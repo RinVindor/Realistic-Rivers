@@ -22,6 +22,20 @@ namespace RealisticRivers.Planner
         }
 
         /// <summary>
+        /// A column of the mod's own land. The ocean map can reach in under land that stands well above the sea, where the
+        /// terrain filler lays no sea water and keeps any lake; with <paramref name="wholeLakes"/> such land is not salt and
+        /// its lake is known. Without it (worlds locked before 0.9.51) the ocean map alone makes it salt and hides the lake.
+        /// </summary>
+        /// <param name="oceanBlocks">The ocean map's depth at the column, in blocks.</param>
+        /// <param name="seaWater">Whether water over the column is the sea's although the ocean map may call it land.</param>
+        public static GroundColumn OnOwnLand(int height, int lakeTop, float oceanBlocks, bool seaWater, bool closed, int rain, int seaLevel, bool wholeLakes)
+        {
+            bool salt = seaWater || (oceanBlocks > 1f && (!wholeLakes || height < seaLevel));
+            bool noLake = height < seaLevel - 1 || (wholeLakes ? seaWater : salt);
+            return new GroundColumn(height, salt, rain, noLake ? height : lakeTop, closed && !salt);
+        }
+
+        /// <summary>
         /// Whether the column is the floor of a closed basin of dry land, or the salt lake on it: water that reaches it
         /// evaporates there instead of flowing on, so rivers end at it as at the sea (only the mod's own land has these).
         /// </summary>

@@ -146,6 +146,7 @@ namespace RealisticRivers.Gen
                 MarshFlow = planner.World.MarshFlow,
                 BankedLakes = planner.World.OwnTerrain && planner.World.BankedLakes,
                 RaisedLakes = planner.World.OwnTerrain && planner.World.RaisedLakes,
+                WholeLakes = planner.World.OwnTerrain && planner.World.RaisedLakes && planner.World.WholeLakes,
                 OpenSeaMouths = planner.World.OpenSeaMouths && saltWaterBlockId != 0,
                 OpenIntoWater = planner.World.OpenIntoWater,
                 OpenLakeMouths = planner.World.OpenLakeMouths,
@@ -187,6 +188,7 @@ namespace RealisticRivers.Gen
                     if (outcome.Reshape)
                     {
                         ApplyColumn(chunks, localX, localZ, read.GroundY, outcome.SolidTop, outcome.WaterTop, fluid);
+                        ClearFluid(chunks, localX, localZ, Math.Max(outcome.SolidTop, outcome.WaterTop) + 1, outcome.ClearTo);
                         terrainHeight[column] = (ushort)outcome.SolidTop;
                         changed = true;
                     }
@@ -275,6 +277,15 @@ namespace RealisticRivers.Gen
                 int index = ChunkIndex3d(localX, y % ChunkSize, localZ);
                 data[index] = 0;
                 data.SetFluid(index, fluid);
+            }
+        }
+
+        /// <summary>Takes away the water between two heights (inclusive): a lake's, left hanging over a channel cut under it.</summary>
+        private static void ClearFluid(IServerChunk[] chunks, int localX, int localZ, int fromY, int toY)
+        {
+            for (int y = fromY; y <= toY; y++)
+            {
+                chunks[y / ChunkSize].Data.SetFluid(ChunkIndex3d(localX, y % ChunkSize, localZ), 0);
             }
         }
 

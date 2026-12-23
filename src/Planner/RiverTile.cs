@@ -524,6 +524,7 @@ namespace RealisticRivers.Planner
                     result.WaterY = WaterY[nearer];
                     result.Depth = (int)Math.Round(Depth[start] + (Depth[end] - Depth[start]) * t);
                     result.Point = nearer;
+                    result.UnderLake = InRaisedLake(nearer) && LakeY[nearer] - WaterY[nearer] > 1;
                     result.InLake = lakeCourse != null
                         ? lakeCourse[start] && lakeCourse[end]
                         : InWater(start) && InWater(end) && (!SmallLakesFlow || InLargeWater((int)X[start], (int)Z[start]) || InLargeWater((int)X[end], (int)Z[end]));
