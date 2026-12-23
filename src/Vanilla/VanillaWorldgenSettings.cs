@@ -45,6 +45,12 @@ namespace RealisticRivers.Vanilla
         /// </summary>
         public Landscape.Continents PlateOceans { get; set; }
 
+        /// <summary>
+        /// The rain that follows the land, on own-terrain worlds that use it (see <see cref="Planner.WorldRiverSettings.LandRain"/>),
+        /// or null for the game's rain. Set before any <see cref="WorldgenNoiseSet"/> is made from these settings.
+        /// </summary>
+        public Landscape.Rainfall LandRain { get; set; }
+
         public LandformsWorldProperty Landforms { get; private set; }
         public GeologicProvinces Provinces { get; private set; }
         public RockStrataConfig Strata { get; private set; }

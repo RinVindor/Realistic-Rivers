@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.53
+- Rain follows the land on the mod's own terrain. The game's own rain is random for every 512 blocks, whatever the land; now one prevailing wind for each world (the one that shapes the dunes) picks up moisture over the sea and carries it inland. Coasts it blows onto are wet, the windward sides of ranges are the wettest, the land behind them lies in a dry rain shadow, and it grows drier away from the sea. A quarter of the game's own noise stays on top, for patches of wetter and drier ground, and the game's precipitation setting still counts. Because the game's climate map carries it, soil, grass, forests, crops, weather, deserts and river sizes all follow. Needs a new world; worlds whose river settings were locked before 0.9.53 keep the game's rain (`LandRain`, settings version 59, land cache letter `o`).
+  - Dry landforms (mesas, dunes, salt lakes) now gather in whole dry regions, mostly behind ranges, instead of following rain that changed every few hundred blocks.
+  - A river that enters a 16 km tile is sized by the rain over its whole basin, not by the rain where it enters, so a river from wet mountains keeps its size in a desert.
+  - `/realisticrivers rain` tells how much rain falls where you stand, how far the sea is and where the wind comes from; `/realisticrivers goto wetcoast|rainshadow` finds the nearest of each (up to 64 km).
+
 ## 0.9.51
 - Rivers no longer cut through high lakes far below their surface. Where the ocean map reached in under high land, the river planner took that land for sea and did not see the lake on it, so rivers were planned along the lake's floor (68 blocks under the surface in one world). Strips of filled land then lined each river through the lake, and a deep dry pit or gorge led out of it. Land above the sea now never counts as sea, so rivers cross such lakes at their surface. As a safeguard, a river that still ends up under a lake leaves the lake alone, and a channel that clips a higher lake's edge no longer leaves lake water hanging over it. Needs a new world; worlds whose river settings were locked before 0.9.51 keep their rivers (`WholeLakes`, settings version 57).
 

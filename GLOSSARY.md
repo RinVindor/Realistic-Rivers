@@ -75,6 +75,14 @@ _Avoid_: node, sample, path point (for the finished point)
 A **tile** edge, where neighbouring tiles' plans must agree about every river that crosses it.
 _Avoid_: border, tile boundary
 
+**Prevailing wind**:
+The one direction the wind mostly blows in a world; it brings the rain and shapes the dunes.
+_Avoid_: storm direction
+
+**Rain shadow**:
+Dry land behind high ground, seen from where the **prevailing wind** comes from.
+_Avoid_: lee desert
+
 ## Building
 
 **Column outcome**:

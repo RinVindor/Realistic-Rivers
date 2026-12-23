@@ -60,6 +60,11 @@ namespace RealisticRivers.Commands
                     .RequiresPlayer()
                     .HandleWith(OnHere)
                 .EndSubCommand()
+                .BeginSubCommand("rain")
+                    .WithDescription("Shows how much rain falls where you stand and what decides it: the prevailing wind, the distance from the sea and high ground upwind (on worlds whose rain follows the land)")
+                    .RequiresPlayer()
+                    .HandleWith(OnRain)
+                .EndSubCommand()
                 .BeginSubCommand("find")
                     .WithDescription("Teleports you to the nearest planned river in your tile at least this many blocks wide")
                     .RequiresPlayer()
@@ -79,7 +84,7 @@ namespace RealisticRivers.Commands
                     .HandleWith(OnMouth)
                 .EndSubCommand()
                 .BeginSubCommand("goto")
-                    .WithDescription("Teleports you to the nearest mountain summit, plateau, valley floor or fjord shore around you, or (on worlds with coasts shaped by waves) the nearest beach, sea cliff, barrier island, lagoon or estuary, or the shore of the nearest lake above sea level, or (on worlds with volcanoes) the nearest volcano, caldera or cinder cone field, or (on worlds with glacial landforms) the nearest cirque, hanging valley, moraine, drumlin or esker, or (on worlds with them) the nearest mesa, butte, canyon, dune, playa, salt lake, fault scarp, cuesta or escarpment, searching out to this many km (the land there is built first, a few seconds for each new 16 km tile)")
+                    .WithDescription("Teleports you to the nearest mountain summit, plateau, valley floor or fjord shore around you, or (on worlds with coasts shaped by waves) the nearest beach, sea cliff, barrier island, lagoon or estuary, or the shore of the nearest lake above sea level, or (on worlds with volcanoes) the nearest volcano, caldera or cinder cone field, or (on worlds with glacial landforms) the nearest cirque, hanging valley, moraine, drumlin or esker, or (on worlds with them) the nearest mesa, butte, canyon, dune, playa, salt lake, fault scarp, cuesta or escarpment, or (on worlds whose rain follows the land) the nearest wet coast or rain shadow, searching out to this many km (the land there is built first, a few seconds for each new 16 km tile)")
                     .RequiresPlayer()
                     .WithArgs(parsers.WordRange("kind", GotoKinds), parsers.OptionalInt("radiusKm", 4))
                     .HandleWith(OnGoto)
@@ -445,8 +450,11 @@ namespace RealisticRivers.Commands
         /// <summary>Volcano kinds <c>goto</c> finds on worlds with volcanoes: any volcano, a caldera, or a cinder cone field.</summary>
         private static readonly string[] VolcanoKinds = { "volcano", "caldera", "cinder" };
 
+        /// <summary>Climates <c>goto</c> finds on worlds whose rain follows the land (see <see cref="RealisticRivers.Landscape.Rainfall"/>).</summary>
+        private static readonly string[] RainKinds = { "wetcoast", "rainshadow" };
+
         /// <summary>Kinds of place <c>goto</c> takes you to (declared after the shore kinds it lists, which must exist first).</summary>
-        private static readonly string[] GotoKinds = LandformSearch.Names.Concat(ShoreKinds.Keys).Append("lake").Concat(VolcanoKinds).Concat(GlacialKinds.Keys).Concat(AridKinds).Concat(ScarpKinds.Keys).ToArray();
+        private static readonly string[] GotoKinds = LandformSearch.Names.Concat(ShoreKinds.Keys).Append("lake").Concat(VolcanoKinds).Concat(GlacialKinds.Keys).Concat(AridKinds).Concat(ScarpKinds.Keys).Concat(RainKinds).ToArray();
 
         /// <summary>Most coastal points a shore search looks at closely before giving up.</summary>
         private const int ShoreChecks = 400;
@@ -975,7 +983,7 @@ namespace RealisticRivers.Commands
                     }
                 }
 
-                return $"No {label} found within {radius / 1000} km of you. Dry landforms lie where the game's climate gives little rain: mesas and buttes where flat rock layers are, dunes on sand seas, playas and salt lakes in closed basins. Try a larger radius (up to 16).";
+                return $"No {label} found within {radius / 1000} km of you. Dry landforms lie where little rain falls: mesas and buttes where flat rock layers are, dunes on sand seas, playas and salt lakes in closed basins. Try a larger radius (up to 16).";
             }, message =>
             {
                 Reply(player, groupId, message);
@@ -987,6 +995,105 @@ namespace RealisticRivers.Commands
 
             return TextCommandResult.Success($"Looking for a {label} within {radius / 1000} km; this can take a minute.");
         }
+
+        /// <summary>Names of the eight ways the wind can come from, clockwise from north (the game's -z).</summary>
+        private static readonly string[] CompassPoints = { "north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west" };
+
+        private TextCommandResult OnRain(TextCommandCallingArgs args)
+        {
+            planner.TryStart();
+            if (planner.UnavailableReason != null)
+            {
+                return TextCommandResult.Error("River planner is off: " + planner.UnavailableReason + ".");
+            }
+
+            RealisticRivers.Landscape.Rainfall rainfall = planner.Settings.LandRain;
+            if (rainfall == null)
+            {
+                return TextCommandResult.Error(NoLandRain);
+            }
+
+            IServerPlayer player = args.Caller.Player as IServerPlayer;
+            int groupId = args.Caller.FromChatGroupId;
+            BlockPos pos = args.Caller.Pos.AsBlockPos;
+            planner.RunInBackground(() =>
+            {
+                double turn = Math.Atan2(-rainfall.Wind.X, rainfall.Wind.Z) / (2 * Math.PI);
+                string from = CompassPoints[((int)Math.Round(8 * turn) + 8) % 8];
+                double inland = planner.Settings.PlateOceans.InlandDistanceAt(pos.X, pos.Z);
+                string distance = inland >= RealisticRivers.Landscape.Continents.InlandCap ? $"more than {RealisticRivers.Landscape.Continents.InlandCap / 1000:0} km from the sea" : $"about {inland / 1000:0} km from the sea";
+                string place = rainfall.IsRainShadow(pos.X, pos.Z) ? ", in the rain shadow of high ground upwind" : rainfall.IsWetCoast(pos.X, pos.Z) ? ", on a wet coast" : string.Empty;
+                return $"The region here gets {rainfall.RainAt(pos.X, pos.Z) / 255:0%} of the wettest rain, {distance}{place}. The prevailing wind comes from the {from}.";
+            }, message => Reply(player, groupId, message));
+            return TextCommandResult.Success("Following the wind; the result follows in chat.");
+        }
+
+        private const string NoLandRain = "This world's rain is the game's own: rain follows the land on the mod's own terrain, on worlds whose river settings were locked from 0.9.53 on.";
+
+        /// <summary>Finds the nearest wet coast or rain shadow. Only the spot itself needs its land built, so far places are quick to find.</summary>
+        private TextCommandResult GotoRain(TextCommandCallingArgs args, IServerPlayer player, string kindName)
+        {
+            RealisticRivers.Landscape.Rainfall rainfall = planner.Settings.LandRain;
+            if (rainfall == null)
+            {
+                return TextCommandResult.Error(NoLandRain);
+            }
+
+            bool coast = kindName == "wetcoast";
+            string label = coast ? "wet coast" : "rain shadow";
+            int radius = Math.Clamp((int)args[1], 1, 64) * 1000;
+            int groupId = args.Caller.FromChatGroupId;
+            BlockPos pos = args.Caller.Pos.AsBlockPos;
+            Vec3d target = null;
+            planner.RunInBackground(() =>
+            {
+                IGround ground = planner.Ground;
+                int steps = radius / RainStep;
+                var spots = new System.Collections.Generic.List<(double Distance, int X, int Z)>();
+                for (int dz = -steps; dz <= steps; dz++)
+                {
+                    for (int dx = -steps; dx <= steps; dx++)
+                    {
+                        int x = pos.X + dx * RainStep;
+                        int z = pos.Z + dz * RainStep;
+                        if (x >= 0 && z >= 0 && x < ground.MapSizeX && z < ground.MapSizeZ && (coast ? rainfall.IsWetCoast(x, z) : rainfall.IsRainShadow(x, z)))
+                        {
+                            spots.Add((Math.Sqrt((double)dx * dx + (double)dz * dz) * RainStep, x, z));
+                        }
+                    }
+                }
+
+                spots.Sort();
+                foreach ((double distance, int x, int z) in spots.Take(RainChecks))
+                {
+                    GroundColumn column = ground.At(x, z);
+                    if (column.InLake || column.SaltWater || column.Height < ground.SeaLevel)
+                    {
+                        continue;
+                    }
+
+                    target = new Vec3d(x + 0.5, column.Height + 2, z + 0.5);
+                    return $"Teleporting {distance / 1000:0.#} km to a {label} at x {x}, z {z}, ground y {column.Height}, with {rainfall.RainAt(x, z) / 255:0%} of the wettest rain. If the land there is not generated yet it is made as it loads.";
+                }
+
+                return $"No {label} found within {radius / 1000} km of you; try a larger radius (up to 64).";
+            }, message =>
+            {
+                Reply(player, groupId, message);
+                if (target != null)
+                {
+                    player.Entity.TeleportTo(target);
+                }
+            });
+
+            return TextCommandResult.Success($"Looking for a {label} within {radius / 1000} km; this can take a minute.");
+        }
+
+        /// <summary>Spacing of the spots <see cref="GotoRain"/> looks at, in blocks.</summary>
+        private const int RainStep = 500;
+
+        /// <summary>Most spots <see cref="GotoRain"/> checks for dry ground to stand on, nearest first.</summary>
+        private const int RainChecks = 40;
 
         /// <summary>Whether a column is part of a dry landform of a kind, and the Y to stand on there.</summary>
         private static bool IsArid(RealisticRivers.Terrain.OwnLandGround own, string kindName, int x, int z, out int y)
@@ -1104,6 +1211,11 @@ namespace RealisticRivers.Commands
             if (ScarpKinds.TryGetValue(kindName, out RealisticRivers.Landscape.Scarps.Kind scarpKind))
             {
                 return GotoScarp(args, player, kindName, scarpKind);
+            }
+
+            if (RainKinds.Contains(kindName))
+            {
+                return GotoRain(args, player, kindName);
             }
 
             var kind = (LandformSearch.Kind)Array.IndexOf(LandformSearch.Names, kindName);

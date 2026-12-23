@@ -101,8 +101,16 @@ namespace RealisticRivers.Tests
         }
 
         /// <summary>The coast valley, with 500 km² of drainage flowing in where the valley leaves the grid upstream.</summary>
-        private sealed class UpstreamCoastValley : IGround, IUpstreamGround
+        internal sealed class UpstreamCoastValley : IGround, IUpstreamGround
         {
+            private readonly double? wetAreaKm2;
+
+            /// <param name="wetAreaKm2">The same drainage weighted by the rain over it, or null to leave that out.</param>
+            public UpstreamCoastValley(double? wetAreaKm2 = null)
+            {
+                this.wetAreaKm2 = wetAreaKm2;
+            }
+
             private readonly TilePlanningTests.CoastValley inner = new TilePlanningTests.CoastValley();
 
             public int SeaLevel => inner.SeaLevel;
@@ -129,7 +137,7 @@ namespace RealisticRivers.Tests
             {
                 // The valley runs east to the coast, so its upstream end is the grid's west edge.
                 var list = new System.Collections.Generic.List<UpstreamInflow.Entry>();
-                list.Add(new UpstreamInflow.Entry(originX, TilePlanningTests.ValleyZ, 500));
+                list.Add(new UpstreamInflow.Entry(originX, TilePlanningTests.ValleyZ, 500, wetAreaKm2));
                 return list;
             }
         }

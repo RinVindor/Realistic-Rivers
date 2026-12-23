@@ -85,7 +85,9 @@ namespace RealisticRivers.Terrain
         {
             // The wide layer is smooth at its own cell size and the same whichever tile asks.
             Landscape.LandscapeWorld world = Land.World;
-            return Landscape.UpstreamInflow.Find(world.WideAt, Landscape.LandscapeWorld.WideCell, originX, originZ, endX, endZ, threads, cancel);
+            Landscape.Rainfall rainfall = sampler.Settings.LandRain;
+            System.Func<double, double, double> rainWeight = rainfall == null ? null : (x, z) => PlanningGrid.RainWeight(rainfall.RainAt(x, z));
+            return Landscape.UpstreamInflow.Find(world.WideAt, Landscape.LandscapeWorld.WideCell, originX, originZ, endX, endZ, threads, cancel, rainWeight);
         }
 
         public bool StaysWet(int groundY, int rain)

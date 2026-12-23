@@ -373,7 +373,7 @@ namespace RealisticRivers.Planner
         /// <param name="seed">World seed, for the pattern water follows across flat ground.</param>
         /// <param name="inflows">
         /// Optional drainage flowing into the grid from beyond it (see <see cref="IUpstreamGround"/>). Each is added, weighted
-        /// by the rain there, to the cell near its crossing that leads into the grid (see <see cref="InflowCell"/>).
+        /// by the rain over the land it comes from where that is known and by the rain there otherwise, to the cell near its crossing that leads into the grid (see <see cref="InflowCell"/>).
         /// </param>
         public void Route(bool edgesAreOutlets, double minOutletKm2, int seed, IReadOnlyList<Landscape.UpstreamInflow.Entry> inflows = null)
         {
@@ -404,7 +404,7 @@ namespace RealisticRivers.Planner
                     if (target >= 0)
                     {
                         area[target] += entry.AreaKm2;
-                        wetArea[target] += entry.AreaKm2 * RainWeight(Rain[target]);
+                        wetArea[target] += entry.WetAreaKm2 ?? entry.AreaKm2 * RainWeight(Rain[target]);
                     }
                 }
             }
@@ -611,7 +611,7 @@ namespace RealisticRivers.Planner
         /// Share of rain that becomes river flow, relative to a world-average climate. Not in the source; vanilla
         /// rainfall 0 to 255 is mapped linearly to 0 to 2 so a mid-rainfall climate counts its area once.
         /// </summary>
-        public static double RainWeight(byte rain)
+        public static double RainWeight(double rain)
         {
             return rain / 127.5;
         }

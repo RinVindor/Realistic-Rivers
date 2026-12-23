@@ -41,6 +41,7 @@ namespace RealisticRivers.Terrain
         private readonly float oceanBlocksPerUnit;
         private readonly ThreadLocal<WorldgenNoiseSet> noiseSets;
         private readonly Continents plateOceans;
+        private readonly Rainfall landRain;
         private readonly bool wavyCoasts;
         private readonly System.Collections.Concurrent.ConcurrentDictionary<long, int> craterLevels = new System.Collections.Concurrent.ConcurrentDictionary<long, int>();
         private readonly System.Collections.Concurrent.ConcurrentDictionary<long, double> volcanoFloors = new System.Collections.Concurrent.ConcurrentDictionary<long, double>();
@@ -105,6 +106,7 @@ namespace RealisticRivers.Terrain
             oceanBlocksPerUnit = mapSizeY / 256 * 0.33333f;
             noiseSets = new ThreadLocal<WorldgenNoiseSet>(() => new WorldgenNoiseSet(settings), false);
             plateOceans = settings.PlateOceans;
+            landRain = settings.LandRain;
             var plates = new Plates(settings.Seed, settings.LandformScale);
             Bedrock bedrock = plateRock ? new Bedrock(plates, settings.PlateOceans, settings.Seed) : null;
             Scarps faces = scarps && bedrock != null ? new Scarps(settings.Seed, plates, settings.PlateOceans, bedrock) : null;
@@ -647,7 +649,8 @@ namespace RealisticRivers.Terrain
 
         /// <summary>
         /// The game's rain (0 to 255) and mean temperature at sea level (°C) at a block position, from its climate map
-        /// (for <see cref="Aridity"/>; read as for <see cref="SeaLevelTemperature"/>).
+        /// (for <see cref="Aridity"/>; read as for <see cref="SeaLevelTemperature"/>). Where rain follows the land
+        /// (<see cref="Rainfall"/>), it is the region's rain without the local patches, so dry country is dry as a whole.
         /// </summary>
         public (double Rain, double Temperature) SeaLevelClimate(double x, double z)
         {
@@ -656,7 +659,7 @@ namespace RealisticRivers.Terrain
             int cz = (int)Math.Floor(z / scale);
             int[] values = noiseSets.Value.ClimateGen.GenLayer(cx - 2, cz - 2, 5, 5);
             int temperature = (values[12] >> 16) & 0xFF;
-            int rain = (values[12] >> 8) & 0xFF;
+            double rain = landRain != null ? landRain.RainAt(x, z) : (values[12] >> 8) & 0xFF;
             return (rain, Vintagestory.API.Common.Climate.GetScaledAdjustedTemperatureFloat(temperature, 0));
         }
 
