@@ -45,5 +45,14 @@ namespace RealisticRivers.Planner
 
         /// <summary>True where the river runs squeezed between rock walls (see <c>RiverTilePlanner.SqueezeThroughGorges</c>): its walls are kept steep.</summary>
         public bool Gorge;
+
+        /// <summary>Half the width of the gravel bed the river winds about on where it is braided (see <see cref="BraidedReaches"/>), in blocks; 0 elsewhere.</summary>
+        public float Belt;
+
+        /// <summary>Block x of the middle of that bed beside this point.</summary>
+        public double BeltX;
+
+        /// <summary>Block z of the middle of that bed beside this point.</summary>
+        public double BeltZ;
     }
 }

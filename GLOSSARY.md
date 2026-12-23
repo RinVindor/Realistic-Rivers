@@ -61,6 +61,24 @@ _Avoid_: sinkhole (those take no stream), pit
 Where the water of a **swallow hole** comes back up, farther down the same valley. In the river plan the water is carried there, so the river below has its whole basin.
 _Avoid_: source (any river's start)
 
+**River landform**:
+A **gorge**, **braided reach** or **oxbow lake**, added to a tile's finished river plan (`Planner/RiverForms.cs`), at least 128 blocks inside the tile's edge. Worlds locked before 0.9.54 have none.
+
+**Gorge**:
+A narrow cut with steep walls, below a waterfall that has worn its way upstream (`Planner/RiverGorges.cs`). Older worlds also mark a reach squeezed between rock walls as gorge, without a fall.
+_Avoid_: canyon (the wide stepped valleys of dry land)
+
+**Braided reach**:
+A stretch where a river on a steep, wide valley floor splits into **side channels** that part and join again on a bed of gravel (`Planner/BraidedReaches.cs`).
+_Avoid_: delta (the branches at a river's mouth, which do not join again)
+
+**Bar**:
+The ground between the channels of a **braided reach**: bare gravel level with the water, or older and grown over a block higher.
+
+**Oxbow lake**:
+Still water in a bend a lowland river has left (`Planner/OxbowLakes.cs`), closed off from the river by land.
+_Avoid_: pond, lake (alone)
+
 **Wetland**:
 Waterlogged ground on **own land** (`Landscape/Wetlands.cs`), laid as chunks are filled; rivers are planned without it. Inland: **swamp** (wooded, on mild or warm valley floors), **marsh** (the same, open with reeds), **fen** (cold valley floors, thin peat), **bog** (cool flat ground fed by rain alone, deep peat). On coasts the waves do not reach: **salt marsh** (grass level with the sea, cut by tidal creeks) and **mangrove** (its trees, where it is warm). Worlds locked before 0.9.55 have none.
 _Avoid_: marsh for all of them (only the open reedy kind), pond

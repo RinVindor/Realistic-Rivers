@@ -220,7 +220,7 @@ namespace RealisticRivers.Testing
             double bestScore = double.MinValue;
             for (int chain = 0; chain < tile.ChainCount; chain++)
             {
-                if (tile.ChainIsDistributary[chain])
+                if (tile.ChainIsDistributary[chain] || tile.ChainForms[chain] != ChainForm.Course)
                 {
                     continue;
                 }

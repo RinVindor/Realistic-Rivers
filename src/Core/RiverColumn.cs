@@ -48,6 +48,18 @@ namespace RealisticRivers.Core
         /// <summary>True where the river runs through a gorge: the walls beside the channel are kept steep, not cut back to a walkable bank.</summary>
         public bool Gorge;
 
+        /// <summary>True where the water is an oxbow lake's: still, in a bend the river has left.</summary>
+        public bool Oxbow;
+
+        /// <summary>Whether a braided reach's gravel bed or its bank reaches this column (see <see cref="BeltEdge"/>).</summary>
+        public bool NearBelt;
+
+        /// <summary>Distance beyond the edge of the nearest braided reach's gravel bed, in blocks: 0 or less on the bed.</summary>
+        public double BeltEdge;
+
+        /// <summary>Top water block of the river whose gravel bed <see cref="BeltEdge"/> is measured from.</summary>
+        public int BeltWaterY;
+
         /// <summary>Downstream direction of the nearest stretch of river (a unit vector; zero when unknown).</summary>
         public double FlowX;
 

@@ -84,7 +84,7 @@ namespace RealisticRivers.Commands
                     .HandleWith(OnMouth)
                 .EndSubCommand()
                 .BeginSubCommand("goto")
-                    .WithDescription("Teleports you to the nearest mountain summit, plateau, valley floor or fjord shore around you, or (on worlds with coasts shaped by waves) the nearest beach, sea cliff, barrier island, lagoon or estuary, or the shore of the nearest lake above sea level, or (on worlds with volcanoes) the nearest volcano, caldera or cinder cone field, or (on worlds with glacial landforms) the nearest cirque, hanging valley, moraine, drumlin or esker, or (on worlds with them) the nearest mesa, butte, canyon, dune, playa, salt lake, fault scarp, cuesta or escarpment, or (on worlds with limestone country) the nearest sinkhole, limestone tower, swallow hole or spring, or (on worlds whose rain follows the land) the nearest wet coast or rain shadow, or (on worlds with wetlands) the nearest swamp, marsh, fen, bog, salt marsh or mangrove, searching out to this many km (the land there is built first, a few seconds for each new 16 km tile)")
+                    .WithDescription("Teleports you to the nearest mountain summit, plateau, valley floor or fjord shore around you, or (on worlds with coasts shaped by waves) the nearest beach, sea cliff, barrier island, lagoon or estuary, or the shore of the nearest lake above sea level, or (on worlds with volcanoes) the nearest volcano, caldera or cinder cone field, or (on worlds with glacial landforms) the nearest cirque, hanging valley, moraine, drumlin or esker, or (on worlds with them) the nearest mesa, butte, canyon, dune, playa, salt lake, fault scarp, cuesta or escarpment, or (on worlds with limestone country) the nearest sinkhole, limestone tower, swallow hole or spring, or (on worlds whose rain follows the land) the nearest wet coast or rain shadow, or (on worlds with river landforms) the nearest gorge, braided reach or oxbow lake, or (on worlds with wetlands) the nearest swamp, marsh, fen, bog, salt marsh or mangrove, searching out to this many km (the land there is built first, a few seconds for each new 16 km tile)")
                     .RequiresPlayer()
                     .WithArgs(parsers.WordRange("kind", GotoKinds), parsers.OptionalInt("radiusKm", 4))
                     .HandleWith(OnGoto)
@@ -296,7 +296,11 @@ namespace RealisticRivers.Commands
             RiverColumn column = tile.Query(pos.X, pos.Z);
             if (column.InChannel)
             {
-                report.AppendLine("You are inside its channel.");
+                report.AppendLine(column.Oxbow ? "You are in an oxbow lake, a bend the river has left." : "You are inside its channel.");
+            }
+            else if (column.NearBelt && column.BeltEdge <= 0)
+            {
+                report.AppendLine("You are on a gravel bar of a braided reach.");
             }
             else if (column.Found)
             {
@@ -486,6 +490,14 @@ namespace RealisticRivers.Commands
         /// <summary>Climates <c>goto</c> finds on worlds whose rain follows the land (see <see cref="RealisticRivers.Landscape.Rainfall"/>).</summary>
         private static readonly string[] RainKinds = { "wetcoast", "rainshadow" };
 
+        /// <summary>River landforms <c>goto</c> finds on worlds with them, by the name typed (see <see cref="RiverForms"/>).</summary>
+        private static readonly Dictionary<string, RiverFormKind> RiverFormKinds = new Dictionary<string, RiverFormKind>
+        {
+            ["gorge"] = RiverFormKind.Gorge,
+            ["braided"] = RiverFormKind.Braid,
+            ["oxbow"] = RiverFormKind.Oxbow,
+        };
+
         /// <summary>Inland wetlands <c>goto</c> finds on worlds with them, by the name typed (see <see cref="RealisticRivers.Landscape.Wetlands"/>).</summary>
         private static readonly System.Collections.Generic.Dictionary<string, RealisticRivers.Landscape.Wetlands.Kind> WetlandKinds = new System.Collections.Generic.Dictionary<string, RealisticRivers.Landscape.Wetlands.Kind>
         {
@@ -496,7 +508,7 @@ namespace RealisticRivers.Commands
         };
 
         /// <summary>Kinds of place <c>goto</c> takes you to (declared after the shore kinds it lists, which must exist first).</summary>
-        private static readonly string[] GotoKinds = LandformSearch.Names.Concat(ShoreKinds.Keys).Append("lake").Concat(VolcanoKinds).Concat(GlacialKinds.Keys).Concat(AridKinds).Concat(ScarpKinds.Keys).Concat(KarstKinds).Concat(RainKinds).Concat(WetlandKinds.Keys).ToArray();
+        private static readonly string[] GotoKinds = LandformSearch.Names.Concat(ShoreKinds.Keys).Append("lake").Concat(VolcanoKinds).Concat(GlacialKinds.Keys).Concat(AridKinds).Concat(ScarpKinds.Keys).Concat(KarstKinds).Concat(RainKinds).Concat(RiverFormKinds.Keys).Concat(WetlandKinds.Keys).ToArray();
 
         /// <summary>Most coastal points a shore search looks at closely before giving up.</summary>
         private const int ShoreChecks = 400;
@@ -1005,10 +1017,9 @@ namespace RealisticRivers.Commands
             return (site.Value.X + 1.4 * site.Value.Radius, site.Value.Z, $"{size} and up to {2 * site.Value.Radius:0} across (its middle is {1.4 * site.Value.Radius:0} blocks west)");
         }
 
-        /// <summary>A place beside the nearest swallow hole a planned river ends in, or beside its spring, and what it is, or null.</summary>
-        private (double X, double Z, string What)? BesideSunkenRiver(bool atSpring, BlockPos pos, int radius)
+        /// <summary>The planning tiles any part of which lies within a radius of a position, nearest first, with their distance.</summary>
+        private List<(double Distance, int X, int Z)> TilesWithin(BlockPos pos, int radius)
         {
-            const int BesideSpring = 12;
             int size = planner.World.TileSize;
             var tiles = new List<(double Distance, int X, int Z)>();
             for (int tz = (int)Math.Floor((pos.Z - radius) / (double)size); tz <= (int)Math.Floor((pos.Z + radius) / (double)size); tz++)
@@ -1025,9 +1036,103 @@ namespace RealisticRivers.Commands
             }
 
             tiles.Sort();
+            return tiles;
+        }
+
+        /// <summary>
+        /// Takes you beside the nearest gorge, braided reach or oxbow lake. The rivers of each tile looked at are planned,
+        /// nearest tile first.
+        /// </summary>
+        private TextCommandResult GotoRiverForm(TextCommandCallingArgs args, IServerPlayer player, RiverFormKind kind)
+        {
+            if (!planner.World.RiverLandforms)
+            {
+                return TextCommandResult.Error("This world's rivers have no gorges, braided reaches or oxbow lakes: they need a world whose river settings were locked from 0.9.54 on.");
+            }
+
+            int radius = Math.Clamp((int)args[1], 1, 32) * 1000;
+            int groupId = args.Caller.FromChatGroupId;
+            BlockPos pos = args.Caller.Pos.AsBlockPos;
+            string label = RiverFormName(kind);
+            Vec3d target = null;
+            planner.RunInBackground(() =>
+            {
+                RiverForm? found = NearestRiverForm(kind, pos, radius);
+                if (found == null)
+                {
+                    return $"No {label} found within {radius / 1000} km of you; try a larger radius (up to 32).";
+                }
+
+                int x = (int)Math.Round(found.Value.X);
+                int z = (int)Math.Round(found.Value.Z);
+                int top = Math.Max(planner.Ground.At(x, z).LakeTop, planner.Ground.SeaLevel - 1);
+                target = new Vec3d(x + 0.5, top + 2, z + 0.5);
+                double distance = Math.Sqrt((double)(x - pos.X) * (x - pos.X) + (double)(z - pos.Z) * (z - pos.Z));
+                return $"Teleporting {distance / 1000:0.#} km to {Describe(found.Value)}, at x {x}, z {z}, ground y {top}. If the land there is not generated yet it is made as it loads.";
+            }, message =>
+            {
+                Reply(player, groupId, message);
+                if (target != null)
+                {
+                    player.Entity.TeleportTo(target);
+                }
+            });
+
+            return TextCommandResult.Success($"Looking for a {label} within {radius / 1000} km; this can take a minute.");
+        }
+
+        private RiverForm? NearestRiverForm(RiverFormKind kind, BlockPos pos, int radius)
+        {
+            RiverForm? best = null;
+            double nearest = radius;
+            foreach ((double distance, int tx, int tz) in TilesWithin(pos, radius))
+            {
+                if (distance >= nearest)
+                {
+                    break;
+                }
+
+                foreach (RiverForm form in planner.Tiles.Get(tx, tz).Forms)
+                {
+                    double away = Math.Sqrt((form.X - pos.X) * (form.X - pos.X) + (form.Z - pos.Z) * (form.Z - pos.Z));
+                    if (form.Kind == kind && away < nearest)
+                    {
+                        nearest = away;
+                        best = form;
+                    }
+                }
+            }
+
+            return best;
+        }
+
+        private static string RiverFormName(RiverFormKind kind)
+        {
+            return kind switch
+            {
+                RiverFormKind.Oxbow => "oxbow lake",
+                RiverFormKind.Braid => "braided reach",
+                _ => "gorge",
+            };
+        }
+
+        private static string Describe(RiverForm form)
+        {
+            return form.Kind switch
+            {
+                RiverFormKind.Oxbow => $"an oxbow lake {form.Size:0} blocks wide and {form.Length:0} long",
+                RiverFormKind.Braid => $"the middle of a braided reach {form.Size:0} blocks wide and {form.Length:0} long",
+                _ => $"the head of a gorge {form.Length:0} blocks long, below falls {form.Size:0} blocks high",
+            };
+        }
+
+        /// <summary>A place beside the nearest swallow hole a planned river ends in, or beside its spring, and what it is, or null.</summary>
+        private (double X, double Z, string What)? BesideSunkenRiver(bool atSpring, BlockPos pos, int radius)
+        {
+            const int BesideSpring = 12;
             (double X, double Z, string What)? best = null;
             double nearest = radius;
-            foreach ((double distance, int tx, int tz) in tiles)
+            foreach ((double distance, int tx, int tz) in TilesWithin(pos, radius))
             {
                 if (distance >= nearest)
                 {
@@ -1041,7 +1146,7 @@ namespace RealisticRivers.Commands
                     double x = atSpring ? grid.AnchorX[spring] : stream.X;
                     double z = atSpring ? grid.AnchorZ[spring] : stream.Z;
                     double away = Math.Sqrt((x - pos.X) * (x - pos.X) + (z - pos.Z) * (z - pos.Z));
-                    if (away >= nearest || Math.Floor(stream.X / size) != tx || Math.Floor(stream.Z / size) != tz)
+                    if (away >= nearest || Math.Floor(stream.X / planner.World.TileSize) != tx || Math.Floor(stream.Z / planner.World.TileSize) != tz)
                     {
                         continue;
                     }
@@ -1422,6 +1527,11 @@ namespace RealisticRivers.Commands
             if (ScarpKinds.TryGetValue(kindName, out RealisticRivers.Landscape.Scarps.Kind scarpKind))
             {
                 return GotoScarp(args, player, kindName, scarpKind);
+            }
+
+            if (RiverFormKinds.TryGetValue(kindName, out RiverFormKind riverForm))
+            {
+                return GotoRiverForm(args, player, riverForm);
             }
 
             if (KarstKinds.Contains(kindName))

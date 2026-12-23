@@ -9,6 +9,14 @@
   - Pools are dug only where the ground around them holds the water, and wetlands keep off rivers, lakes, ponds, structures, volcanoes, scarps and dry land. The game's own trees and plants stay off them.
   - `/realisticrivers goto swamp|marsh|fen|bog|saltmarsh|mangrove` finds the nearest of each, and `/realisticrivers here` says which wetland you are in.
 
+## 0.9.54
+- Rivers make landforms of their own: gorges, braided reaches and oxbow lakes. Needs a new world; worlds whose river settings were locked before 0.9.54 keep their rivers (`RiverLandforms`, settings version 60; built land is unchanged, so no land cache letter).
+  - Gorges: where a river falls quickly, the drop is gathered into a waterfall that has worn its way upstream, with a plunge pool under it and a narrow, deeper channel between steep walls below it, up to about 1 km long. Falls of 12 blocks or more sometimes come in two steps. Side streams drop into the gorge over its edge.
+  - Braided reaches: a river of 5 km² or more that runs steeply over a wide valley floor splits into two to four shallow side channels that part and join again between gravel bars. Older bars stand a block higher and are grown over.
+  - Oxbow lakes: beside lowland rivers, horseshoe or crescent lakes of still water, 2 to 4 blocks deep, where the river has left an old bend.
+  - None of them is laid within 128 blocks of the edge of a 16 km planning tile, so rivers still meet there.
+  - `/realisticrivers goto gorge|braided|oxbow` finds the nearest of each (up to 32 km), and `/realisticrivers here` says when you are on a gravel bar or in an oxbow lake.
+
 ## 0.9.53
 - Rain follows the land on the mod's own terrain. The game's own rain is random for every 512 blocks, whatever the land; now one prevailing wind for each world (the one that shapes the dunes) picks up moisture over the sea and carries it inland. Coasts it blows onto are wet, the windward sides of ranges are the wettest, the land behind them lies in a dry rain shadow, and it grows drier away from the sea. A quarter of the game's own noise stays on top, for patches of wetter and drier ground, and the game's precipitation setting still counts. Because the game's climate map carries it, soil, grass, forests, crops, weather, deserts and river sizes all follow. Needs a new world; worlds whose river settings were locked before 0.9.53 keep the game's rain (`LandRain`, settings version 59, land cache letter `o`).
   - Dry landforms (mesas, dunes, salt lakes) now gather in whole dry regions, mostly behind ranges, instead of following rain that changed every few hundred blocks.
