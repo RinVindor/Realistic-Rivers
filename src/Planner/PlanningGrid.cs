@@ -51,9 +51,19 @@ namespace RealisticRivers.Planner
 
         /// <summary>
         /// Cells on the floor or salt lake of a closed basin (see <see cref="GroundColumn.Closed"/>): water ends there, so
-        /// they are outlets too (see <see cref="Route"/>), though they hold no sea.
+        /// they are outlets too (see <see cref="Route"/>), though they hold no sea. Cells where a stream falls into a
+        /// swallow hole become sinks as well when flow is routed.
         /// </summary>
         public bool[] Sinks { get; }
+
+        /// <summary>
+        /// Cells of the dry valleys between a swallow hole and its spring, where no stream starts (see
+        /// <see cref="SunkenStream"/>), or null where no stream vanishes.
+        /// </summary>
+        public bool[] DryBeds { get; private set; }
+
+        /// <summary>Streams that vanish on this grid, with the cells they vanish and come back up in.</summary>
+        public List<(SunkenStream Stream, int Hole, int Spring)> Swallowed { get; } = new List<(SunkenStream Stream, int Hole, int Spring)>();
 
         /// <summary>Vanilla rainfall, 0 to 255.</summary>
         public byte[] Rain { get; }
@@ -375,7 +385,8 @@ namespace RealisticRivers.Planner
         /// Optional drainage flowing into the grid from beyond it (see <see cref="IUpstreamGround"/>). Each is added, weighted
         /// by the rain there, to the cell near its crossing that leads into the grid (see <see cref="InflowCell"/>).
         /// </param>
-        public void Route(bool edgesAreOutlets, double minOutletKm2, int seed, IReadOnlyList<Landscape.UpstreamInflow.Entry> inflows = null)
+        /// <param name="sunken">Optional streams that vanish underground (see <see cref="Sink"/>).</param>
+        public void Route(bool edgesAreOutlets, double minOutletKm2, int seed, IReadOnlyList<Landscape.UpstreamInflow.Entry> inflows = null, IReadOnlyList<SunkenStream> sunken = null)
         {
             Outlets = LargeWater(minOutletKm2);
             for (int i = 0; i < Outlets.Length; i++)
@@ -409,8 +420,244 @@ namespace RealisticRivers.Planner
                 }
             }
 
-            DrainageKm2 = FlowRouting.Accumulate(receivers, order, area);
-            WetDrainageKm2 = FlowRouting.Accumulate(receivers, order, wetArea);
+            int[] drains = receivers;
+            if (sunken != null && sunken.Count > 0)
+            {
+                drains = Sink(sunken, FlowRouting.Accumulate(receivers, order, area));
+            }
+
+            DrainageKm2 = FlowRouting.Accumulate(drains, order, area);
+            WetDrainageKm2 = FlowRouting.Accumulate(drains, order, wetArea);
+        }
+
+        /// <summary>Farthest, in cells, the cell a stream vanishes in may lie from its swallow hole, and the one it returns in from its spring.</summary>
+        private const double SwallowReach = 2.5;
+
+        /// <summary>
+        /// Largest basin, in km², a stream at a swallow hole may have here and still vanish: this grid can lay the divides
+        /// of gentle land elsewhere than the land's own tile did.
+        /// </summary>
+        private const double MostSwallowedKm2 = 1.6 * Landscape.SinkingStreams.MaxAreaKm2;
+
+        /// <summary>Most cells a dry valley is followed from its swallow hole to its spring.</summary>
+        private const int MaxDryCells = 48;
+
+        /// <summary>
+        /// Ends each vanishing stream at its swallow hole and starts it again at its spring: the cell of the stream's
+        /// course nearest the hole becomes an outlet at the hole's middle, and the water that reaches it is handed to the
+        /// cell nearest the spring farther down the same course. Where the grid
+        /// has no stream of a fitting size at the hole, nothing changes.
+        /// </summary>
+        /// <param name="area">Drainage of each cell before any stream vanishes, in km².</param>
+        /// <returns>The cell each cell's water goes to, underground stretches included.</returns>
+        private int[] Sink(IReadOnlyList<SunkenStream> sunken, double[] area)
+        {
+            var drains = (int[])Receivers.Clone();
+            DryBeds = new bool[Receivers.Length];
+            foreach (SunkenStream stream in sunken)
+            {
+                int hole = NearestCell(stream, area);
+                if (hole < 0 || DryBeds[hole])
+                {
+                    continue;
+                }
+
+                var bed = new List<int>();
+                int spring = -1;
+                int asFar = -1;
+                double nearest = SwallowReach * CellSize;
+                double away = Math.Sqrt(Math.Pow(stream.SpringX - stream.X, 2) + Math.Pow(stream.SpringZ - stream.Z, 2));
+                int cell = Receivers[hole];
+                for (int step = 0; step < MaxDryCells && cell != FlowRouting.NoReceiver && !Sea[cell] && !Sinks[cell]; step++)
+                {
+                    double distance = DistanceTo(cell, stream.SpringX, stream.SpringZ);
+                    if (distance < nearest)
+                    {
+                        nearest = distance;
+                        spring = bed.Count;
+                    }
+
+                    if (asFar < 0 && DistanceTo(cell, stream.X, stream.Z) >= away)
+                    {
+                        asFar = bed.Count;
+                    }
+
+                    bed.Add(cell);
+                    cell = Receivers[cell];
+                }
+
+                bool atSpring = spring >= 2;
+                if (!atSpring)
+                {
+                    // The grid's course leaves the valley another way: the water returns as far down that way instead.
+                    spring = asFar >= 2 ? asFar : bed.Count - 1;
+                }
+
+                if (spring < 2)
+                {
+                    continue;
+                }
+
+                // The bed leaks: what the dry valley's sides shed joins the stream underground instead of gathering into a
+                // river of its own, down to where a side stream too large to lose comes in.
+                int back = bed[spring];
+                bool leaks = true;
+                for (int k = 0; k < spring; k++)
+                {
+                    DryBeds[bed[k]] = true;
+                    leaks &= LargestSideStream(bed[k], k == 0 ? hole : bed[k - 1], area) < Landscape.SinkingStreams.SideStreamKm2;
+                    if (leaks)
+                    {
+                        drains[bed[k]] = back;
+                    }
+                }
+
+                drains[hole] = back;
+                Receivers[hole] = FlowRouting.NoReceiver;
+                Outlets[hole] = true;
+                Sinks[hole] = true;
+                AnchorX[hole] = (float)stream.X;
+                AnchorZ[hole] = (float)stream.Z;
+                if (atSpring)
+                {
+                    AnchorX[back] = (float)stream.SpringX;
+                    AnchorZ[back] = (float)stream.SpringZ;
+                }
+
+                Swallowed.Add((stream, hole, back));
+            }
+
+            return drains;
+        }
+
+        /// <summary>Largest drainage, in km², among the cells that drain into a cell, but for the one its own valley comes from.</summary>
+        private double LargestSideStream(int cell, int from, double[] area)
+        {
+            double largest = 0;
+            for (int z = Math.Max(0, cell / Width - 1); z <= Math.Min(Height - 1, cell / Width + 1); z++)
+            {
+                for (int x = Math.Max(0, cell % Width - 1); x <= Math.Min(Width - 1, cell % Width + 1); x++)
+                {
+                    int side = z * Width + x;
+                    if (side != from && Receivers[side] == cell)
+                    {
+                        largest = Math.Max(largest, area[side]);
+                    }
+                }
+            }
+
+            return largest;
+        }
+
+        /// <summary>The cell nearest a swallow hole among those a stream of its size runs through, or -1.</summary>
+        private int NearestCell(SunkenStream stream, double[] area)
+        {
+            int middle = CellAt(stream.X, stream.Z);
+            if (middle < 0)
+            {
+                return -1;
+            }
+
+            int best = -1;
+            double nearest = SwallowReach * CellSize;
+            int reach = (int)Math.Ceiling(SwallowReach);
+            for (int z = Math.Max(1, middle / Width - reach); z <= Math.Min(Height - 2, middle / Width + reach); z++)
+            {
+                for (int x = Math.Max(1, middle % Width - reach); x <= Math.Min(Width - 2, middle % Width + reach); x++)
+                {
+                    int cell = z * Width + x;
+                    double distance = DistanceTo(cell, stream.X, stream.Z);
+                    if (distance < nearest && !Outlets[cell] && Receivers[cell] != FlowRouting.NoReceiver
+                        && area[cell] >= 0.4 * stream.AreaKm2 && area[cell] <= MostSwallowedKm2)
+                    {
+                        nearest = distance;
+                        best = cell;
+                    }
+                }
+            }
+
+            return best;
+        }
+
+        private double DistanceTo(int cell, double x, double z)
+        {
+            double dx = AnchorX[cell] - x;
+            double dz = AnchorZ[cell] - z;
+            return Math.Sqrt(dx * dx + dz * dz);
+        }
+
+        /// <summary>
+        /// Fits the cells where streams start (see <see cref="ChannelHeads"/>) to the streams that vanish: a dry valley's
+        /// bed leaks, so what little drains into it starts no stream, and where a stream vanishes one starts again at its
+        /// spring, however small. On rock that leaks (<see cref="ISinkingGround.Leaks"/>) streams start only from basins
+        /// of <see cref="LeakyHeadKm2"/>, the size from which the land has valleys for them.
+        /// </summary>
+        public void MatchHeads(bool[] heads, double minKm2, ISinkingGround ground)
+        {
+            for (int cell = 0; cell < heads.Length; cell++)
+            {
+                if (heads[cell] && DrainageKm2[cell] < LeakyHeadKm2)
+                {
+                    (int x, int z) = SamplePoint(cell % Width, cell / Width);
+                    heads[cell] = !ground.Leaks(x, z);
+                }
+            }
+
+            if (Swallowed.Count == 0)
+            {
+                return;
+            }
+
+            var river = new bool[heads.Length];
+            void Follow(int cell)
+            {
+                while (cell != FlowRouting.NoReceiver && !river[cell])
+                {
+                    river[cell] = true;
+                    cell = Receivers[cell];
+                }
+            }
+
+            for (int cell = 0; cell < heads.Length; cell++)
+            {
+                heads[cell] &= !DryBeds[cell];
+                if (heads[cell] || WetDrainageKm2[cell] >= minKm2)
+                {
+                    Follow(cell);
+                }
+            }
+
+            // A spring's stream may vanish again farther down, so go round until nothing changes.
+            for (bool changed = true; changed;)
+            {
+                changed = false;
+                foreach ((_, int hole, int spring) in Swallowed)
+                {
+                    if (river[hole] && !heads[spring])
+                    {
+                        heads[spring] = true;
+                        Follow(spring);
+                        changed = true;
+                    }
+                }
+            }
+        }
+
+        /// <summary>Least basin, in km², from which a stream starts on rock that leaks (see <see cref="MatchHeads"/>).</summary>
+        public const double LeakyHeadKm2 = 1.2 * Landscape.ValleyNetwork.MinAreaKm2;
+
+        /// <summary>Whether a river that ends at a block position has fallen into a swallow hole.</summary>
+        public bool EndsUnderground(double x, double z)
+        {
+            foreach ((SunkenStream stream, _, _) in Swallowed)
+            {
+                if (Math.Abs(stream.X - x) < CellSize && Math.Abs(stream.Z - z) < CellSize)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         /// <summary>

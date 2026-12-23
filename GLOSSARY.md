@@ -49,6 +49,18 @@ _Avoid_: beach (only one kind of shore), coastline (the water line itself, befor
 **Exposure**:
 How open the sea before a shore is to the waves, 0 to 1 (`Shores.ExposureAt`): from the fetch: how far the sea runs from the shore in each direction before meeting land (up to 3 km, or to deep open sea). Strong on headlands and open coasts, weak in bays and straits.
 
+**Limestone country** (karst):
+Patches of **own land** whose rock dissolves in rain (`Landscape/Karst.cs`): laid as limestone, with sinkholes, wide hollows, **swallow holes** and **springs**, and in warm climates limestone towers. Laid over the land as chunks are filled; rivers are planned knowing the swallow holes but not the scattered sinkholes and towers, which keep off streams. Worlds locked before 0.9.52 have none.
+_Avoid_: limestone (alone: the game has limestone layers elsewhere too)
+
+**Swallow hole**:
+A bowl on a stream's own bed in **limestone country** where the stream vanishes underground (`Landscape/SinkingStreams.cs`), with a steep wall across the end of its valley. The valley below, down to the **spring**, is dry.
+_Avoid_: sinkhole (those take no stream), pit
+
+**Spring**:
+Where the water of a **swallow hole** comes back up, farther down the same valley. In the river plan the water is carried there, so the river below has its whole basin.
+_Avoid_: source (any river's start)
+
 **Stretch**:
 How **own land**'s simulated heights are raised before they are fitted to the world (`Landscape/Relief.cs`): low ground keeps about its height, higher ground is raised more and more, so hills and ranges stand tall while coasts and valley floors stay low. Worlds locked before 0.9.24 have none.
 _Avoid_: exaggeration, vertical scale (that is the world height / 256 factor applied after it)

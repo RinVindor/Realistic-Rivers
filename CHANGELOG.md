@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.52
+- Limestone country (karst) on the mod's own terrain, in patches on coastal plains, old continental interiors and folded ranges where the climate is not dry. Needs a new world; worlds whose river settings were locked before 0.9.52 keep their land and rivers (`KarstLandforms`, settings version 58; built land is unchanged, so no land cache letter).
+  - Its rock is laid as limestone down to 48 blocks, whatever rock layer the game has there.
+  - Sinkholes: bowls 4 to 16 blocks deep and up to about 90 across, in clusters, some with a rocky rim and some holding a pond; and wider, shallow hollows where many have run together. All have sloping sides and keep off streams, lakes, volcanoes and scarps.
+  - Sinking streams: some streams draining 0.9 to 5 km² fall into a swallow hole at the end of their valley. The valley below is dry for a few hundred blocks to about 2 km, and the water comes back up at a spring farther down. Where the river plan runs a stream past a swallow hole instead of into it, the hole stands as a dry hollow.
+  - Few small streams: on limestone, rivers start only from basins of 0.3 km² or more.
+  - Limestone towers 10 to 40 blocks high (in a world 256 high) in crowds where it is warm, from about 15 °C at sea level; also in shallow sea. Rounder cones on higher ground.
+  - `/realisticrivers goto sinkhole|tower|swallowhole|spring` finds the nearest of each, and `/realisticrivers here` says whether you are in limestone country and on which of its landforms.
+
 ## 0.9.51
 - Rivers no longer cut through high lakes far below their surface. Where the ocean map reached in under high land, the river planner took that land for sea and did not see the lake on it, so rivers were planned along the lake's floor (68 blocks under the surface in one world). Strips of filled land then lined each river through the lake, and a deep dry pit or gorge led out of it. Land above the sea now never counts as sea, so rivers cross such lakes at their surface. As a safeguard, a river that still ends up under a lake leaves the lake alone, and a channel that clips a higher lake's edge no longer leaves lake water hanging over it. Needs a new world; worlds whose river settings were locked before 0.9.51 keep their rivers (`WholeLakes`, settings version 57).
 

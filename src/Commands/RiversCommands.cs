@@ -79,7 +79,7 @@ namespace RealisticRivers.Commands
                     .HandleWith(OnMouth)
                 .EndSubCommand()
                 .BeginSubCommand("goto")
-                    .WithDescription("Teleports you to the nearest mountain summit, plateau, valley floor or fjord shore around you, or (on worlds with coasts shaped by waves) the nearest beach, sea cliff, barrier island, lagoon or estuary, or the shore of the nearest lake above sea level, or (on worlds with volcanoes) the nearest volcano, caldera or cinder cone field, or (on worlds with glacial landforms) the nearest cirque, hanging valley, moraine, drumlin or esker, or (on worlds with them) the nearest mesa, butte, canyon, dune, playa, salt lake, fault scarp, cuesta or escarpment, searching out to this many km (the land there is built first, a few seconds for each new 16 km tile)")
+                    .WithDescription("Teleports you to the nearest mountain summit, plateau, valley floor or fjord shore around you, or (on worlds with coasts shaped by waves) the nearest beach, sea cliff, barrier island, lagoon or estuary, or the shore of the nearest lake above sea level, or (on worlds with volcanoes) the nearest volcano, caldera or cinder cone field, or (on worlds with glacial landforms) the nearest cirque, hanging valley, moraine, drumlin or esker, or (on worlds with them) the nearest mesa, butte, canyon, dune, playa, salt lake, fault scarp, cuesta or escarpment, or (on worlds with limestone country) the nearest sinkhole, limestone tower, swallow hole or spring, searching out to this many km (the land there is built first, a few seconds for each new 16 km tile)")
                     .RequiresPlayer()
                     .WithArgs(parsers.WordRange("kind", GotoKinds), parsers.OptionalInt("radiusKm", 4))
                     .HandleWith(OnGoto)
@@ -335,6 +335,20 @@ namespace RealisticRivers.Commands
                     : "River sediment: none laid here.");
             }
 
+            if (planner.Ground is RealisticRivers.Terrain.OwnLandGround soluble && soluble.Land.Karst != null)
+            {
+                double limestone = soluble.Land.Karst.LimestoneAt(pos.X, pos.Z);
+                string part = soluble.Land.Karst.At(pos.X, pos.Z, true).Kind switch
+                {
+                    RealisticRivers.Landscape.Karst.Kind.Sinkhole => "; you are in a sinkhole",
+                    RealisticRivers.Landscape.Karst.Kind.Hollow => "; you are in a wide hollow of sinkholes run together",
+                    RealisticRivers.Landscape.Karst.Kind.Tower => "; you are on a limestone tower",
+                    RealisticRivers.Landscape.Karst.Kind.SwallowHole => "; you are in a swallow hole, made for a stream to vanish into",
+                    _ => string.Empty,
+                };
+                report.AppendLine(limestone > RealisticRivers.Landscape.Karst.RockShare ? $"Limestone country{part}." : "No limestone country here.");
+            }
+
             int[] rocks = planner.Rocks.RockColumn(noise, pos.X, pos.Z, eroded);
             int rockY = actualRockY >= 0 && actualRockY < rocks.Length ? actualRockY : eroded;
             string predictedRock = RockSampler.RockName(api.World, rocks[Math.Clamp(rockY, 0, rocks.Length - 1)]);
@@ -442,11 +456,14 @@ namespace RealisticRivers.Commands
             ["escarpment"] = RealisticRivers.Landscape.Scarps.Kind.Escarpment,
         };
 
+        /// <summary>Limestone landforms <c>goto</c> finds on worlds with them (see <see cref="RealisticRivers.Landscape.Karst"/>).</summary>
+        private static readonly string[] KarstKinds = { "sinkhole", "tower", "swallowhole", "spring" };
+
         /// <summary>Volcano kinds <c>goto</c> finds on worlds with volcanoes: any volcano, a caldera, or a cinder cone field.</summary>
         private static readonly string[] VolcanoKinds = { "volcano", "caldera", "cinder" };
 
         /// <summary>Kinds of place <c>goto</c> takes you to (declared after the shore kinds it lists, which must exist first).</summary>
-        private static readonly string[] GotoKinds = LandformSearch.Names.Concat(ShoreKinds.Keys).Append("lake").Concat(VolcanoKinds).Concat(GlacialKinds.Keys).Concat(AridKinds).Concat(ScarpKinds.Keys).ToArray();
+        private static readonly string[] GotoKinds = LandformSearch.Names.Concat(ShoreKinds.Keys).Append("lake").Concat(VolcanoKinds).Concat(GlacialKinds.Keys).Concat(AridKinds).Concat(ScarpKinds.Keys).Concat(KarstKinds).ToArray();
 
         /// <summary>Most coastal points a shore search looks at closely before giving up.</summary>
         private const int ShoreChecks = 400;
@@ -843,6 +860,121 @@ namespace RealisticRivers.Commands
         }
 
         /// <summary>
+        /// Takes you beside the nearest sinkhole or limestone tower, or beside the nearest swallow hole a planned river
+        /// vanishes into, or its spring. Only the land looked at is built; for swallow holes and springs the rivers of
+        /// each tile looked at are planned too, nearest tile first.
+        /// </summary>
+        private TextCommandResult GotoKarst(TextCommandCallingArgs args, IServerPlayer player, string kindName)
+        {
+            if (planner.Ground is not RealisticRivers.Terrain.OwnLandGround own || own.Land.Karst == null)
+            {
+                return TextCommandResult.Error("This world's land has no limestone country: it needs the mod's own terrain on worlds whose river settings were locked from 0.9.52 on.");
+            }
+
+            int radius = Math.Clamp((int)args[1], 1, 16) * 1000;
+            int groupId = args.Caller.FromChatGroupId;
+            BlockPos pos = args.Caller.Pos.AsBlockPos;
+            string label = kindName == "swallowhole" ? "swallow hole" : kindName == "tower" ? "limestone tower" : kindName;
+            Vec3d target = null;
+            planner.RunInBackground(() =>
+            {
+                (double x, double z, string what)? found = kindName is "sinkhole" or "tower"
+                    ? BesideLandform(own.Land.Karst, kindName == "tower" ? RealisticRivers.Landscape.Karst.Kind.Tower : RealisticRivers.Landscape.Karst.Kind.Sinkhole, pos, radius)
+                    : BesideSunkenRiver(kindName == "spring", pos, radius);
+                if (found == null)
+                {
+                    return $"No {label} found within {radius / 1000} km of you; try a larger radius (up to 16). Limestone country lies in patches on coastal plains, old continental interiors and folded ranges where the climate is not dry; towers stand only where it is about {RealisticRivers.Landscape.Karst.TowerTemperature + 1:0} °C or warmer at sea level.";
+                }
+
+                int x = (int)Math.Round(found.Value.x);
+                int z = (int)Math.Round(found.Value.z);
+                GroundColumn column = own.At(x, z);
+                int top = Math.Max(Math.Max(own.ShoreHeight(x, z), column.LakeTop), own.SeaLevel - 1);
+                target = new Vec3d(x + 0.5, top + 2, z + 0.5);
+                double distance = Math.Sqrt((double)(x - pos.X) * (x - pos.X) + (double)(z - pos.Z) * (z - pos.Z));
+                return $"Teleporting {distance / 1000:0.#} km to {found.Value.what}, at x {x}, z {z}, ground y {top}. If the land there is not generated yet it is made as it loads.";
+            }, message =>
+            {
+                Reply(player, groupId, message);
+                if (target != null)
+                {
+                    player.Entity.TeleportTo(target);
+                }
+            });
+
+            return TextCommandResult.Success($"Looking for a {label} within {radius / 1000} km; this can take a minute.");
+        }
+
+        /// <summary>A place just outside the nearest sinkhole or tower, and what it is, or null.</summary>
+        private static (double X, double Z, string What)? BesideLandform(RealisticRivers.Landscape.Karst karst, RealisticRivers.Landscape.Karst.Kind kind, BlockPos pos, int radius)
+        {
+            (double X, double Z, double Radius, double Size)? site = karst.Nearest(kind, pos.X, pos.Z, radius);
+            if (site == null)
+            {
+                return null;
+            }
+
+            string size = kind == RealisticRivers.Landscape.Karst.Kind.Tower ? $"a limestone tower about {site.Value.Size:0} blocks high" : $"a sinkhole about {site.Value.Size:0} blocks deep";
+            return (site.Value.X + 1.4 * site.Value.Radius, site.Value.Z, $"{size} and up to {2 * site.Value.Radius:0} across (its middle is {1.4 * site.Value.Radius:0} blocks west)");
+        }
+
+        /// <summary>A place beside the nearest swallow hole a planned river ends in, or beside its spring, and what it is, or null.</summary>
+        private (double X, double Z, string What)? BesideSunkenRiver(bool atSpring, BlockPos pos, int radius)
+        {
+            const int BesideSpring = 12;
+            int size = planner.World.TileSize;
+            var tiles = new List<(double Distance, int X, int Z)>();
+            for (int tz = (int)Math.Floor((pos.Z - radius) / (double)size); tz <= (int)Math.Floor((pos.Z + radius) / (double)size); tz++)
+            {
+                for (int tx = (int)Math.Floor((pos.X - radius) / (double)size); tx <= (int)Math.Floor((pos.X + radius) / (double)size); tx++)
+                {
+                    double dx = Math.Max(0, Math.Max(tx * (double)size - pos.X, pos.X - (tx + 1) * (double)size));
+                    double dz = Math.Max(0, Math.Max(tz * (double)size - pos.Z, pos.Z - (tz + 1) * (double)size));
+                    if (tx >= 0 && tz >= 0 && dx * dx + dz * dz <= (double)radius * radius)
+                    {
+                        tiles.Add((Math.Sqrt(dx * dx + dz * dz), tx, tz));
+                    }
+                }
+            }
+
+            tiles.Sort();
+            (double X, double Z, string What)? best = null;
+            double nearest = radius;
+            foreach ((double distance, int tx, int tz) in tiles)
+            {
+                if (distance >= nearest)
+                {
+                    break;
+                }
+
+                PlanningGrid grid = planner.Tiles.Get(tx, tz).Grid;
+                foreach ((SunkenStream stream, int hole, int spring) in grid.Swallowed)
+                {
+                    // Tiles plan a margin around them: those there belong to the next tile's plan.
+                    double x = atSpring ? grid.AnchorX[spring] : stream.X;
+                    double z = atSpring ? grid.AnchorZ[spring] : stream.Z;
+                    double away = Math.Sqrt((x - pos.X) * (x - pos.X) + (z - pos.Z) * (z - pos.Z));
+                    if (away >= nearest || Math.Floor(stream.X / size) != tx || Math.Floor(stream.Z / size) != tz)
+                    {
+                        continue;
+                    }
+
+                    nearest = away;
+
+                    // The dry valley's end of the hole, towards the spring.
+                    double toX = grid.AnchorX[spring] - stream.X;
+                    double toZ = grid.AnchorZ[spring] - stream.Z;
+                    double beside = 1.1 * RealisticRivers.Landscape.Karst.WidestSwallow / Math.Max(1, Math.Sqrt(toX * toX + toZ * toZ));
+                    best = atSpring
+                        ? (x + BesideSpring, z, $"a spring, where the stream that vanishes at x {stream.X:0}, z {stream.Z:0} comes back up")
+                        : (x + beside * toX, z + beside * toZ, $"a swallow hole a stream draining {grid.DrainageKm2[hole]:0.#} km² vanishes into (it comes back up at x {grid.AnchorX[spring]:0}, z {grid.AnchorZ[spring]:0})");
+                }
+            }
+
+            return best;
+        }
+
+        /// <summary>
         /// Finds the nearest scarp of a kind whose face stands in the land as built, and takes you to the foot of its
         /// highest part. Scarps are known without building the land; only the land beside the ones looked at is built.
         /// </summary>
@@ -1104,6 +1236,11 @@ namespace RealisticRivers.Commands
             if (ScarpKinds.TryGetValue(kindName, out RealisticRivers.Landscape.Scarps.Kind scarpKind))
             {
                 return GotoScarp(args, player, kindName, scarpKind);
+            }
+
+            if (KarstKinds.Contains(kindName))
+            {
+                return GotoKarst(args, player, kindName);
             }
 
             var kind = (LandformSearch.Kind)Array.IndexOf(LandformSearch.Names, kindName);

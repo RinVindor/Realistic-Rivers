@@ -76,7 +76,8 @@ namespace RealisticRivers.Planner
                 inflow = upstream.FindInflow(originX, originZ, originX + width * cell, originZ + height * cell, threads, cancel);
             }
 
-            grid.Route(true, OutletKm2(world), seed, inflow);
+            List<SunkenStream> sunken = ground is ISinkingGround sinking ? sinking.SunkenStreams(originX, originZ, endX, endZ) : null;
+            grid.Route(true, OutletKm2(world), seed, inflow, sunken);
             cancel.ThrowIfCancellationRequested();
 
             var points = new RiverTileBuilder();
@@ -93,11 +94,16 @@ namespace RealisticRivers.Planner
         private static void PlanRivers(IGround ground, WorldRiverSettings world, int seed, PlanningGrid grid, int tileOriginX, int tileOriginZ, int tileSize, RiverTileBuilder points, int threads, CancellationToken cancel)
         {
             bool[] heads = world.HillStreams ? ChannelHeads.Find(grid.Width, grid.Heights, grid.Receivers, grid.WetDrainageKm2, grid.Outlets, grid.CellSize, world.HollowHeads) : null;
+            if (heads != null && ground is ISinkingGround sinking)
+            {
+                grid.MatchHeads(heads, world.MinDrainageKm2, sinking);
+            }
+
             List<RiverChain> chains = RiverNetwork.ExtractChains(grid.Receivers, grid.Outlets, grid.WetDrainageKm2, world.MinDrainageKm2, heads);
             foreach (RiverChain chain in chains)
             {
-                // A river ending in a closed basin ends on its floor or in its salt lake: no mouth is pushed on into open
-                // water and no delta is laid, as there is no sea to build them into.
+                // A river ending in a closed basin ends on its floor or in its salt lake, or in a swallow hole: no
+                // mouth is pushed on into open water and no delta is laid, as there is no sea to build them into.
                 if (chain.EndsInWater && grid.Sinks[chain.Cells[chain.Cells.Count - 1]])
                 {
                     chain.EndsInWater = false;

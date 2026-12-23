@@ -396,6 +396,52 @@ namespace RealisticRivers.Landscape
         }
 
         /// <summary>
+        /// The block position whose land is read at a place on the tiles' grid (see <see cref="Warped"/>), away from
+        /// scarps, whose own drawing together is left out.
+        /// </summary>
+        public (double X, double Z) BlockFor(double gridX, double gridZ)
+        {
+            double x = gridX;
+            double z = gridZ;
+            for (int round = 0; round < 12; round++)
+            {
+                (double bentX, double bentZ) = Bent(x, z);
+                x += gridX - bentX;
+                z += gridZ - bentZ;
+            }
+
+            return (x, z);
+        }
+
+        /// <summary>
+        /// A tile's streams that vanish underground (see <see cref="SinkingStreams"/>), with the grid positions of their
+        /// cells through <paramref name="place"/>.
+        /// </summary>
+        /// <param name="limestone">How much of the rock at a position is limestone, 0 to 1.</param>
+        /// <param name="allowed">Whether a swallow hole may open at a position.</param>
+        /// <param name="place">Turns a cell of a course into its position on the tiles' grid.</param>
+        public System.Collections.Generic.List<SinkingStreams.Course> SinkingIn(int tileX, int tileZ, Func<double, double, double> limestone, Func<double, double, bool> allowed, out Func<int, (double X, double Z)> place)
+        {
+            Grid g = TileAt(tileX, tileZ);
+            (double X, double Z) At(int cell)
+            {
+                return (g.OriginX + cell % g.Size * TileCell, g.OriginZ + cell / g.Size * TileCell);
+            }
+
+            place = At;
+            var outlet = new bool[g.Heights.Length];
+            for (int i = 0; i < outlet.Length; i++)
+            {
+                outlet[i] = g.Heights[i] <= SeaFloor + 0.01f || (g.Fjords != null && g.Fjords[i] > 0) || (g.Basins != null && g.Basins[i] >= (float)Landscape.Basins.Part.Playa);
+            }
+
+            int margin = TileBlend / 2 + 2;
+            int salt = unchecked(seed + 1671 + tileX * 7919 + tileZ * 104729);
+            return SinkingStreams.Find(g.Size, TileCell, g.Heights, g.Filled, outlet, TileHalo + margin, TileHalo + TileCore - margin,
+                i => limestone(At(i).X, At(i).Z), i => allowed(At(i).X, At(i).Z), salt);
+        }
+
+        /// <summary>
         /// The stream nearest a block position among those whose shaped valleys reach it (see
         /// <see cref="ValleyNetwork.Nearest"/>): distance from its line in blocks and its drainage area in km², or
         /// (<see cref="double.MaxValue"/>, 0) where none does or valleys are not shaped. Read from every tile that

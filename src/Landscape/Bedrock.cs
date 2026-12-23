@@ -161,6 +161,19 @@ namespace RealisticRivers.Landscape
             return Math.Clamp(layered, 0, 1);
         }
 
+        /// <summary>
+        /// How much of the rock at a position was laid down on shallow shelves and platforms, 0 to 1, and so may be
+        /// limestone (see <see cref="Karst"/>): the cover of cratons, coastal plains and their shelves, and folded belts,
+        /// which are old shelves pushed together; little of a rift's fill, and none of ranges' cores, bare shield rock or
+        /// oceanic crust.
+        /// </summary>
+        public double ShelfRockAt(double x, double z)
+        {
+            Setting s = SettingAt(x, z);
+            double shield = Smooth((ValueNoise.Sample(seed + 503, x, z, 0.7 * plates.Spacing) - 0.45) / 0.2);
+            return Math.Clamp(s.Craton * (1 - shield) + 0.9 * s.Coastal + 0.8 * s.Flank + 0.2 * s.Rift, 0, 1);
+        }
+
         /// <summary>A few words on the rock at a position, for reports: its main kind and its erodibility.</summary>
         public string Describe(double x, double z)
         {

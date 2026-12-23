@@ -11,7 +11,7 @@ namespace RealisticRivers.Terrain
     /// terrain filler (<see cref="OwnTerrainSystem"/>) builds its chunks from the same <see cref="Land"/>. Own land has
     /// its valleys already, so it is not eroded.
     /// </summary>
-    public sealed class OwnLandGround : IGround, IUpstreamGround, IShoreGround, IDisposable
+    public sealed class OwnLandGround : IGround, IUpstreamGround, IShoreGround, ISinkingGround, IDisposable
     {
         private readonly TerrainSampler sampler;
         private readonly ThreadLocal<WorldgenNoiseSet> noiseSets;
@@ -86,6 +86,25 @@ namespace RealisticRivers.Terrain
             // The wide layer is smooth at its own cell size and the same whichever tile asks.
             Landscape.LandscapeWorld world = Land.World;
             return Landscape.UpstreamInflow.Find(world.WideAt, Landscape.LandscapeWorld.WideCell, originX, originZ, endX, endZ, threads, cancel);
+        }
+
+        public System.Collections.Generic.List<SunkenStream> SunkenStreams(int minX, int minZ, int maxX, int maxZ)
+        {
+            var result = new System.Collections.Generic.List<SunkenStream>();
+            if (Land.Karst != null)
+            {
+                foreach (Landscape.Karst.Swallow swallow in Land.Karst.SwallowsWithin(minX, minZ, maxX, maxZ))
+                {
+                    result.Add(new SunkenStream(swallow.X, swallow.Z, swallow.SpringX, swallow.SpringZ, swallow.AreaKm2));
+                }
+            }
+
+            return result;
+        }
+
+        public bool Leaks(int x, int z)
+        {
+            return Land.Karst != null && Land.Karst.LimestoneAt(x, z) > Landscape.Karst.RockShare;
         }
 
         public bool StaysWet(int groundY, int rain)

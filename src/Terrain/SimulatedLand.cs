@@ -11,7 +11,7 @@ namespace RealisticRivers.Terrain
     /// The mod's own land for the terrain filler: the simulated landscape (<see cref="LandscapeWorld"/>) with the sea
     /// taken from the game's ocean map (made from the plates on worlds that use <see cref="Continents"/>), fitted to the world's height, with a little block-scale roughness on top.
     /// </summary>
-    public sealed class SimulatedLand : IDisposable
+    public sealed class SimulatedLand : IDisposable, Karst.IKarstGround
     {
         /// <summary>Ocean depth, in blocks as the game scales its ocean map, above which the simulation treats a place as open sea.</summary>
         public const double SeaDepthBlocks = 6;
@@ -91,8 +91,12 @@ namespace RealisticRivers.Terrain
         /// <see cref="Planner.WorldRiverSettings.Escarpments"/>).
         /// </param>
         /// <param name="confinedHangs">Hanging valleys stay inside their ridges (see <see cref="Planner.WorldRiverSettings.ConfinedHangs"/>).</param>
+        /// <param name="limestone">
+        /// With <paramref name="plateRock"/>, limestone country has sinkholes, towers and streams that vanish underground
+        /// (see <see cref="Planner.WorldRiverSettings.KarstLandforms"/>).
+        /// </param>
         /// <param name="spareLowland">With <paramref name="fjords"/>, glaciers leave cold lowland standing (see <see cref="Planner.WorldRiverSettings.SpareLowland"/>).</param>
-        public SimulatedLand(VanillaWorldgenSettings settings, int pace, bool oceanCoasts, bool valleyFloors = false, bool plateRock = false, bool fjords = false, bool tallLand = false, bool sediment = false, bool waveCoasts = false, bool wavyCoasts = false, bool lakes = false, int widePace = 1, bool deepWater = false, double volcanoAmount = 0, bool lakeBowls = false, bool glacialForms = false, bool aridForms = false, bool scarps = false, bool confinedHangs = false, bool spareLowland = false)
+        public SimulatedLand(VanillaWorldgenSettings settings, int pace, bool oceanCoasts, bool valleyFloors = false, bool plateRock = false, bool fjords = false, bool tallLand = false, bool sediment = false, bool waveCoasts = false, bool wavyCoasts = false, bool lakes = false, int widePace = 1, bool deepWater = false, double volcanoAmount = 0, bool lakeBowls = false, bool glacialForms = false, bool aridForms = false, bool scarps = false, bool confinedHangs = false, bool spareLowland = false, bool limestone = false)
         {
             this.wavyCoasts = wavyCoasts;
             this.tallLand = tallLand;
@@ -132,7 +136,15 @@ namespace RealisticRivers.Terrain
             {
                 Volcanoes = new Volcanoes(settings.Seed, plateOceans, verticalScale, volcanoAmount, VolcanoSiteAllowed);
             }
+
+            if (limestone && bedrock != null && World.Valleys)
+            {
+                Karst = new Karst(settings.Seed, bedrock, aridity, SeaLevelTemperature, verticalScale, this);
+            }
         }
+
+        /// <summary>Limestone country's landforms (sinkholes, towers, sinking streams), or null on worlds without them.</summary>
+        public Karst Karst { get; }
 
         /// <summary>Dry land's landforms (stepped rock, dunes, closed basins' floors), or null on worlds without them.</summary>
         public DryLand Dry { get; }
@@ -221,7 +233,10 @@ namespace RealisticRivers.Terrain
         /// <param name="x">Block x.</param>
         /// <param name="z">Block z.</param>
         /// <param name="oceanBlocks">The game's ocean value at the column, scaled to blocks as the game scales it.</param>
-        /// <param name="shores">Whether the waves shape the coast (see <see cref="Shores"/>), where the world has them.</param>
+        /// <param name="shores">
+        /// Whether what is laid over the planned land is included: the waves' coasts (see <see cref="Shores"/>), and
+        /// limestone country's sinkholes and towers (see <see cref="Karst"/>), where the world has them.
+        /// </param>
         public int HeightAt(int x, int z, double oceanBlocks, bool shores = true)
         {
             return Column(x, z, oceanBlocks, shores).Ground;
@@ -236,7 +251,10 @@ namespace RealisticRivers.Terrain
         /// <param name="x">Block x.</param>
         /// <param name="z">Block z.</param>
         /// <param name="oceanBlocks">The game's ocean value at the column, scaled to blocks as the game scales it.</param>
-        /// <param name="shores">Whether the waves shape the coast (see <see cref="Shores"/>), where the world has them.</param>
+        /// <param name="shores">
+        /// Whether what is laid over the planned land is included: the waves' coasts (see <see cref="Shores"/>), and
+        /// limestone country's sinkholes and towers (see <see cref="Karst"/>), where the world has them.
+        /// </param>
         public (int Ground, int LakeTop, bool SeaWater, Shores.Material Shore) Column(int x, int z, double oceanBlocks, bool shores = true)
         {
             Built built = Build(x, z, oceanBlocks, shores, true);
@@ -248,7 +266,10 @@ namespace RealisticRivers.Terrain
         /// rock of its top blocks, if a volcano stands there (see <see cref="Landscape.Volcanoes"/>; loose cinder on young
         /// cinder cones is laid as shingle), and what dry land made of it (salt lakes, layered rock, closed basins).
         /// </summary>
-        /// <param name="shores">Whether the waves shape the coast (see <see cref="Shores"/>), where the world has them.</param>
+        /// <param name="shores">
+        /// Whether what is laid over the planned land is included: the waves' coasts (see <see cref="Shores"/>), and
+        /// limestone country's sinkholes and towers (see <see cref="Karst"/>), where the world has them.
+        /// </param>
         public Built Read(int x, int z, double oceanBlocks, bool shores = true)
         {
             return Build(x, z, oceanBlocks, shores, true);
@@ -293,6 +314,12 @@ namespace RealisticRivers.Terrain
 
             /// <summary>How deep, in blocks, the column's rock is laid in the layers of <see cref="Landscape.Mesas"/> (0 where it is not).</summary>
             public int StrataDepth;
+
+            /// <summary>Whether that depth of rock is limestone (see <see cref="Landscape.Karst"/>) instead of those layers.</summary>
+            public bool Limestone;
+
+            /// <summary>The limestone landform the column is part of.</summary>
+            public Karst.Kind Karst;
 
             /// <summary>How deep, in blocks, a dune's sand reaches from the column's top (0 where no dune stands).</summary>
             public int SandDepth;
@@ -387,6 +414,27 @@ namespace RealisticRivers.Terrain
                 feature = shore.Feature;
             }
 
+            // Limestone country: sinkholes, towers and swallow holes, not on volcanoes.
+            var karst = new Karst.Column { Pond = Landscape.Karst.NoPond };
+            if (Karst != null && !fjord && volcano.Rock == Landscape.Volcanoes.Rock.None && volcano.Raise == 0)
+            {
+                karst = Karst.At(x, z, shores);
+                if (karst.Raise > 0)
+                {
+                    floor += EaseUnderTop(floor + karst.Raise) - EaseUnderTop(floor);
+                }
+                else
+                {
+                    floor += karst.Raise;
+                }
+
+                if (Math.Abs(karst.Raise) > 1)
+                {
+                    material = Landscape.Shores.Material.None;
+                    feature = Landscape.Shores.Feature.None;
+                }
+            }
+
             int groundY = (int)Math.Clamp(Math.Round(floor), seaLevel * DeepestFloorShare, mapSizeY - Headroom);
             int lakeTop = groundY;
             if (World.Lakes ? lake > ground && lake > 0 && !seaWater : lake > ground + 0.75 && ground > 0)
@@ -403,6 +451,11 @@ namespace RealisticRivers.Terrain
                 }
             }
 
+            if (karst.Pond != Landscape.Karst.NoPond && World.Lakes && !seaWater)
+            {
+                lakeTop = Math.Max(lakeTop, seaLevel + karst.Pond);
+            }
+
             Volcanoes.Rock rock = volcano.Rock;
             if (volcano.Scoria && material == Landscape.Shores.Material.None && lakeTop == groundY && groundY >= seaLevel)
             {
@@ -417,8 +470,18 @@ namespace RealisticRivers.Terrain
                 material = Landscape.Shores.Material.None;
             }
 
+            // Limestone goes down from the land's own surface, so a tower is limestone to below its foot.
+            int strataDepth = rock == Landscape.Volcanoes.Rock.None && groundY >= seaLevel ? dry.StrataDepth : 0;
+            bool limestone = strataDepth == 0 && karst.RockDepth > 0;
+            if (limestone)
+            {
+                strataDepth = karst.RockDepth + (int)Math.Ceiling(Math.Max(0, karst.Raise));
+            }
+
             return new Built
             {
+                Limestone = limestone,
+                Karst = karst.Kind,
                 Ground = groundY,
                 LakeTop = lakeTop,
                 SeaWater = seaWater,
@@ -428,12 +491,116 @@ namespace RealisticRivers.Terrain
                 RockDepth = volcano.RockDepth,
                 SaltLake = saltLake,
                 Closed = closed,
-                StrataDepth = rock == Landscape.Volcanoes.Rock.None && groundY >= seaLevel ? dry.StrataDepth : 0,
+                StrataDepth = strataDepth,
                 Arid = saltLake ? DryLand.Form.SaltLake : dry.Form,
                 SandDepth = material == Landscape.Shores.Material.Sand && dry.Sand > 0 ? (int)Math.Ceiling(dry.Sand) + 2 : 0,
             };
         }
 
+
+        /// <inheritdoc/>
+        (double Height, bool Wet) Karst.IKarstGround.Look(double x, double z)
+        {
+            (double ground, double lake, _, double fjordShare) = World.ShapedWithFjords(x, z);
+            bool wet = lake > ground + 0.01 || (ground < -LandscapeWorld.FjordDepth && fjordShare > FjordShare) || World.BasinAt(x, z) != Basins.Part.None;
+            double ocean = 0;
+            if (plateOceans != null)
+            {
+                (double sx, double sz) = wavyCoasts ? OceanWarp.Shifted(x, z, Seed) : (x, z);
+                ocean = plateOceans.OceanValueAt(sx, sz) * oceanBlocksPerUnit;
+            }
+
+            return (Fit(World.DryLand ? Math.Max(ground, 0) : ground) - ocean, wet);
+        }
+
+        /// <inheritdoc/>
+        (double StreamDistance, double StreamAreaKm2, bool Taken, double Ice) Karst.IKarstGround.Survey(double x, double z, double reach)
+        {
+            (double distance, double area) = World.StreamAt(x, z);
+            (Scarps.Scarp scarp, double across, _) = World.ScarpAt(x, z);
+            bool taken = scarp != null && Math.Abs(across) < scarp.FaceHalf + reach;
+            if (!taken && Volcanoes != null)
+            {
+                Volcanoes.Column volcano = Volcanoes.At(x, z);
+                taken = volcano.Rock != Landscape.Volcanoes.Rock.None || volcano.Raise != 0;
+            }
+
+            return (distance, area, taken, World.IceAt(x, z));
+        }
+
+        /// <inheritdoc/>
+        System.Collections.Generic.List<Karst.Swallow> Karst.IKarstGround.SwallowsIn(int tileX, int tileZ, Karst karst)
+        {
+            bool Allowed(double gridX, double gridZ)
+            {
+                // Beside a scarp the ground is drawn together, and its stream with it.
+                (double x, double z) = World.BlockFor(gridX, gridZ);
+                return !((Karst.IKarstGround)this).Survey(x, z, Scarps.ShiftReach).Taken;
+            }
+
+            var found = new System.Collections.Generic.List<Karst.Swallow>();
+            foreach (SinkingStreams.Course course in World.SinkingIn(tileX, tileZ, karst.LimestoneAt, Allowed, out Func<int, (double X, double Z)> place))
+            {
+                (double x, double z) = OnStream(place(course.Hole));
+                (double springX, double springZ) = OnStream(place(course.Spring));
+                (double aboveX, double aboveZ) = place(course.Above);
+                (double belowX, double belowZ) = place(course.Below);
+                double length = Math.Max(1, Math.Sqrt((belowX - aboveX) * (belowX - aboveX) + (belowZ - aboveZ) * (belowZ - aboveZ)));
+                double height = ((Karst.IKarstGround)this).Look(x, z).Height;
+                double fall = height - ((Karst.IKarstGround)this).Look(springX, springZ).Height;
+
+                // The farther the valley falls to the spring, the deeper the hole: its water still has to run down to there.
+                double depth = Math.Clamp(5 + 3 * ValueNoise.Hash(Seed + 1681, (int)x, (int)z) + fall, 6, 15);
+
+                // The hole's floor stays above the sea, or the ground water would stand in it.
+                if (height - depth < 4)
+                {
+                    continue;
+                }
+
+                found.Add(new Karst.Swallow
+                {
+                    X = x,
+                    Z = z,
+                    DownX = (belowX - aboveX) / length,
+                    DownZ = (belowZ - aboveZ) / length,
+                    Radius = Karst.NarrowestSwallow + (Karst.WidestSwallow - Karst.NarrowestSwallow) * ValueNoise.Hash(Seed + 1682, (int)x, (int)z),
+                    Depth = depth,
+                    SpringX = springX,
+                    SpringZ = springZ,
+                    AreaKm2 = course.AreaKm2,
+                });
+            }
+
+            return found;
+        }
+
+        /// <summary>The block position on a stream's line nearest a place on the tiles' grid, whose corners lie up to half a cell off it.</summary>
+        private (double X, double Z) OnStream((double X, double Z) grid)
+        {
+            const int Reach = 48;
+            const int Step = 6;
+            (double x, double z) = World.BlockFor(grid.X, grid.Z);
+            double best = double.MaxValue;
+            double bestX = x;
+            double bestZ = z;
+            for (int dz = -Reach; dz <= Reach; dz += Step)
+            {
+                for (int dx = -Reach; dx <= Reach; dx += Step)
+                {
+                    (double distance, double area) = World.StreamAt(x + dx, z + dz);
+                    double cost = area > 0 ? distance + 0.15 * Math.Sqrt(dx * dx + dz * dz) : double.MaxValue;
+                    if (cost < best)
+                    {
+                        best = cost;
+                        bestX = x + dx;
+                        bestZ = z + dz;
+                    }
+                }
+            }
+
+            return (bestX, bestZ);
+        }
 
         /// <summary>
         /// A height in world blocks with summits eased under the top of the world: unchanged up to

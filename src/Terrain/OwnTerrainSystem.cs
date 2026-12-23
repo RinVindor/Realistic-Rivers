@@ -467,7 +467,7 @@ namespace RealisticRivers.Terrain
 
                 if (strataDepth > 0)
                 {
-                    strataAll[i] = (ushort)Math.Clamp(strataDepth, 1, 4095);
+                    strataAll[i] = (ushort)(Math.Clamp(strataDepth, 1, 4095) | (column.Limestone ? LimestoneFlag : 0));
                 }
 
                 if (volcanic != Landscape.Volcanoes.Rock.None)
@@ -628,9 +628,12 @@ namespace RealisticRivers.Terrain
             return sandDepths.TryRemove(((long)chunkX << 32) | (uint)chunkZ, out ushort[] depths) ? depths : null;
         }
 
+        /// <summary>Set in a column's depth of laid rock where that rock is limestone throughout (see <see cref="Landscape.Karst"/>).</summary>
+        public const int LimestoneFlag = 0x8000;
+
         /// <summary>
-        /// Takes how deep each column's rock is laid in dry land's layers (see <see cref="Landscape.Mesas"/>; indexed
-        /// z * 32 + x, 0 where it is not), or null if no column of the chunk column is (or it was not filled this session).
+        /// Takes how deep each column's rock is laid in dry land's layers (see <see cref="Landscape.Mesas"/>) or, with
+        /// <see cref="LimestoneFlag"/>, as limestone (indexed z * 32 + x, 0 where it is neither), or null if no column of the chunk column is (or it was not filled this session).
         /// </summary>
         public ushort[] TakeLayeredRock(int chunkX, int chunkZ)
         {
