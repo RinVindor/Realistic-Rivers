@@ -399,6 +399,9 @@ namespace RealisticRivers.Planner
         private readonly double[] flowX;
         private readonly double[] flowZ;
 
+        /// <summary>Segments whose riverside reaches each chunk; made when plants are first grown in the tile.</summary>
+        private readonly Lazy<Dictionary<int, int[]>> riversideByChunk;
+
         /// <summary>Points either side used to average a river's direction (16 blocks each way at the default spacing).</summary>
         private const int DirectionReach = 2;
         private readonly int chunksPerSide;
@@ -446,7 +449,8 @@ namespace RealisticRivers.Planner
             ChainIsDistributary = points.ChainIsDistributary.ToArray();
             Mouths = points.Mouths.FindAll(m => m.X >= OriginX && m.Z >= OriginZ && m.X < OriginX + size && m.Z < OriginZ + size).ToArray();
             chunksPerSide = size / 32;
-            segmentsByChunk = IndexSegments();
+            segmentsByChunk = IndexSegments(Math.Max(ChannelShape.BankReach, ChannelShape.PondFillMaxReach) + 1);
+            riversideByChunk = new Lazy<Dictionary<int, int[]>>(() => IndexSegments(Landscape.Riverside.MaxReach));
             (flowX, flowZ) = Directions();
         }
 
@@ -499,8 +503,28 @@ namespace RealisticRivers.Planner
         /// </summary>
         public RiverColumn Query(int blockX, int blockZ, double reach = ChannelShape.BankReach)
         {
+            return Query(segmentsByChunk, blockX, blockZ, reach);
+        }
+
+        /// <summary>
+        /// The river nearest a block column out to the widest riverside (<see cref="Landscape.Riverside.MaxReach"/>), well
+        /// beyond the banks <see cref="Query(int, int, double)"/> looks for.
+        /// </summary>
+        public RiverColumn QueryRiverside(int blockX, int blockZ)
+        {
+            return Query(riversideByChunk.Value, blockX, blockZ, Landscape.Riverside.MaxReach);
+        }
+
+        /// <summary>True when some river's side reaches into this chunk (see <see cref="QueryRiverside"/>).</summary>
+        public bool HasRiversideInChunk(int chunkX, int chunkZ)
+        {
+            return riversideByChunk.Value.ContainsKey(ChunkKey(chunkX, chunkZ));
+        }
+
+        private RiverColumn Query(Dictionary<int, int[]> byChunk, int blockX, int blockZ, double reach)
+        {
             var result = new RiverColumn();
-            if (!Contains(blockX, blockZ) || !segmentsByChunk.TryGetValue(ChunkKey(TerrainFloorDiv(blockX), TerrainFloorDiv(blockZ)), out int[] segments))
+            if (!Contains(blockX, blockZ) || !byChunk.TryGetValue(ChunkKey(TerrainFloorDiv(blockX), TerrainFloorDiv(blockZ)), out int[] segments))
             {
                 return result;
             }
@@ -663,10 +687,9 @@ namespace RealisticRivers.Planner
             return (dirX, dirZ);
         }
 
-        private Dictionary<int, int[]> IndexSegments()
+        private Dictionary<int, int[]> IndexSegments(double reach)
         {
             var lists = new Dictionary<int, List<int>>();
-            double reach = Math.Max(ChannelShape.BankReach, ChannelShape.PondFillMaxReach) + 1;
             for (int chain = 0; chain < ChainStart.Length; chain++)
             {
                 int end = ChainEnd(chain);

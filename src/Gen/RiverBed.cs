@@ -61,23 +61,7 @@ namespace RealisticRivers.Gen
         /// </summary>
         public static int[] ClimateCorners(IMapChunk mapChunk, int chunkX, int chunkZ, int regionSize)
         {
-            IntDataMap2D climate = mapChunk.MapRegion?.ClimateMap;
-            if (climate == null)
-            {
-                return null;
-            }
-
-            int chunksPerRegion = regionSize / 32;
-            float step = (float)climate.InnerSize / chunksPerRegion;
-            int localX = chunkX % chunksPerRegion;
-            int localZ = chunkZ % chunksPerRegion;
-            return new[]
-            {
-                climate.GetUnpaddedInt((int)(localX * step), (int)(localZ * step)),
-                climate.GetUnpaddedInt((int)(localX * step + step), (int)(localZ * step)),
-                climate.GetUnpaddedInt((int)(localX * step), (int)(localZ * step + step)),
-                climate.GetUnpaddedInt((int)(localX * step + step), (int)(localZ * step + step)),
-            };
+            return ChunkClimate.Corners(mapChunk.MapRegion?.ClimateMap, chunkX, chunkZ, regionSize);
         }
 
         /// <summary>

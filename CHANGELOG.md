@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.56
+- Denser trees along rivers and on valley floors, most of all in dry country, where woodland now follows the water through open land. On a 28-block-wide river through dry country in one test world, trees within 15 blocks of the water went from 1.5 to 14.5 per chunk of land, and the land away from rivers kept exactly the trees it had. Works on the game's own terrain too. Needs a new world; worlds whose river settings were locked before 0.9.56 keep the game's forests (`RiversideForest`, settings version 62).
+  - The strip is wider along bigger rivers (up to about 110 blocks) and ends where the ground rises out of the river's reach. Valleys with streams too small to be planned rivers get trees on their floors, more the more land drains through them (mod's own terrain).
+  - In dry country the strip's sand and gravel turns to grassy soil with tall grass, and reeds stand in places at the water's edge.
+  - The game has no willows or poplars, so its nearest trees stand in: birch and larch in the cold, river birch, oak and walnut in mild country, cypress and acacia where it is hot and dry, kapok in the wet tropics.
+- Dune grass and coast plants, on the mod's own terrain. The waves' reach stays bare; above it come scattered tufts, thick dune grass on the dunes, then grass mixed with heather, gorse and low shrubs. Barrier islands carry dune grass on their crests, and cliff tops facing the sea carry heath. Dry coasts are thinner, and very cold ones bare. Dune grass is a new block in two heights that bends in the wind and collects snow. Needs a new world (`CoastPlants`, settings version 62).
+- `/realisticrivers plants` maps and counts what grows around you, and `/realisticrivers goto riverside|coastdunes` finds a river through dry country or the nearest coastal dunes.
+
 ## 0.9.51
 - Rivers no longer cut through high lakes far below their surface. Where the ocean map reached in under high land, the river planner took that land for sea and did not see the lake on it, so rivers were planned along the lake's floor (68 blocks under the surface in one world). Strips of filled land then lined each river through the lake, and a deep dry pit or gorge led out of it. Land above the sea now never counts as sea, so rivers cross such lakes at their surface. As a safeguard, a river that still ends up under a lake leaves the lake alone, and a channel that clips a higher lake's edge no longer leaves lake water hanging over it. Needs a new world; worlds whose river settings were locked before 0.9.51 keep their rivers (`WholeLakes`, settings version 57).
 
