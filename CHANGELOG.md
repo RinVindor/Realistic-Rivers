@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.48
+- Fault scarps, cuestas and escarpments on the mod's own terrain: long steps in the land with a steep face on one side and a gentle slope away on the other. Needs a new world; worlds whose river settings were locked before 0.9.48 keep their land (`Escarpments`, settings version 54, land cache letter `f`).
+  - Fault scarps run nearly straight for 4 to 10 km along both sides of rifts and along the feet of ranges, highest in the middle and dying out at both ends.
+  - Cuestas are the edges of gently tilted hard rock layers on coastal plains and old continental interiors: winding faces with bays and headlands, one to three in a row, each sloping gently down behind.
+  - Escarpments are the tallest and longest (up to 15 km): the edge of high inland country, looking out towards the coast from 4.5 to 15 km inland.
+  - Streams draining 1.5 km² or more keep their beds and leave through gaps and gorges in the face; smaller ones cut down over it. No lake lies across a face.
+  - The faces of cuestas and escarpments show beds of sandstone, limestone, claystone and shale.
+  - `/realisticrivers goto faultscarp|cuesta|escarpment` finds the nearest of each.
+
 ## 0.9.47
 - Faster chunk generation.
   - The mod's own terrain step reads each chunk column's land on a few threads side by side (a quarter of the logical processors, at most 4). With the game's multi-threaded world generation on (`MaxWorldgenThreads` in `servermagicnumbers.json`, 1 by default), each generation stage runs on its own thread and the terrain stage is the slowest, so this shortens the whole pipeline.

@@ -111,7 +111,8 @@ namespace RealisticRivers.Landscape
         /// <param name="iceLine">The ice age's equilibrium line at each cell (see <see cref="LandscapeSimulation.IceLine"/>).</param>
         /// <param name="ice">Thickness of the ice-age ice over each cell, in blocks (see <see cref="LandscapeSimulation.Ice"/>).</param>
         /// <param name="seed">World seed.</param>
-        public static float[] Shape(int n, double originX, double originZ, int cellBlocks, float[] heights, bool[] outlet, float[] iceLine, float[] ice, int seed, int ownedMin, int ownedMax)
+        /// <param name="keepClear">Cells no landform may reach (beside scarps, see <see cref="Scarps.Raise"/>), or null for none.</param>
+        public static float[] Shape(int n, double originX, double originZ, int cellBlocks, float[] heights, bool[] outlet, float[] iceLine, float[] ice, int seed, int ownedMin, int ownedMax, bool[] keepClear = null)
         {
             int count = n * n;
             var forms = new float[count];
@@ -126,7 +127,7 @@ namespace RealisticRivers.Landscape
             {
                 int x = cell % n;
                 int z = cell / n;
-                return x >= ownedMin && z >= ownedMin && x < ownedMax && z < ownedMax;
+                return x >= ownedMin && z >= ownedMin && x < ownedMax && z < ownedMax && (keepClear == null || !keepClear[cell]);
             }
 
             double Hash(int salt, int cell) => ValueNoise.Hash(seed + salt, (int)(firstX + cell % n), (int)(firstZ + cell / n));

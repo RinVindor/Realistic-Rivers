@@ -107,7 +107,8 @@ namespace RealisticRivers.Landscape
         /// to their sill and spill are rare on dry land (its basins hold salt lakes and playas instead, see
         /// <see cref="Basins"/>), so the chance of one falls with the square of the dryness.
         /// </param>
-        public static int Dig(int n, double originX, double originZ, int cellBlocks, float[] heights, bool[] outlet, float[] ice, int seed, int ownedMin, int ownedMax, float gain = 1, bool bowls = false, float[] dryness = null)
+        /// <param name="keepClear">Cells no lake may reach (beside scarps, see <see cref="Scarps.Raise"/>), or null for none.</param>
+        public static int Dig(int n, double originX, double originZ, int cellBlocks, float[] heights, bool[] outlet, float[] ice, int seed, int ownedMin, int ownedMax, float gain = 1, bool bowls = false, float[] dryness = null, bool[] keepClear = null)
         {
             int count = n * n;
             FlowRouting.Route(n, n, heights, outlet, false, null, out float[] filled, out int[] receivers, out int[] order);
@@ -137,7 +138,7 @@ namespace RealisticRivers.Landscape
 
             long firstX = (long)Math.Round(originX / cellBlocks);
             long firstZ = (long)Math.Round(originZ / cellBlocks);
-            var claimed = new bool[count];
+            bool[] claimed = keepClear == null ? new bool[count] : (bool[])keepClear.Clone();
             var inBasin = new int[count];
             Array.Fill(inBasin, -1);
             var distance = new int[count];
