@@ -340,6 +340,39 @@ namespace RealisticRivers.Tests
             Assert.Equal(130, outcome.SolidTop);
         }
 
+        [Theory]
+        [InlineData(0)]
+        [InlineData(6)]
+        public void ARiverPlannedUnderALakeLeavesTheLakeAlone(double distance)
+        {
+            // The lake's floor at 160 and its surface at 200; the river's course lies under it, its water at 130.
+            ColumnRules rules = Rules(bankedLakes: true, raisedLakes: true);
+            RiverColumn river = River(distance: distance, waterY: 130);
+            river.UnderLake = true;
+
+            Assert.NotEqual(ColumnChange.None, Decide(Read(160, rainY: 200), river, rules: rules).Change);
+
+            rules.WholeLakes = true;
+            Assert.Equal(ColumnChange.None, Decide(Read(160, rainY: 200), river, rules: rules).Change);
+
+            // Dry land beside it is still cut.
+            Assert.Equal(ColumnChange.Carve, Decide(Read(160), river, rules: rules).Change);
+        }
+
+        [Fact]
+        public void AChannelClippingAHigherLakeTakesItsWaterAway()
+        {
+            ColumnRules rules = Rules(bankedLakes: true, raisedLakes: true);
+            Assert.Equal(-1, Decide(Read(125, rainY: 130), River(waterY: 122), rules: rules).ClearTo);
+
+            rules.WholeLakes = true;
+            ColumnOutcome outcome = Decide(Read(125, rainY: 130), River(waterY: 122), rules: rules);
+            Assert.Equal(ColumnChange.Carve, outcome.Change);
+            Assert.Equal(122, outcome.WaterTop);
+            Assert.Equal(130, outcome.ClearTo);
+            Assert.Equal(-1, Decide(Read(125), River(waterY: 122), rules: rules).ClearTo);
+        }
+
         [Fact]
         public void WorldsWithoutRaisedLakesBankTheirLakes()
         {

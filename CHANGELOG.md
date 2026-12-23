@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.9.51
+- Rivers no longer cut through high lakes far below their surface. Where the ocean map reached in under high land, the river planner took that land for sea and did not see the lake on it, so rivers were planned along the lake's floor (68 blocks under the surface in one world). Strips of filled land then lined each river through the lake, and a deep dry pit or gorge led out of it. Land above the sea now never counts as sea, so rivers cross such lakes at their surface. As a safeguard, a river that still ends up under a lake leaves the lake alone, and a channel that clips a higher lake's edge no longer leaves lake water hanging over it. Needs a new world; worlds whose river settings were locked before 0.9.51 keep their rivers (`WholeLakes`, settings version 57).
+
 ## 0.9.50
 - Cold land is no longer flat and drowned. Where it is about 4 °C or colder at sea level, the ice-age snow line lay at or below sea level, so glaciers covered all the lowland and cut it down towards the sea floor any distance inland: in one world three quarters of a 27 km square was under water or within 5 blocks of sea level. The snow line now stays on the hills however cold it is (about 33 blocks above the sea in a world 384 high), and glaciers cut below sea level only near the open sea: fully within 3 km of it, not at all beyond 9 km. Cold coasts keep their fjords. Needs a new world; worlds whose river settings were locked before 0.9.50 keep their land (`SpareLowland`, settings version 56, land cache letter `i`).
 

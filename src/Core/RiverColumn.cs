@@ -39,6 +39,12 @@ namespace RealisticRivers.Core
         /// </summary>
         public bool NearShore;
 
+        /// <summary>
+        /// True where the river's own course lies under a lake above sea level with its water more than a block below the
+        /// lake's surface: the plan put it through the lake's floor instead of across the lake.
+        /// </summary>
+        public bool UnderLake;
+
         /// <summary>True where the river runs through a gorge: the walls beside the channel are kept steep, not cut back to a walkable bank.</summary>
         public bool Gorge;
 

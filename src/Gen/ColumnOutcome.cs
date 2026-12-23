@@ -87,6 +87,12 @@ namespace RealisticRivers.Gen
         /// </summary>
         public bool RaisedLakes;
 
+        /// <summary>
+        /// A river planned under a lake above sea level (<see cref="RiverColumn.UnderLake"/>) leaves the lake alone, and a
+        /// channel that clips a higher lake's edge takes the lake's water above it away.
+        /// </summary>
+        public bool WholeLakes;
+
         /// <summary>Nothing of the river goes into salt water: mouths open straight into the sea.</summary>
         public bool OpenSeaMouths;
 
@@ -177,6 +183,9 @@ namespace RealisticRivers.Gen
         /// <summary>Falling water rises from above <see cref="WaterTop"/> to this height (or to the first block in the way); -1 for none.</summary>
         public int FallTo;
 
+        /// <summary>Lake water above the column's new top is taken away up to this height; -1 for none.</summary>
+        public int ClearTo;
+
         /// <summary>The bed is below sea level, so the column is put back after vanilla's soil pass (<see cref="RiverRefillSystem"/>).</summary>
         public bool Sunken;
 
@@ -185,7 +194,7 @@ namespace RealisticRivers.Gen
         /// <summary>No river change: the column stays as vanilla left it.</summary>
         public static ColumnOutcome Unchanged(int groundY)
         {
-            return new ColumnOutcome { Change = ColumnChange.None, SolidTop = groundY, WaterTop = -1, FallTo = -1 };
+            return new ColumnOutcome { Change = ColumnChange.None, SolidTop = groundY, WaterTop = -1, FallTo = -1, ClearTo = -1 };
         }
 
         /// <summary>The writer must read <see cref="ColumnRead.SaltAtSeaLevel"/> for this column.</summary>
@@ -272,6 +281,13 @@ namespace RealisticRivers.Gen
                 return unchanged;
             }
 
+            bool underLake = rules.WholeLakes && read.RainY > groundY && groundY >= rules.SeaLevel - 1;
+            if (underLake && river.Found && river.UnderLake)
+            {
+                // The river's course runs under this lake, far below its surface: no channel or banks through the lake.
+                return unchanged;
+            }
+
             Shape shape = Shape.Decide(river, groundY, rules.SeaLevel, rules.PondBanks, fillHere, rules.MarshFlow, rules.OpenIntoWater, rules.OpenLakeMouths);
             if (rules.BankedLakes && read.RainY > groundY && groundY >= rules.SeaLevel - 1 && river.Found && !river.InChannel && !river.InLake)
             {
@@ -315,6 +331,7 @@ namespace RealisticRivers.Gen
             ColumnOutcome carve = unchanged;
             carve.Change = ColumnChange.Carve;
             carve.Reshape = true;
+            carve.ClearTo = underLake ? read.RainY : -1;
             carve.SolidTop = Math.Clamp(shape.SolidTop, 1, rules.TopY);
             carve.WaterTop = Math.Min(shape.WaterTop, rules.TopY);
             carve.Water = carve.WaterTop >= 0 ? Kind(river, shape.StillWater, slope, rules) : WaterKind.None;

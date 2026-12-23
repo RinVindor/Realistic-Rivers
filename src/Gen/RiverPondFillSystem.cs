@@ -363,6 +363,7 @@ namespace RealisticRivers.Gen
         private List<(int X, int Z)> LakeShore(TileCache tiles, List<(int X, int Z)> columns, int surface, bool wholeBank = false)
         {
             bool raisedLakes = tiles.World.OwnTerrain && tiles.World.RaisedLakes && surface >= planner.Settings.SeaLevel;
+            bool wholeLakes = raisedLakes && tiles.World.WholeLakes;
             var shore = new List<(int X, int Z)>();
             int seed = planner.Settings.Seed;
             RiverTile tile = null;
@@ -378,7 +379,7 @@ namespace RealisticRivers.Gen
                     ? ChannelShape.BankReach * (1 + ChannelShape.PondFillWander * wander)
                     : ChannelShape.LakeShoreReach * (1 - ChannelShape.PondFillWander + 2 * ChannelShape.PondFillWander * wander);
                 RiverColumn river = tile.Query(x, z, reach);
-                if (river.Found && !river.InLake && !river.InChannel && river.DistanceFromEdge <= reach && !PondFill.InKeptLake(tile, seed, x, z, true) && !(raisedLakes && Math.Abs(river.WaterY - surface) <= 1))
+                if (river.Found && !river.InLake && !river.InChannel && river.DistanceFromEdge <= reach && !PondFill.InKeptLake(tile, seed, x, z, true) && !(raisedLakes && Math.Abs(river.WaterY - surface) <= 1) && !(wholeLakes && river.UnderLake))
                 {
                     shore.Add((x, z));
                 }

@@ -16,17 +16,20 @@ namespace RealisticRivers.Terrain
         private readonly TerrainSampler sampler;
         private readonly ThreadLocal<WorldgenNoiseSet> noiseSets;
         private readonly int threads;
+        private readonly bool wholeLakes;
 
         /// <param name="sampler">The game's region maps, for the sea and rain.</param>
         /// <param name="land">The simulated land; disposed with this ground.</param>
         /// <param name="wavyCoasts">Ocean values read at noise-shifted positions (see <see cref="WorldRiverSettings.WavyCoasts"/>).</param>
         /// <param name="threads">Threads that build land side by side in <see cref="Prepare"/>.</param>
-        public OwnLandGround(TerrainSampler sampler, SimulatedLand land, bool wavyCoasts, int threads)
+        /// <param name="wholeLakes">Land above the sea is never salt, so lakes on it are seen whole (see <see cref="WorldRiverSettings.WholeLakes"/>).</param>
+        public OwnLandGround(TerrainSampler sampler, SimulatedLand land, bool wavyCoasts, int threads, bool wholeLakes)
         {
             this.sampler = sampler;
             Land = land;
             WavyCoasts = wavyCoasts;
             this.threads = threads;
+            this.wholeLakes = wholeLakes;
             noiseSets = new ThreadLocal<WorldgenNoiseSet>(() => new WorldgenNoiseSet(sampler.Settings), false);
         }
 
@@ -51,8 +54,7 @@ namespace RealisticRivers.Terrain
             // reading them would build the shore of every coast in a tile while it is planned. Rivers are carved into
             // the shores as the chunks are made, and do not lay water where they meet the sea there.
             SimulatedLand.Built column = Land.Read(x, z, oceanBlocks, shores: false);
-            bool salt = oceanBlocks > 1f || column.SeaWater;
-            return new GroundColumn(column.Ground, salt, rain, salt || column.Ground < SeaLevel - 1 ? column.Ground : column.LakeTop, column.Closed && !salt);
+            return GroundColumn.OnOwnLand(column.Ground, column.LakeTop, oceanBlocks, column.SeaWater, column.Closed, rain, SeaLevel, wholeLakes);
         }
 
         /// <summary>Everything the land says about a column, as the planner reads it (without the waves' shores).</summary>
