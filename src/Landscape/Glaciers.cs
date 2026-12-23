@@ -35,6 +35,22 @@ namespace RealisticRivers.Landscape
         /// <summary>Lowest equilibrium line given, in blocks (below sea level: snow builds up even at the shore).</summary>
         public const float LowestIceLine = -40;
 
+        /// <summary>
+        /// Lowest equilibrium line given where the lowland is spared (see the constructor), in the simulation's blocks:
+        /// about where it lies at 9 °C at sea level on a world 384 blocks high. Ice then gathers on hills and ranges and
+        /// flows down from them, however cold it is.
+        /// </summary>
+        public const float SparedLowlandLine = 14;
+
+        /// <summary>Distance from the open sea, in blocks, up to which glaciers cut as deep below sea level as they can, where the lowland is spared.</summary>
+        public const double FjordReach = 3000;
+
+        /// <summary>Distance from the open sea, in blocks, from which glaciers no longer cut below sea level, where the lowland is spared.</summary>
+        public const double FjordEnd = 9000;
+
+        /// <summary>Rise of the lowest glacier bed farther inland than <see cref="FjordEnd"/>, in the simulation's blocks per block.</summary>
+        public const double InlandBedRise = 1.0 / 1500;
+
         /// <summary>Equilibrium lines above this height, in blocks, are taken as no ice at all: no land reaches them.</summary>
         public const float NoIce = 400;
 
@@ -44,6 +60,7 @@ namespace RealisticRivers.Landscape
         private readonly Func<double, double, double> seaLevelTemperature;
         private readonly double verticalScale;
         private readonly bool stretched;
+        private readonly bool spareLowland;
         private readonly ConcurrentDictionary<long, float> lattice = new ConcurrentDictionary<long, float>();
 
         /// <param name="seaLevelTemperature">
@@ -54,8 +71,15 @@ namespace RealisticRivers.Landscape
         /// The land's heights are stretched before they reach the world (see <see cref="Relief"/>): the line is then
         /// the simulated height that stretches to the snow line's height in the world.
         /// </param>
-        public Glaciers(Func<double, double, double> seaLevelTemperature, double verticalScale = 1, bool stretched = false)
+        /// <param name="spareLowland">
+        /// The equilibrium line never falls below <see cref="SparedLowlandLine"/>, and glaciers cut below sea level only near
+        /// the open sea (see <see cref="LowestBedAt"/>). Without it, land that is cold at sea level lies wholly under valley
+        /// glaciers, which wear it down to a flat, drowned plain any distance from the sea. False gives the land of worlds
+        /// made before 0.9.50.
+        /// </param>
+        public Glaciers(Func<double, double, double> seaLevelTemperature, double verticalScale = 1, bool stretched = false, bool spareLowland = false)
         {
+            this.spareLowland = spareLowland;
             this.stretched = stretched;
             this.seaLevelTemperature = seaLevelTemperature ?? throw new ArgumentNullException(nameof(seaLevelTemperature));
             this.verticalScale = verticalScale <= 0 ? 1 : verticalScale;
@@ -63,6 +87,29 @@ namespace RealisticRivers.Landscape
 
         /// <summary>Whether the land's heights are stretched (see <see cref="Relief"/>), so the line is in unstretched simulated blocks.</summary>
         public bool Stretched => stretched;
+
+        /// <summary>Whether cold lowland is kept from being worn away (see the constructor).</summary>
+        public bool SpareLowland => spareLowland;
+
+        /// <summary>
+        /// Lowest a glacier may cut its bed at a distance from the open sea, in the simulation's blocks, where the lowland is
+        /// spared: the sea floor near the coast, sea level from <see cref="FjordEnd"/>, then slowly rising inland, so ice
+        /// leaves valleys that still fall towards the sea.
+        /// </summary>
+        /// <remarks>
+        /// Fjords form where fast ice drains to the sea; plains under ice far from it are worn much less. The distances
+        /// and the rise are tuned on offline counts of drowned land, not taken from a source.
+        /// </remarks>
+        public static float LowestBedAt(double inlandDistance)
+        {
+            if (inlandDistance >= FjordEnd)
+            {
+                return (float)((inlandDistance - FjordEnd) * InlandBedRise);
+            }
+
+            double t = Math.Clamp((inlandDistance - FjordReach) / (FjordEnd - FjordReach), 0, 1);
+            return (float)(LandscapeWorld.SeaFloor * (1 - t));
+        }
 
         /// <summary>Today's temperature at sea level at a block position, in °C, read between the climate points.</summary>
         public double SeaLevelTemperatureAt(double x, double z)
@@ -91,7 +138,7 @@ namespace RealisticRivers.Landscape
                 line = Relief.Unstretch(line);
             }
 
-            return (float)Math.Clamp(line, LowestIceLine, NoIce);
+            return (float)Math.Clamp(line, spareLowland ? SparedLowlandLine : LowestIceLine, NoIce);
         }
 
         private float Point(int cx, int cz)

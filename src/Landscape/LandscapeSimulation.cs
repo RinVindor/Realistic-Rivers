@@ -127,6 +127,12 @@ namespace RealisticRivers.Landscape
         public float[] IceLine { get; set; }
 
         /// <summary>
+        /// Lowest height glaciers may cut each cell's bed to, in blocks above sea level, or null for the sea floor
+        /// everywhere (see <see cref="Glaciers.LowestBedAt"/>).
+        /// </summary>
+        public float[] LowestBed { get; set; }
+
+        /// <summary>
         /// Share of the rain falling on each cell that reaches the streams (see <see cref="Aridity.RunoffShare"/>), or null
         /// for all of it everywhere. Drainage area is summed weighted by it, so streams on dry land carry less water and
         /// wear their beds more slowly, while a river fed from wetter land upstream keeps its flow as it crosses dry land.
@@ -365,6 +371,11 @@ namespace RealisticRivers.Landscape
                 // Ice floats off its bed in water deeper than about nine tenths of its thickness, and stops cutting there.
                 double thickness = IceThickness * Math.Pow(flux[cell], ThicknessExponent);
                 float below = Math.Max(Heights[receiver], Math.Max(seaFloor, (float)(-FloatShare * thickness)));
+                if (LowestBed != null)
+                {
+                    below = Math.Max(below, LowestBed[cell]);
+                }
+
                 if (Heights[cell] <= below)
                 {
                     continue;
