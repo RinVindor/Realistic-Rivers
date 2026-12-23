@@ -91,7 +91,8 @@ namespace RealisticRivers.Terrain
         /// <see cref="Planner.WorldRiverSettings.Escarpments"/>).
         /// </param>
         /// <param name="confinedHangs">Hanging valleys stay inside their ridges (see <see cref="Planner.WorldRiverSettings.ConfinedHangs"/>).</param>
-        public SimulatedLand(VanillaWorldgenSettings settings, int pace, bool oceanCoasts, bool valleyFloors = false, bool plateRock = false, bool fjords = false, bool tallLand = false, bool sediment = false, bool waveCoasts = false, bool wavyCoasts = false, bool lakes = false, int widePace = 1, bool deepWater = false, double volcanoAmount = 0, bool lakeBowls = false, bool glacialForms = false, bool aridForms = false, bool scarps = false, bool confinedHangs = false)
+        /// <param name="spareLowland">With <paramref name="fjords"/>, glaciers leave cold lowland standing (see <see cref="Planner.WorldRiverSettings.SpareLowland"/>).</param>
+        public SimulatedLand(VanillaWorldgenSettings settings, int pace, bool oceanCoasts, bool valleyFloors = false, bool plateRock = false, bool fjords = false, bool tallLand = false, bool sediment = false, bool waveCoasts = false, bool wavyCoasts = false, bool lakes = false, int widePace = 1, bool deepWater = false, double volcanoAmount = 0, bool lakeBowls = false, bool glacialForms = false, bool aridForms = false, bool scarps = false, bool confinedHangs = false, bool spareLowland = false)
         {
             this.wavyCoasts = wavyCoasts;
             this.tallLand = tallLand;
@@ -107,7 +108,7 @@ namespace RealisticRivers.Terrain
             var plates = new Plates(settings.Seed, settings.LandformScale);
             Bedrock bedrock = plateRock ? new Bedrock(plates, settings.PlateOceans, settings.Seed) : null;
             Scarps faces = scarps && bedrock != null ? new Scarps(settings.Seed, plates, settings.PlateOceans, bedrock) : null;
-            Glaciers glaciers = fjords ? new Glaciers(SeaLevelTemperature, verticalScale, tallLand) : null;
+            Glaciers glaciers = fjords ? new Glaciers(SeaLevelTemperature, verticalScale, tallLand, spareLowland) : null;
             Aridity aridity = aridForms ? new Aridity(SeaLevelClimate, bedrock, settings.Seed) : null;
             World = new LandscapeWorld(settings.Seed, settings.LandformScale, SeaMask, pace, oceanCoasts, valleyFloors, settings.PlateOceans, bedrock, glaciers, sediment, lakes, widePace, deepWater, lakeBowls, glacialForms, aridity, faces, confinedHangs);
             if (aridity != null)

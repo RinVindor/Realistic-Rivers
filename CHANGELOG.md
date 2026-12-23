@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.9.50
+- Cold land is no longer flat and drowned. Where it is about 4 °C or colder at sea level, the ice-age snow line lay at or below sea level, so glaciers covered all the lowland and cut it down towards the sea floor any distance inland: in one world three quarters of a 27 km square was under water or within 5 blocks of sea level. The snow line now stays on the hills however cold it is (about 33 blocks above the sea in a world 384 high), and glaciers cut below sea level only near the open sea: fully within 3 km of it, not at all beyond 9 km. Cold coasts keep their fjords. Needs a new world; worlds whose river settings were locked before 0.9.50 keep their land (`SpareLowland`, settings version 56, land cache letter `i`).
+
 ## 0.9.49
 - No more flat plateaus with straight, blocky edges in once-glaciated land. A hanging valley's floor was raised to stand above the main valley together with everything draining into it, even where the ridges around it were lower than the raised floor, so on gentle high land whole small basins stood up as walled plateaus (up to a quarter of the land in the worst test area). A side valley now hangs only as high as its ridges hold it, and valleys without high enough ridges are left alone, so hanging valleys are rarer. Needs a new world; worlds whose river settings were locked before 0.9.49 keep their land (`ConfinedHangs`, settings version 55, land cache letter `h`).
 

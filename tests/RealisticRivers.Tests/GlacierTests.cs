@@ -58,6 +58,72 @@ namespace RealisticRivers.Tests
         }
 
         [Fact]
+        public void TheSnowLineStaysOffTheLowlandWhenItIsSpared()
+        {
+            var cold = new Glaciers((x, z) => -10, 1.5, true, true);
+            Assert.Equal(Glaciers.SparedLowlandLine, cold.IceLineAt(0, 0));
+
+            // Where it is warm enough for the line to lie higher, nothing changes.
+            Assert.Equal(new Glaciers((x, z) => 15, 1.5, true).IceLineAt(0, 0), new Glaciers((x, z) => 15, 1.5, true, true).IceLineAt(0, 0));
+        }
+
+        [Fact]
+        public void GlaciersCutBelowSeaLevelOnlyNearTheSea()
+        {
+            Assert.Equal(LandscapeWorld.SeaFloor, Glaciers.LowestBedAt(0));
+            Assert.Equal(LandscapeWorld.SeaFloor, Glaciers.LowestBedAt(Glaciers.FjordReach));
+            Assert.Equal(0, Glaciers.LowestBedAt(Glaciers.FjordEnd));
+            float last = LandscapeWorld.SeaFloor;
+            for (double d = 0; d <= Continents.InlandCap; d += 250)
+            {
+                Assert.True(Glaciers.LowestBedAt(d) >= last);
+                last = Glaciers.LowestBedAt(d);
+            }
+
+            Assert.True(last > 0);
+        }
+
+        [Fact]
+        public void ColdLandInsideAContinentIsNotWornFlat()
+        {
+            // The seed and climate of a world whose cold interior came out as a drowned plain.
+            const int seed = 19403645;
+            LandscapeWorld World(bool spare)
+            {
+                var plates = new Plates(seed, 1);
+                var continents = new Continents(plates, seed, 0.6, 1, null, true);
+                bool[] Sea(double originX, double originZ, int step, int size)
+                {
+                    var sea = new bool[size * size];
+                    for (int i = 0; i < sea.Length; i++)
+                    {
+                        sea[i] = continents.SeaValueAt(originX + i % size * step, originZ + i / size * step) > Continents.OpenSeaValue;
+                    }
+
+                    return sea;
+                }
+
+                return new LandscapeWorld(seed, 1, Sea, 6, true, true, continents, null, new Glaciers((x, z) => 0, 1.5, true, spare), widePace: 6);
+            }
+
+            double Drowned(LandscapeWorld world)
+            {
+                int low = 0;
+                for (int i = 0; i < 40 * 40; i++)
+                {
+                    low += world.WideAt(507904 + i % 40 * 640, 488000 + i / 40 * 640) < 2 ? 1 : 0;
+                }
+
+                return low / 1600.0;
+            }
+
+            double before = Drowned(World(false));
+            double after = Drowned(World(true));
+            Assert.True(before > 0.3, $"without sparing, {before:0.00} of the land is drowned or flat");
+            Assert.True(after < 0.2, $"with sparing, {after:0.00} of the land is drowned or flat");
+        }
+
+        [Fact]
         public void TheClimateIsReadSmoothlyBetweenItsPoints()
         {
             var glaciers = new Glaciers((x, z) => x / Glaciers.ClimateCell);

@@ -12,7 +12,7 @@ namespace RealisticRivers.Planner
         public const string SaveKey = "realisticrivers:worldsettings";
 
         /// <summary>Layout version of the stored settings.</summary>
-        public const int CurrentVersion = 55;
+        public const int CurrentVersion = 56;
 
         public int Version { get; set; } = CurrentVersion;
 
@@ -403,6 +403,14 @@ namespace RealisticRivers.Planner
         public bool ConfinedHangs { get; set; } = true;
 
         /// <summary>
+        /// With <see cref="Fjords"/>, the ice-age glaciers leave cold lowland standing: the snow line stays on the hills
+        /// however cold it is, and glaciers cut below sea level only near the open sea (see
+        /// <see cref="Landscape.Glaciers.SpareLowland"/>). Before 0.9.50 land at about 4 °C or colder was worn down to a
+        /// flat, drowned plain far inland. Changes the built land (land cache letter i). Worlds locked before keep theirs.
+        /// </summary>
+        public bool SpareLowland { get; set; } = true;
+
+        /// <summary>
         /// On the mod's own land, dry land (by the game's own rain and temperature map, see <see cref="Landscape.Aridity"/>)
         /// wears into the landforms of dry country: its streams carry less water, so plateaus and escarpments stand;
         /// flat-lying rock is stepped into mesas, buttes and canyon walls of cliffs and benches, laid in bands of
@@ -646,6 +654,12 @@ namespace RealisticRivers.Planner
             {
                 // Locked before coasts wandered: coasts there keep tracing the ocean map.
                 settings.WavyCoasts = false;
+            }
+
+            if (settings.Version < 56)
+            {
+                // Locked before glaciers spared the cold lowland: it stays as they wore it.
+                settings.SpareLowland = false;
             }
 
             if (settings.Version < 55)

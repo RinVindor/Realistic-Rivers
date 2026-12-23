@@ -25,7 +25,7 @@ How hard the rock under **own land** is, from the plates (`Landscape/Bedrock.cs`
 _Avoid_: rock strata, rock layers (those are the game's)
 
 **Glaciers**:
-The ice age's glaciers on **own land** (`Landscape/Glaciers.cs`): the snow line at each place comes from the game's sea-level temperature, 7 °C colder. Above it ice builds up and flows down the valleys, cutting them into U-shaped troughs, below sea level where it reaches the sea.
+The ice age's glaciers on **own land** (`Landscape/Glaciers.cs`): the snow line at each place comes from the game's sea-level temperature, 7 °C colder. Above it ice builds up and flows down the valleys, cutting them into U-shaped troughs, below sea level near the open sea only. The snow line never falls onto the lowland, however cold it is (worlds locked before 0.9.50: it does, and cold land is worn flat).
 _Avoid_: snow, ice blocks (the game places those itself)
 
 **Fjord**:

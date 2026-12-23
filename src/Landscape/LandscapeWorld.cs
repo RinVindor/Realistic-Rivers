@@ -938,6 +938,7 @@ namespace RealisticRivers.Landscape
             var sim = new LandscapeSimulation(n, n, WideCell);
             bool[] sea = seaMask(originX, originZ, WideCell, n);
             sim.IceLine = Glaciers == null ? null : new float[n * n];
+            sim.LowestBed = LowestBeds(n, originX, originZ, WideCell);
             sim.Runoff = Aridity == null ? null : new float[n * n];
 
             // Every corner's start is its own, so rows are set up side by side.
@@ -974,6 +975,29 @@ namespace RealisticRivers.Landscape
             });
 
             return sim;
+        }
+
+        /// <summary>
+        /// The lowest beds glaciers may cut on a grid's corners (see <see cref="Landscape.Glaciers.LowestBedAt"/>), or null
+        /// where they may cut to the sea floor everywhere.
+        /// </summary>
+        private float[] LowestBeds(int n, double originX, double originZ, int cell)
+        {
+            if (Glaciers == null || !Glaciers.SpareLowland || continents == null)
+            {
+                return null;
+            }
+
+            var beds = new float[n * n];
+            BackgroundWork.For(0, n, z =>
+            {
+                for (int x = 0; x < n; x++)
+                {
+                    beds[z * n + x] = Landscape.Glaciers.LowestBedAt(continents.InlandDistanceAt(originX + x * cell, originZ + z * cell));
+                }
+            });
+
+            return beds;
         }
 
         private Grid BuildWindow(int wx, int wz)
@@ -1025,6 +1049,7 @@ namespace RealisticRivers.Landscape
             var sim = new LandscapeSimulation(n, n, TileCell);
             bool[] sea = seaMask(originX, originZ, TileCell, n);
             sim.IceLine = Glaciers == null ? null : new float[n * n];
+            sim.LowestBed = LowestBeds(n, originX, originZ, TileCell);
             float[] dryness = Aridity == null ? null : DrynessGrid(n, originX, originZ, TileCell);
             if (dryness != null)
             {
@@ -1252,7 +1277,7 @@ namespace RealisticRivers.Landscape
         {
             var result = new float[n * n];
             var queue = new System.Collections.Generic.Queue<int>();
-            bool Candidate(int i) => !sim.IsSea[i] && (fjord[i] || (iced[i] && sim.Heights[i] < -FjordDepth));
+            bool Candidate(int i) => !sim.IsSea[i] && (fjord[i] || (iced[i] && sim.Heights[i] < -FjordDepth && (sim.LowestBed == null || sim.LowestBed[i] < -FjordDepth)));
             for (int i = 0; i < n * n; i++)
             {
                 if (sim.IsSea[i] || (fjord[i] && sim.Heights[i] < 0))
