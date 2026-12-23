@@ -388,7 +388,7 @@ namespace RealisticRivers.Terrain
             Wetlands.Column wetland = default;
             if (Wetlands != null && shores && !fjord && ground > 0 && lake <= ground + 0.01)
             {
-                wetland = Wetlands.At(x, z, relief);
+                wetland = Wetlands.At(x, z);
             }
 
             if (ground > 1)
@@ -611,11 +611,16 @@ namespace RealisticRivers.Terrain
         }
 
         /// <inheritdoc/>
-        (double Height, double Relief, bool Taken) Wetlands.IWetlandGround.Look(double x, double z)
+        (double Height, bool Taken) Wetlands.IWetlandGround.Look(double x, double z)
         {
             (double height, bool wet) = ((Karst.IKarstGround)this).Look(x, z);
-            (_, _, double relief) = World.Shaped(x, z);
-            return (height, relief, wet || ((Karst.IKarstGround)this).Survey(x, z, FaceRockMargin).Taken);
+            return (height, wet || ((Karst.IKarstGround)this).Survey(x, z, FaceRockMargin).Taken);
+        }
+
+        /// <inheritdoc/>
+        double Wetlands.IWetlandGround.Relief(double x, double z)
+        {
+            return World.Shaped(x, z).Relief;
         }
 
         /// <inheritdoc/>

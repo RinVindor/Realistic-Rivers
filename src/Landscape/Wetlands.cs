@@ -85,11 +85,13 @@ namespace RealisticRivers.Landscape
         public interface IWetlandGround
         {
             /// <summary>
-            /// The land's height at a block position, in world blocks above sea level (below it under the sea); its height
-            /// above the floor of the valley it lies in, in simulated blocks; and whether something else holds the
-            /// ground there (a lake, fjord, closed basin, volcano or scarp).
+            /// The land's height at a block position, in world blocks above sea level (below it under the sea), and
+            /// whether something else holds the ground there (a lake, fjord, closed basin, volcano or scarp).
             /// </summary>
-            (double Height, double Relief, bool Taken) Look(double x, double z);
+            (double Height, bool Taken) Look(double x, double z);
+
+            /// <summary>Height of a block position above the floor of the valley it lies in, in simulated blocks.</summary>
+            double Relief(double x, double z);
 
             /// <summary>Distance to the nearest stream in blocks and its basin in km² (0 where none is near).</summary>
             (double Distance, double AreaKm2) Stream(double x, double z);
@@ -234,8 +236,7 @@ namespace RealisticRivers.Landscape
         /// <summary>The inland wetland at a block column, if any.</summary>
         /// <param name="x">Block x.</param>
         /// <param name="z">Block z.</param>
-        /// <param name="relief">Height above the floor of the valley the column lies in, in simulated blocks (as <see cref="IWetlandGround.Look"/> gives it).</param>
-        public Column At(double x, double z, double relief)
+        public Column At(double x, double z)
         {
             (double river, double rain, double temperature) = Read(x, z);
             if (river <= 0.02 && rain <= 0.02)
@@ -243,19 +244,26 @@ namespace RealisticRivers.Landscape
                 return default;
             }
 
+            double ragged = Ragged(x, z) - 0.5;
             (double distance, double area) = ground.Stream(x, z);
             if (area > 0)
             {
                 // The channel builds its own banks a little higher and drier than the floor behind them.
                 double bank = 5 + 2.5 * Math.Sqrt(area);
-                double off = Smooth((distance - bank) / 10);
+                double off = Smooth((distance - bank + 14 * ragged) / 10);
                 river *= off;
                 rain *= off;
             }
 
-            river *= 1 - Smooth((relief - 0.5) / 0.9);
+            // The simulated floor's edge runs straight for long stretches, so it is read a little to the side, by noise.
+            double besideX = x + 44 * (ValueNoise.Sample(seed + 1745, x, z, 45) - 0.5) + 20 * (ValueNoise.Sample(seed + 1746, x, z, 14) - 0.5);
+            double besideZ = z + 44 * (ValueNoise.Sample(seed + 1747, x, z, 45) - 0.5) + 20 * (ValueNoise.Sample(seed + 1748, x, z, 14) - 0.5);
+            double relief = river > 0.02 ? ground.Relief(besideX, besideZ) : 0;
+
+            // Its floor ends where the valley sides start to rise, raggedly rather than along a level line.
+            river *= 1 - Smooth((relief - 0.7 + 3 * ragged) / 1.1);
             bool fed = river >= rain;
-            double share = Math.Max(river, rain) + 0.45 * (Ragged(x, z) - 0.5);
+            double share = Math.Max(river, rain) + 0.45 * ragged;
             if (share <= Edge)
             {
                 return default;
@@ -406,13 +414,13 @@ namespace RealisticRivers.Landscape
                         {
                             double px = (cx + dx + (k % 4 - 1.5) / 4) * Cell;
                             double pz = (cz + dz + (k / 4 - 1.5) / 4) * Cell;
-                            (_, double relief, bool taken) = ground.Look(px, pz);
+                            (_, bool taken) = ground.Look(px, pz);
                             if (taken)
                             {
                                 continue;
                             }
 
-                            Column column = At(px, pz, relief);
+                            Column column = At(px, pz);
                             if (column.Kind == kind && column.Share > 0.8)
                             {
                                 return (px, pz);
@@ -556,7 +564,7 @@ namespace RealisticRivers.Landscape
                 spots.Clear();
             }
 
-            (double height, _, bool taken) = ground.Look((double)cx * Cell, (double)cz * Cell);
+            (double height, bool taken) = ground.Look((double)cx * Cell, (double)cz * Cell);
             return spots.GetOrAdd(key, new Spot((float)height, taken));
         }
 

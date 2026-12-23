@@ -28,9 +28,16 @@ namespace RealisticRivers.Tests
 
             public bool Taken { get; init; }
 
-            public (double Height, double Relief, bool Taken) Look(double x, double z)
+            public double AboveFloor { get; init; }
+
+            public (double Height, bool Taken) Look(double x, double z)
             {
-                return (Height + Slope * x, 0, Taken);
+                return (Height + Slope * x, Taken);
+            }
+
+            public double Relief(double x, double z)
+            {
+                return AboveFloor;
             }
 
             public (double Distance, double AreaKm2) Stream(double x, double z)
@@ -57,7 +64,7 @@ namespace RealisticRivers.Tests
             {
                 for (int x = 0; x < Span; x += step)
                 {
-                    columns.Add(wetlands.At(x, z, 0));
+                    columns.Add(wetlands.At(x, z));
                 }
             }
 
@@ -137,10 +144,11 @@ namespace RealisticRivers.Tests
         {
             // Too high above the sea for wet lowland, so only the river's floor counts.
             var wetlands = new Wetlands(Seed, 1, new PlainLand { StreamKm2 = 20, Height = 30, Temperature = 20 });
+            var side = new Wetlands(Seed, 1, new PlainLand { StreamKm2 = 20, Height = 30, Temperature = 20, AboveFloor = 5 });
             for (int x = 0; x < Span; x += 8)
             {
-                Assert.Equal(Wetlands.Kind.None, wetlands.At(x, Span / 2, 0).Kind);
-                Assert.Equal(Wetlands.Kind.None, wetlands.At(x, Span / 2 + 200, 5).Kind);
+                Assert.Equal(Wetlands.Kind.None, wetlands.At(x, Span / 2).Kind);
+                Assert.Equal(Wetlands.Kind.None, side.At(x, Span / 2 + 200).Kind);
             }
         }
 
@@ -153,12 +161,12 @@ namespace RealisticRivers.Tests
             var first = new List<Wetlands.Column>();
             for (int i = 0; i < 4000; i++)
             {
-                first.Add(forward.At(i * 37 % Span, i * 91 % Span, 0));
+                first.Add(forward.At(i * 37 % Span, i * 91 % Span));
             }
 
             for (int i = 3999; i >= 0; i--)
             {
-                Assert.Equal(first[i], backward.At(i * 37 % Span, i * 91 % Span, 0));
+                Assert.Equal(first[i], backward.At(i * 37 % Span, i * 91 % Span));
             }
         }
 
@@ -174,7 +182,7 @@ namespace RealisticRivers.Tests
                     bool any = false;
                     for (int k = 0; k < 16; k++)
                     {
-                        any |= wetlands.At(x + k % 4 * 8, z + k / 4 * 8, 0).Kind != Wetlands.Kind.None;
+                        any |= wetlands.At(x + k % 4 * 8, z + k / 4 * 8).Kind != Wetlands.Kind.None;
                     }
 
                     seen += any ? 1 : 0;
@@ -191,7 +199,7 @@ namespace RealisticRivers.Tests
             var wetlands = new Wetlands(Seed, 1, new PlainLand { StreamKm2 = 20 });
             (double X, double Z)? swamp = wetlands.Nearest(Wetlands.Kind.Swamp, 3000, 3000, 4000);
             Assert.NotNull(swamp);
-            Assert.Equal(Wetlands.Kind.Swamp, wetlands.At(swamp.Value.X, swamp.Value.Z, 0).Kind);
+            Assert.Equal(Wetlands.Kind.Swamp, wetlands.At(swamp.Value.X, swamp.Value.Z).Kind);
             Assert.Null(wetlands.Nearest(Wetlands.Kind.Bog, 3000, 3000, 2000));
         }
 

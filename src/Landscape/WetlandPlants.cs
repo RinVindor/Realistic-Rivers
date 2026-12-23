@@ -105,7 +105,7 @@ namespace RealisticRivers.Landscape
                         return Plant.None;
                     }
 
-                    if (chance > 0.985)
+                    if (chance > 0.996)
                     {
                         return patch > 0.5 ? Plant.Cranberry : Plant.Cloudberry;
                     }
