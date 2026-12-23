@@ -61,6 +61,10 @@ _Avoid_: sinkhole (those take no stream), pit
 Where the water of a **swallow hole** comes back up, farther down the same valley. In the river plan the water is carried there, so the river below has its whole basin.
 _Avoid_: source (any river's start)
 
+**Wetland**:
+Waterlogged ground on **own land** (`Landscape/Wetlands.cs`), laid as chunks are filled; rivers are planned without it. Inland: **swamp** (wooded, on mild or warm valley floors), **marsh** (the same, open with reeds), **fen** (cold valley floors, thin peat), **bog** (cool flat ground fed by rain alone, deep peat). On coasts the waves do not reach: **salt marsh** (grass level with the sea, cut by tidal creeks) and **mangrove** (its trees, where it is warm). Worlds locked before 0.9.55 have none.
+_Avoid_: marsh for all of them (only the open reedy kind), pond
+
 **Stretch**:
 How **own land**'s simulated heights are raised before they are fitted to the world (`Landscape/Relief.cs`): low ground keeps about its height, higher ground is raised more and more, so hills and ranges stand tall while coasts and valley floors stay low. Worlds locked before 0.9.24 have none.
 _Avoid_: exaggeration, vertical scale (that is the world height / 256 factor applied after it)

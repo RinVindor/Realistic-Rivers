@@ -11,7 +11,7 @@ namespace RealisticRivers.Terrain
     /// The mod's own land for the terrain filler: the simulated landscape (<see cref="LandscapeWorld"/>) with the sea
     /// taken from the game's ocean map (made from the plates on worlds that use <see cref="Continents"/>), fitted to the world's height, with a little block-scale roughness on top.
     /// </summary>
-    public sealed class SimulatedLand : IDisposable, Karst.IKarstGround
+    public sealed class SimulatedLand : IDisposable, Karst.IKarstGround, Wetlands.IWetlandGround
     {
         /// <summary>Ocean depth, in blocks as the game scales its ocean map, above which the simulation treats a place as open sea.</summary>
         public const double SeaDepthBlocks = 6;
@@ -96,8 +96,12 @@ namespace RealisticRivers.Terrain
         /// With <paramref name="plateRock"/>, limestone country has sinkholes, towers and streams that vanish underground
         /// (see <see cref="Planner.WorldRiverSettings.KarstLandforms"/>).
         /// </param>
+        /// <param name="wetlands">
+        /// Swamps, marshes, fens and bogs lie on flat wet land and salt marshes or mangroves on sheltered coasts (see
+        /// <see cref="Planner.WorldRiverSettings.WetGround"/>). Only with <paramref name="valleyFloors"/>.
+        /// </param>
         /// <param name="spareLowland">With <paramref name="fjords"/>, glaciers leave cold lowland standing (see <see cref="Planner.WorldRiverSettings.SpareLowland"/>).</param>
-        public SimulatedLand(VanillaWorldgenSettings settings, int pace, bool oceanCoasts, bool valleyFloors = false, bool plateRock = false, bool fjords = false, bool tallLand = false, bool sediment = false, bool waveCoasts = false, bool wavyCoasts = false, bool lakes = false, int widePace = 1, bool deepWater = false, double volcanoAmount = 0, bool lakeBowls = false, bool glacialForms = false, bool aridForms = false, bool scarps = false, bool confinedHangs = false, bool spareLowland = false, bool limestone = false)
+        public SimulatedLand(VanillaWorldgenSettings settings, int pace, bool oceanCoasts, bool valleyFloors = false, bool plateRock = false, bool fjords = false, bool tallLand = false, bool sediment = false, bool waveCoasts = false, bool wavyCoasts = false, bool lakes = false, int widePace = 1, bool deepWater = false, double volcanoAmount = 0, bool lakeBowls = false, bool glacialForms = false, bool aridForms = false, bool scarps = false, bool confinedHangs = false, bool spareLowland = false, bool limestone = false, bool wetlands = false)
         {
             this.wavyCoasts = wavyCoasts;
             this.tallLand = tallLand;
@@ -143,7 +147,43 @@ namespace RealisticRivers.Terrain
             {
                 Karst = new Karst(settings.Seed, bedrock, aridity, SeaLevelTemperature, verticalScale, this);
             }
+
+            if (wetlands && World.Valleys)
+            {
+                Wetlands = new Wetlands(settings.Seed, verticalScale, this);
+            }
         }
+
+        /// <summary>Whether any wetland may lie in a square of blocks: a quick look before every column is read.</summary>
+        public bool MayHoldWetlands(int minX, int minZ, int size)
+        {
+            if (Wetlands == null)
+            {
+                return false;
+            }
+
+            if (Wetlands.MayTouch(minX, minZ, size))
+            {
+                return true;
+            }
+
+            if (Shores != null)
+            {
+                foreach ((int dx, int dz) in new[] { (0, 0), (size, 0), (0, size), (size, size), (size / 2, size / 2) })
+                {
+                    Shores.Setting setting = Shores.SettingAt(minX + dx, minZ + dz);
+                    if (setting.Near && setting.Inland < Landscape.Wetlands.MarshInland + size && setting.Inland > -Landscape.Wetlands.MarshSeaward - size)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>The swamps, marshes, fens, bogs, salt marshes and mangroves on the land, or null on worlds without them.</summary>
+        public Wetlands Wetlands { get; }
 
         /// <summary>Limestone country's landforms (sinkholes, towers, sinking streams), or null on worlds without them.</summary>
         public Karst Karst { get; }
@@ -323,6 +363,9 @@ namespace RealisticRivers.Terrain
             /// <summary>The limestone landform the column is part of.</summary>
             public Karst.Kind Karst;
 
+            /// <summary>The wetland the column is part of (see <see cref="Landscape.Wetlands"/>).</summary>
+            public Wetlands.Column Wetland;
+
             /// <summary>How deep, in blocks, a dune's sand reaches from the column's top (0 where no dune stands).</summary>
             public int SandDepth;
 
@@ -340,6 +383,14 @@ namespace RealisticRivers.Terrain
             // keep their floor below sea level.
             double fitted = Fit(World.DryLand && !fjord ? Math.Max(ground, 0) : ground);
             double roughness = 0;
+
+            // Wetlands lie on smooth ground, so their pools spread instead of filling single holes.
+            Wetlands.Column wetland = default;
+            if (Wetlands != null && shores && !fjord && ground > 0 && lake <= ground + 0.01)
+            {
+                wetland = Wetlands.At(x, z, relief);
+            }
+
             if (ground > 1)
             {
                 // Block-scale roughness on land, a little more on slopes' scale of hills, none near the water line.
@@ -353,14 +404,19 @@ namespace RealisticRivers.Terrain
                     bumps += RidgeDetail * (ridge - 0.5) * Math.Min(1, relief / (4 * ReliefForFullDetail));
                 }
 
-                roughness = bumps * Math.Max(0, share);
+                roughness = bumps * Math.Max(0, share) * (1 - 0.75 * wetland.Share);
                 fitted += roughness;
             }
 
             // Drumlins and eskers stand on the land the ice flowed over.
             if (Deposits != null)
             {
-                fitted += DepositAt(x, z, (ground, lake, relief, fjordShare)).Raise;
+                double deposit = DepositAt(x, z, (ground, lake, relief, fjordShare)).Raise;
+                fitted += deposit;
+                if (deposit > 0.5)
+                {
+                    wetland = default;
+                }
             }
 
             // Dry land: layered rock stepped into cliffs and benches, dunes on the sand seas, closed basins' floors.
@@ -414,6 +470,20 @@ namespace RealisticRivers.Terrain
                 }
 
                 feature = shore.Feature;
+
+                if (Wetlands != null && volcano.Raise == 0 && dry.StrataDepth == 0)
+                {
+                    // Sheltered coasts: salt marsh or mangrove at the level of the sea, over the calm shore.
+                    Wetlands.Column coast = Wetlands.Coast(x, z, shore.Ground, Shores.SettingAt(x, z));
+                    if (coast.Kind != Landscape.Wetlands.Kind.None)
+                    {
+                        wetland = coast;
+                        floor = seaLevel + coast.Height;
+                        seaWater = seaWater || coast.Height < Landscape.Shores.Water;
+                        material = Landscape.Shores.Material.None;
+                        feature = coast.Kind == Landscape.Wetlands.Kind.Mangrove ? Landscape.Shores.Feature.Mangrove : Landscape.Shores.Feature.SaltMarsh;
+                    }
+                }
             }
 
             // Limestone country: sinkholes, towers and swallow holes, not on volcanoes.
@@ -480,8 +550,18 @@ namespace RealisticRivers.Terrain
                 strataDepth = karst.RockDepth + (int)Math.Ceiling(Math.Max(0, karst.Raise));
             }
 
+            // Nothing else may hold the ground, or have dried it out from below.
+            bool coastal = wetland.Kind == Landscape.Wetlands.Kind.SaltMarsh || wetland.Kind == Landscape.Wetlands.Kind.Mangrove;
+            if (wetland.Kind != Landscape.Wetlands.Kind.None
+                && (rock != Landscape.Volcanoes.Rock.None || volcano.Raise != 0 || Math.Abs(karst.Raise) > 0.5 || dry.Form != DryLand.Form.None || lakeTop > groundY
+                    || (!coastal && (limestone || groundY < seaLevel || material != Landscape.Shores.Material.None))))
+            {
+                wetland = default;
+            }
+
             return new Built
             {
+                Wetland = wetland,
                 Limestone = limestone,
                 Karst = karst.Kind,
                 Ground = groundY,
@@ -528,6 +608,32 @@ namespace RealisticRivers.Terrain
             }
 
             return (distance, area, taken, World.IceAt(x, z));
+        }
+
+        /// <inheritdoc/>
+        (double Height, double Relief, bool Taken) Wetlands.IWetlandGround.Look(double x, double z)
+        {
+            (double height, bool wet) = ((Karst.IKarstGround)this).Look(x, z);
+            (_, _, double relief) = World.Shaped(x, z);
+            return (height, relief, wet || ((Karst.IKarstGround)this).Survey(x, z, FaceRockMargin).Taken);
+        }
+
+        /// <inheritdoc/>
+        (double Distance, double AreaKm2) Wetlands.IWetlandGround.Stream(double x, double z)
+        {
+            return World.StreamAt(x, z);
+        }
+
+        /// <inheritdoc/>
+        (double Rain, double Temperature) Wetlands.IWetlandGround.Climate(double x, double z)
+        {
+            return SeaLevelClimate(x, z);
+        }
+
+        /// <inheritdoc/>
+        double Wetlands.IWetlandGround.Ice(double x, double z)
+        {
+            return World.IceAt(x, z);
         }
 
         /// <inheritdoc/>

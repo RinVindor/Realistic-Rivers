@@ -76,6 +76,13 @@ namespace RealisticRivers.Terrain
             return Land.ShoreAt(x, z, oceanBlocks);
         }
 
+        /// <summary>The wetland a column is part of, before rivers, ponds and structures (see <see cref="Landscape.Wetlands"/>).</summary>
+        public Landscape.Wetlands.Kind WetlandAt(int x, int z)
+        {
+            (float oceanBlocks, _) = sampler.SeaAndRain(noiseSets.Value, x, z, WavyCoasts);
+            return Land.Read(x, z, oceanBlocks).Wetland.Kind;
+        }
+
         public void Prepare(int minX, int minZ, int maxX, int maxZ)
         {
             Land.World.Prepare(minX, minZ, maxX, maxZ, threads);

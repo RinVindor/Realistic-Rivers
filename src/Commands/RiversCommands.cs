@@ -84,7 +84,7 @@ namespace RealisticRivers.Commands
                     .HandleWith(OnMouth)
                 .EndSubCommand()
                 .BeginSubCommand("goto")
-                    .WithDescription("Teleports you to the nearest mountain summit, plateau, valley floor or fjord shore around you, or (on worlds with coasts shaped by waves) the nearest beach, sea cliff, barrier island, lagoon or estuary, or the shore of the nearest lake above sea level, or (on worlds with volcanoes) the nearest volcano, caldera or cinder cone field, or (on worlds with glacial landforms) the nearest cirque, hanging valley, moraine, drumlin or esker, or (on worlds with them) the nearest mesa, butte, canyon, dune, playa, salt lake, fault scarp, cuesta or escarpment, or (on worlds with limestone country) the nearest sinkhole, limestone tower, swallow hole or spring, or (on worlds whose rain follows the land) the nearest wet coast or rain shadow, searching out to this many km (the land there is built first, a few seconds for each new 16 km tile)")
+                    .WithDescription("Teleports you to the nearest mountain summit, plateau, valley floor or fjord shore around you, or (on worlds with coasts shaped by waves) the nearest beach, sea cliff, barrier island, lagoon or estuary, or the shore of the nearest lake above sea level, or (on worlds with volcanoes) the nearest volcano, caldera or cinder cone field, or (on worlds with glacial landforms) the nearest cirque, hanging valley, moraine, drumlin or esker, or (on worlds with them) the nearest mesa, butte, canyon, dune, playa, salt lake, fault scarp, cuesta or escarpment, or (on worlds with limestone country) the nearest sinkhole, limestone tower, swallow hole or spring, or (on worlds whose rain follows the land) the nearest wet coast or rain shadow, or (on worlds with wetlands) the nearest swamp, marsh, fen, bog, salt marsh or mangrove, searching out to this many km (the land there is built first, a few seconds for each new 16 km tile)")
                     .RequiresPlayer()
                     .WithArgs(parsers.WordRange("kind", GotoKinds), parsers.OptionalInt("radiusKm", 4))
                     .HandleWith(OnGoto)
@@ -354,6 +354,20 @@ namespace RealisticRivers.Commands
                 report.AppendLine(limestone > RealisticRivers.Landscape.Karst.RockShare ? $"Limestone country{part}." : "No limestone country here.");
             }
 
+            if (planner.Ground is RealisticRivers.Terrain.OwnLandGround soaked && soaked.Land.Wetlands != null)
+            {
+                report.AppendLine(soaked.WetlandAt(pos.X, pos.Z) switch
+                {
+                    RealisticRivers.Landscape.Wetlands.Kind.Swamp => "Wetland: a swamp.",
+                    RealisticRivers.Landscape.Wetlands.Kind.Marsh => "Wetland: a marsh.",
+                    RealisticRivers.Landscape.Wetlands.Kind.Fen => "Wetland: a fen.",
+                    RealisticRivers.Landscape.Wetlands.Kind.Bog => "Wetland: a bog.",
+                    RealisticRivers.Landscape.Wetlands.Kind.SaltMarsh => "Wetland: a salt marsh.",
+                    RealisticRivers.Landscape.Wetlands.Kind.Mangrove => "Wetland: a mangrove.",
+                    _ => "Wetland: none here.",
+                });
+            }
+
             int[] rocks = planner.Rocks.RockColumn(noise, pos.X, pos.Z, eroded);
             int rockY = actualRockY >= 0 && actualRockY < rocks.Length ? actualRockY : eroded;
             string predictedRock = RockSampler.RockName(api.World, rocks[Math.Clamp(rockY, 0, rocks.Length - 1)]);
@@ -435,6 +449,8 @@ namespace RealisticRivers.Commands
             ["barrier"] = RealisticRivers.Landscape.Shores.Feature.Barrier,
             ["lagoon"] = RealisticRivers.Landscape.Shores.Feature.Lagoon,
             ["estuary"] = RealisticRivers.Landscape.Shores.Feature.Estuary,
+            ["saltmarsh"] = RealisticRivers.Landscape.Shores.Feature.SaltMarsh,
+            ["mangrove"] = RealisticRivers.Landscape.Shores.Feature.Mangrove,
         };
 
         /// <summary>
@@ -470,8 +486,17 @@ namespace RealisticRivers.Commands
         /// <summary>Climates <c>goto</c> finds on worlds whose rain follows the land (see <see cref="RealisticRivers.Landscape.Rainfall"/>).</summary>
         private static readonly string[] RainKinds = { "wetcoast", "rainshadow" };
 
+        /// <summary>Inland wetlands <c>goto</c> finds on worlds with them, by the name typed (see <see cref="RealisticRivers.Landscape.Wetlands"/>).</summary>
+        private static readonly System.Collections.Generic.Dictionary<string, RealisticRivers.Landscape.Wetlands.Kind> WetlandKinds = new System.Collections.Generic.Dictionary<string, RealisticRivers.Landscape.Wetlands.Kind>
+        {
+            ["swamp"] = RealisticRivers.Landscape.Wetlands.Kind.Swamp,
+            ["marsh"] = RealisticRivers.Landscape.Wetlands.Kind.Marsh,
+            ["fen"] = RealisticRivers.Landscape.Wetlands.Kind.Fen,
+            ["bog"] = RealisticRivers.Landscape.Wetlands.Kind.Bog,
+        };
+
         /// <summary>Kinds of place <c>goto</c> takes you to (declared after the shore kinds it lists, which must exist first).</summary>
-        private static readonly string[] GotoKinds = LandformSearch.Names.Concat(ShoreKinds.Keys).Append("lake").Concat(VolcanoKinds).Concat(GlacialKinds.Keys).Concat(AridKinds).Concat(ScarpKinds.Keys).Concat(KarstKinds).Concat(RainKinds).ToArray();
+        private static readonly string[] GotoKinds = LandformSearch.Names.Concat(ShoreKinds.Keys).Append("lake").Concat(VolcanoKinds).Concat(GlacialKinds.Keys).Concat(AridKinds).Concat(ScarpKinds.Keys).Concat(KarstKinds).Concat(RainKinds).Concat(WetlandKinds.Keys).ToArray();
 
         /// <summary>Most coastal points a shore search looks at closely before giving up.</summary>
         private const int ShoreChecks = 400;
@@ -662,6 +687,13 @@ namespace RealisticRivers.Commands
                 return TextCommandResult.Error("This world's coasts are not shaped by the waves: that needs the mod's own terrain with continents from the plates, on worlds whose river settings were locked from 0.9.26 on.");
             }
 
+            bool tidal = wanted is RealisticRivers.Landscape.Shores.Feature.SaltMarsh or RealisticRivers.Landscape.Shores.Feature.Mangrove;
+            if (tidal && own.Land.Wetlands == null)
+            {
+                return TextCommandResult.Error(NoWetlands);
+            }
+
+            string label = kindName == "saltmarsh" ? "salt marsh" : kindName;
             int radius = Math.Clamp((int)args[1], 1, 16) * 1000;
             int groupId = args.Caller.FromChatGroupId;
             BlockPos pos = args.Caller.Pos.AsBlockPos;
@@ -761,10 +793,10 @@ namespace RealisticRivers.Commands
 
                     target = new Vec3d(bx + 0.5, Math.Max(by, own.SeaLevel - 1) + 2, bz + 0.5);
                     double distance = Math.Sqrt((double)(bx - pos.X) * (bx - pos.X) + (double)(bz - pos.Z) * (bz - pos.Z));
-                    return $"Teleporting {distance / 1000:0.#} km to a {kindName} at x {bx}, z {bz}, ground y {by}. If the land there is not generated yet it is made as it loads.";
+                    return $"Teleporting {distance / 1000:0.#} km to a {label} at x {bx}, z {bz}, ground y {by}. If the land there is not generated yet it is made as it loads.";
                 }
 
-                return $"No {kindName} found along the {Math.Min(checks, coast.Count)} nearest coast points within {radius / 1000} km of you; try a larger radius (up to 16) or another stretch of coast.";
+                return $"No {label} found along the {Math.Min(checks, coast.Count)} nearest coast points within {radius / 1000} km of you; try a larger radius (up to 16) or another stretch of coast.{(tidal ? $" Both grow only on coasts sheltered from the waves (bays, estuaries, behind barriers): mangroves where it is about {RealisticRivers.Landscape.Wetlands.MangroveTemperature:0} °C or warmer at sea level, salt marsh where it is colder." : string.Empty)}";
             }, message =>
             {
                 Reply(player, groupId, message);
@@ -774,7 +806,7 @@ namespace RealisticRivers.Commands
                 }
             });
 
-            return TextCommandResult.Success($"Looking for a {kindName} within {radius / 1000} km; this can take a minute.");
+            return TextCommandResult.Success($"Looking for a {label} within {radius / 1000} km; this can take a minute.");
         }
 
         /// <summary>
@@ -865,6 +897,53 @@ namespace RealisticRivers.Commands
             });
 
             return TextCommandResult.Success($"Looking for a{(kindName == "esker" ? "n" : string.Empty)} {(kindName == "hanging" ? "hanging valley" : kindName)} within {radius / 1000} km; this can take a minute.");
+        }
+
+        /// <summary>Why a world has no wetlands to go to.</summary>
+        private const string NoWetlands = "This world's land has no wetlands: they need the mod's own terrain with rivers in valleys, on worlds whose river settings were locked from 0.9.55 on.";
+
+        /// <summary>Takes you to the nearest swamp, marsh, fen or bog. Only the land looked at is built, nearest first.</summary>
+        private TextCommandResult GotoWetland(TextCommandCallingArgs args, IServerPlayer player, string kindName, RealisticRivers.Landscape.Wetlands.Kind wanted)
+        {
+            if (planner.Ground is not RealisticRivers.Terrain.OwnLandGround own || own.Land.Wetlands == null)
+            {
+                return TextCommandResult.Error(NoWetlands);
+            }
+
+            int radius = Math.Clamp((int)args[1], 1, 16) * 1000;
+            int groupId = args.Caller.FromChatGroupId;
+            BlockPos pos = args.Caller.Pos.AsBlockPos;
+            Vec3d target = null;
+            planner.RunInBackground(() =>
+            {
+                (double X, double Z)? found = own.Land.Wetlands.Nearest(wanted, pos.X, pos.Z, radius);
+                if (found == null)
+                {
+                    string where = wanted switch
+                    {
+                        RealisticRivers.Landscape.Wetlands.Kind.Bog => $"Bogs lie on flat ground with plenty of rain where the mean temperature is below {RealisticRivers.Landscape.Wetlands.WarmestBog:0} °C",
+                        RealisticRivers.Landscape.Wetlands.Kind.Fen => $"Fens lie on flat valley floors beside rivers where the mean temperature is below about {RealisticRivers.Landscape.Wetlands.FenTemperature:0} °C",
+                        _ => $"Swamps and marshes lie on flat valley floors and lowland with plenty of rain where the mean temperature is above about {RealisticRivers.Landscape.Wetlands.FenTemperature:0} °C",
+                    };
+                    return $"No {kindName} found within {radius / 1000} km of you; try a larger radius (up to 16). {where}.";
+                }
+
+                int x = (int)Math.Round(found.Value.X);
+                int z = (int)Math.Round(found.Value.Z);
+                int top = Math.Max(own.ShoreHeight(x, z), own.SeaLevel - 1);
+                target = new Vec3d(x + 0.5, top + 2, z + 0.5);
+                double distance = Math.Sqrt((double)(x - pos.X) * (x - pos.X) + (double)(z - pos.Z) * (z - pos.Z));
+                return $"Teleporting {distance / 1000:0.#} km to a {kindName} at x {x}, z {z}, ground y {top}. If the land there is not generated yet it is made as it loads.";
+            }, message =>
+            {
+                Reply(player, groupId, message);
+                if (target != null)
+                {
+                    player.Entity.TeleportTo(target);
+                }
+            });
+
+            return TextCommandResult.Success($"Looking for a {kindName} within {radius / 1000} km; this can take a minute.");
         }
 
         /// <summary>
@@ -1353,6 +1432,11 @@ namespace RealisticRivers.Commands
             if (RainKinds.Contains(kindName))
             {
                 return GotoRain(args, player, kindName);
+            }
+
+            if (WetlandKinds.TryGetValue(kindName, out RealisticRivers.Landscape.Wetlands.Kind wetlandKind))
+            {
+                return GotoWetland(args, player, kindName, wetlandKind);
             }
 
             var kind = (LandformSearch.Kind)Array.IndexOf(LandformSearch.Names, kindName);

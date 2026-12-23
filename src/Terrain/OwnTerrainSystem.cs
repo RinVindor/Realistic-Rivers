@@ -391,6 +391,54 @@ namespace RealisticRivers.Terrain
             }
         }
 
+        /// <summary>
+        /// The columns of a chunk column as the land has them (indexed z * 32 + x), for steps after the terrain step that lay
+        /// wetlands on it, or null where the mod's own land is not active or has none there. Read again rather than kept
+        /// from <see cref="Fill"/>: a chunk column may be finished in a later session than it was filled in.
+        /// </summary>
+        public SimulatedLand.Built[] ReadWetlands(IMapChunk mapChunk, int chunkX, int chunkZ)
+        {
+            SimulatedLand here = Land;
+            if (here?.Wetlands == null || !here.MayHoldWetlands(chunkX * ChunkSize, chunkZ * ChunkSize, ChunkSize))
+            {
+                return null;
+            }
+
+            IMapRegion region = mapChunk.MapRegion;
+            int chunksPerRegion = sapi.WorldManager.RegionSize / ChunkSize;
+            var ocean = new Corners(region.OceanMap, chunkX, chunkZ, chunksPerRegion);
+            var columns = new SimulatedLand.Built[ChunkSize * ChunkSize];
+            System.Threading.Tasks.Parallel.For(0, ChunkSize, new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = FillThreads }, localZ =>
+            {
+                for (int localX = 0; localX < ChunkSize; localX++)
+                {
+                    float oceanBlocks = OceanBlocksAt(region, ocean, chunkX, chunkZ, localX, localZ);
+                    columns[localZ * ChunkSize + localX] = here.Read(chunkX * ChunkSize + localX, chunkZ * ChunkSize + localZ, oceanBlocks);
+                }
+            });
+
+            foreach (SimulatedLand.Built column in columns)
+            {
+                if (column.Wetland.Kind != Landscape.Wetlands.Kind.None)
+                {
+                    return columns;
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>The ocean map's depth at a column, in blocks as the game scales it by world height (integer division included).</summary>
+        private float OceanBlocksAt(IMapRegion region, Corners ocean, int chunkX, int chunkZ, int localX, int localZ)
+        {
+            int regionSize = sapi.WorldManager.RegionSize;
+            int chunksPerRegion = regionSize / ChunkSize;
+            float value = wavyCoasts
+                ? OceanWarp.At(region.OceanMap, chunkX / chunksPerRegion * regionSize, chunkZ / chunksPerRegion * regionSize, regionSize, chunkX * ChunkSize + localX, chunkZ * ChunkSize + localZ, land.Seed)
+                : ocean.At(localX / (float)ChunkSize, localZ / (float)ChunkSize);
+            return value * (sapi.WorldManager.MapSizeY / 256 * 0.33333f);
+        }
+
         private void Fill(IServerChunk[] chunks, int chunkX, int chunkZ)
         {
             IMapChunk mapChunk = chunks[0].MapChunk;
@@ -399,8 +447,6 @@ namespace RealisticRivers.Terrain
             var ocean = new Corners(region.OceanMap, chunkX, chunkZ, chunksPerRegion);
             var climate = new Corners(region.ClimateMap, chunkX, chunkZ, chunksPerRegion);
 
-            // The game scales its ocean value to blocks of depth by world height the same way.
-            float oceanBlocksPerUnit = sapi.WorldManager.MapSizeY / 256 * 0.33333f;
             int mapSizeY = sapi.WorldManager.MapSizeY;
             int seaLevel = sapi.World.SeaLevel;
             ushort[] terrainHeight = mapChunk.WorldGenTerrainHeightMap;
@@ -416,7 +462,6 @@ namespace RealisticRivers.Terrain
             var shoreAll = new Landscape.Shores.Material[Columns];
             var rockAll = new ushort[Columns];
             (int X, int Z, int Radius)[] storyAreas = story.Current();
-            int regionSize = sapi.WorldManager.RegionSize;
 
             // Every column is read on its own, so the chunk's rows are read side by side on a few threads: this step is on
             // the chunk generation's critical path, and with the game's worldgen threads on it is the slowest stage.
@@ -428,10 +473,7 @@ namespace RealisticRivers.Terrain
                 float fz = localZ / (float)ChunkSize;
                 int x = chunkX * ChunkSize + localX;
                 int z = chunkZ * ChunkSize + localZ;
-                float oceanValue = wavyCoasts
-                    ? OceanWarp.At(region.OceanMap, chunkX / chunksPerRegion * regionSize, chunkZ / chunksPerRegion * regionSize, regionSize, x, z, land.Seed)
-                    : ocean.At(fx, fz);
-                float oceanBlocks = oceanValue * oceanBlocksPerUnit;
+                float oceanBlocks = OceanBlocksAt(region, ocean, chunkX, chunkZ, localX, localZ);
                 SimulatedLand.Built column = land.Read(x, z, oceanBlocks);
                 heights[i] = column.Ground;
                 lakeTops[i] = column.LakeTop;

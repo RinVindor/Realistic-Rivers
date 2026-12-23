@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.55
+- Wetlands on the mod's own terrain. Needs a new world; worlds whose river settings were locked before 0.9.55 keep their land (`WetGround`, settings version 61; built land and rivers are unchanged, so no land cache letter).
+  - Swamps and marshes on flat valley floors beside rivers and on wet lowland, where the mean temperature is above about 5 °C: shallow pools between wet ground. Swamps are wooded with bald cypress (from about 13 °C) or river birch; marshes are open, with reeds, bulrushes, sedge and water lilies, and papyrus where it is hot.
+  - Fens on colder valley floors: sedge and grass on thin peat.
+  - Bogs on flat ground between rivers where it is cool and wet, most of them where the ice-age ice lay: up to 6 blocks of peat with small dark pools, heather, cranberries, cloudberries and a few stunted trees.
+  - Salt marshes on coasts sheltered from the waves (bays, estuaries, behind barrier islands): grass level with the sea, cut by winding tidal creeks. Where it is about 20 °C or warmer at sea level, mangroves grow there instead: trees on stilt roots in shallow water, built from the game's kapok wood.
+  - Pools are dug only where the ground around them holds the water, and wetlands keep off rivers, lakes, ponds, structures, volcanoes, scarps and dry land. The game's own trees and plants stay off them.
+  - `/realisticrivers goto swamp|marsh|fen|bog|saltmarsh|mangrove` finds the nearest of each, and `/realisticrivers here` says which wetland you are in.
+
 ## 0.9.53
 - Rain follows the land on the mod's own terrain. The game's own rain is random for every 512 blocks, whatever the land; now one prevailing wind for each world (the one that shapes the dunes) picks up moisture over the sea and carries it inland. Coasts it blows onto are wet, the windward sides of ranges are the wettest, the land behind them lies in a dry rain shadow, and it grows drier away from the sea. A quarter of the game's own noise stays on top, for patches of wetter and drier ground, and the game's precipitation setting still counts. Because the game's climate map carries it, soil, grass, forests, crops, weather, deserts and river sizes all follow. Needs a new world; worlds whose river settings were locked before 0.9.53 keep the game's rain (`LandRain`, settings version 59, land cache letter `o`).
   - Dry landforms (mesas, dunes, salt lakes) now gather in whole dry regions, mostly behind ranges, instead of following rain that changed every few hundred blocks.
