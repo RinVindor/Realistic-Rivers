@@ -99,6 +99,9 @@ namespace RealisticRivers.Gen
         /// <summary>Rivers are filled with the game's still water instead of the mod's river water.</summary>
         public bool VanillaWater;
 
+        /// <summary>A gorge's wall stands up to the water of a higher channel it touches, so the river above a fall does not spill round it.</summary>
+        public bool HeldLips;
+
         /// <summary>A boulder needs water at least two blocks deep instead of one.</summary>
         public bool HillStreams;
     }
@@ -189,6 +192,15 @@ namespace RealisticRivers.Gen
         /// <summary>The bed is below sea level, so the column is put back after vanilla's soil pass (<see cref="RiverRefillSystem"/>).</summary>
         public bool Sunken;
 
+        /// <summary>A bare gravel bar of a braided reach: the soil laid on it later is taken off again (<see cref="RiverRefillSystem"/>).</summary>
+        public bool GravelBar;
+
+        /// <summary>Size, in blocks, of the patches in which gravel bars stand at the water's level or a block above it. Not in a source.</summary>
+        private const double BarPatch = 24;
+
+        /// <summary>Share of a braided bed whose bars have grown a block higher and green over. Not in a source.</summary>
+        private const double OldBarShare = 0.4;
+
         private static readonly (int Dx, int Dz)[] Sides = { (1, 0), (-1, 0), (0, 1), (0, -1) };
 
         /// <summary>No river change: the column stays as vanilla left it.</summary>
@@ -230,22 +242,33 @@ namespace RealisticRivers.Gen
 
             double slope = river.Found ? tile.Slope[river.Point] : 0;
             ColumnOutcome outcome = Decide(read, river, slope, fillHere, rules);
-            if (!outcome.MayFall)
+            if (outcome.MayFall)
             {
-                return outcome;
+                return outcome.WithFall(HighestBeside(tile, read, outcome.WaterTop), rules.TopY);
             }
 
-            int lip = outcome.WaterTop;
+            if (rules.HeldLips && river.Gorge && !river.InChannel && outcome.Change == ColumnChange.Carve)
+            {
+                outcome.SolidTop = Math.Min(rules.TopY, HighestBeside(tile, read, outcome.SolidTop));
+            }
+
+            return outcome;
+        }
+
+        /// <summary>The highest water of the channels touching a column, or <paramref name="least"/> where none is higher.</summary>
+        private static int HighestBeside(RiverTile tile, ColumnRead read, int least)
+        {
+            int highest = least;
             foreach ((int dx, int dz) in Sides)
             {
                 RiverColumn next = tile.Query(read.X + dx, read.Z + dz);
                 if (next.InChannel && !next.InLake)
                 {
-                    lip = Math.Max(lip, next.WaterY);
+                    highest = Math.Max(highest, next.WaterY);
                 }
             }
 
-            return outcome.WithFall(lip, rules.TopY);
+            return highest;
         }
 
         /// <summary>
@@ -288,7 +311,7 @@ namespace RealisticRivers.Gen
                 return unchanged;
             }
 
-            Shape shape = Shape.Decide(river, groundY, rules.SeaLevel, rules.PondBanks, fillHere, rules.MarshFlow, rules.OpenIntoWater, rules.OpenLakeMouths);
+            Shape shape = Shape.Decide(river, groundY, rules.SeaLevel, rules.PondBanks, fillHere, rules.MarshFlow, rules.OpenIntoWater, rules.OpenLakeMouths, BarRise(read, river, rules));
             if (rules.BankedLakes && read.RainY > groundY && groundY >= rules.SeaLevel - 1 && river.Found && !river.InChannel && !river.InLake)
             {
                 // A lake of the mod's own land beside the river, above the sea: the planner does not see it, so its edge
@@ -334,6 +357,7 @@ namespace RealisticRivers.Gen
             carve.ClearTo = underLake ? read.RainY : -1;
             carve.SolidTop = Math.Clamp(shape.SolidTop, 1, rules.TopY);
             carve.WaterTop = Math.Min(shape.WaterTop, rules.TopY);
+            carve.GravelBar = shape.BareBar;
             carve.Water = carve.WaterTop >= 0 ? Kind(river, shape.StillWater, slope, rules) : WaterKind.None;
             if (carve.WaterTop > carve.SolidTop)
             {
@@ -357,6 +381,17 @@ namespace RealisticRivers.Gen
             return river.Found && read.RainY > read.GroundY && read.GroundY >= seaLevel - 1 && Math.Abs(river.WaterY - read.RainY) <= 1;
         }
 
+        /// <summary>
+        /// How far the bar at a column of a braided bed rises over the water: old bars, away from the channels, stand a block
+        /// high.
+        /// </summary>
+        private static int BarRise(ColumnRead read, RiverColumn river, ColumnRules rules)
+        {
+            bool old = river.NearBelt && river.DistanceFromEdge > ChannelShape.ShoreWidth
+                && ValueNoise.Sample(rules.Seed + 671, read.X, read.Z, BarPatch) > 1 - OldBarShare;
+            return old ? 1 : 0;
+        }
+
         /// <summary>The water a river column holds: still on lakes and where the flow direction is unknown, rapid on steep reaches.</summary>
         private static WaterKind Kind(RiverColumn river, bool stillWater, double slope, ColumnRules rules)
         {
@@ -365,7 +400,7 @@ namespace RealisticRivers.Gen
                 return WaterKind.VanillaStill;
             }
 
-            if (stillWater || (river.FlowX == 0 && river.FlowZ == 0))
+            if (stillWater || river.Oxbow || (river.FlowX == 0 && river.FlowZ == 0))
             {
                 return WaterKind.Still;
             }
@@ -389,10 +424,12 @@ namespace RealisticRivers.Gen
             public int WaterTop;
             public bool KeepUnderwater;
             public bool StillWater;
+            public bool OnBar;
+            public bool BareBar;
 
             public readonly bool Changes(int groundY)
             {
-                return SolidTop != groundY || WaterTop >= 0;
+                return SolidTop != groundY || WaterTop >= 0 || OnBar;
             }
 
             /// <summary>
@@ -405,9 +442,10 @@ namespace RealisticRivers.Gen
             /// column is a small pond within reach of a flowing river), the pond is filled in with ground level with the
             /// river's water. With openIntoWater, neither is done: standing water beside the channel stays, and the river
             /// opens into it. With openLakeMouths alone, that only goes for a lake's own water where the river runs on across
-            /// its shallows to the real shore (keepNearShoreWater).
+            /// its shallows to the real shore (keepNearShoreWater). On the bed of a braided reach the ground between its
+            /// channels becomes bars, barRise blocks above the water.
             /// </summary>
-            public static Shape Decide(RiverColumn river, int groundY, int seaLevel, bool pondBanks, bool fillPonds, bool keepNearShoreWater, bool openIntoWater, bool openLakeMouths)
+            public static Shape Decide(RiverColumn river, int groundY, int seaLevel, bool pondBanks, bool fillPonds, bool keepNearShoreWater, bool openIntoWater, bool openLakeMouths, int barRise)
             {
                 var result = new Shape { SolidTop = groundY, WaterTop = -1 };
                 if (!river.Found)
@@ -480,6 +518,26 @@ namespace RealisticRivers.Gen
                     return result;
                 }
 
+                if (river.NearBelt && river.BeltEdge <= 0)
+                {
+                    // Between the channels of a braided reach: a bar, level with the water or a block above it.
+                    // Right beside a channel it is never lower than that channel's own water.
+                    int level = river.DistanceFromEdge <= ChannelShape.LeveeReach ? Math.Max(river.WaterY, river.BeltWaterY) : river.BeltWaterY;
+                    result.SolidTop = level + barRise;
+                    result.OnBar = true;
+                    result.BareBar = barRise == 0;
+                    return result;
+                }
+
+                if (river.NearBelt && groundY < river.BeltWaterY && river.BeltEdge <= ChannelShape.LeveeReach)
+                {
+                    result.SolidTop = river.BeltWaterY;
+                    return result;
+                }
+
+                int beltBank = river.NearBelt ? ChannelShape.BankTop(river.BeltEdge, river.BeltWaterY) : int.MaxValue;
+                groundY = Math.Min(groundY, beltBank);
+                result.SolidTop = groundY;
                 double fromEdge = river.DistanceFromEdge;
                 if (fromEdge > ChannelShape.BankReach)
                 {

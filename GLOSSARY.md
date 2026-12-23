@@ -61,6 +61,24 @@ _Avoid_: sinkhole (those take no stream), pit
 Where the water of a **swallow hole** comes back up, farther down the same valley. In the river plan the water is carried there, so the river below has its whole basin.
 _Avoid_: source (any river's start)
 
+**River landform**:
+A **gorge**, **braided reach** or **oxbow lake**, added to a tile's finished river plan (`Planner/RiverForms.cs`), at least 128 blocks inside the tile's edge. Worlds locked before 0.9.54 have none.
+
+**Gorge**:
+A narrow cut with steep walls, below a waterfall that has worn its way upstream (`Planner/RiverGorges.cs`). Older worlds also mark a reach squeezed between rock walls as gorge, without a fall.
+_Avoid_: canyon (the wide stepped valleys of dry land)
+
+**Braided reach**:
+A stretch where a river on a steep, wide valley floor splits into **side channels** that part and join again on a bed of gravel (`Planner/BraidedReaches.cs`).
+_Avoid_: delta (the branches at a river's mouth, which do not join again)
+
+**Bar**:
+The ground between the channels of a **braided reach**: bare gravel level with the water, or older and grown over a block higher.
+
+**Oxbow lake**:
+Still water in a bend a lowland river has left (`Planner/OxbowLakes.cs`), closed off from the river by land.
+_Avoid_: pond, lake (alone)
+
 **Stretch**:
 How **own land**'s simulated heights are raised before they are fitted to the world (`Landscape/Relief.cs`): low ground keeps about its height, higher ground is raised more and more, so hills and ranges stand tall while coasts and valley floors stay low. Worlds locked before 0.9.24 have none.
 _Avoid_: exaggeration, vertical scale (that is the world height / 256 factor applied after it)

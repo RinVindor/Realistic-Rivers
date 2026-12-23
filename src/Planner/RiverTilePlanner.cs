@@ -19,6 +19,12 @@ namespace RealisticRivers.Planner
         /// <summary>Every river mouth the delta planner looked at, for the delta scan report.</summary>
         public List<DeltaPlanner.MouthReport> Mouths { get; } = new List<DeltaPlanner.MouthReport>();
 
+        /// <summary>What each chain is; chains past the end of the list are rivers' own courses.</summary>
+        public List<ChainForm> ChainForms { get; } = new List<ChainForm>();
+
+        /// <summary>The landforms added to the rivers (see <see cref="RiverForms"/>).</summary>
+        public List<RiverForm> Forms { get; } = new List<RiverForm>();
+
         public int SeaLevel { get; set; }
     }
 
@@ -1079,10 +1085,10 @@ namespace RealisticRivers.Planner
         }
 
         /// <summary>Points on each side used to measure the water surface slope (8 points = 64 blocks at the default spacing).</summary>
-        private const int SlopeWindow = 8;
+        internal const int SlopeWindow = 8;
 
         /// <summary>Water surface slope at each point, measured over a window so one-block steps average out.</summary>
-        private static float[] SurfaceSlopes(List<PathPoint> line, int[] waterY)
+        internal static float[] SurfaceSlopes(List<PathPoint> line, int[] waterY)
         {
             int count = line.Count;
             var along = new double[count];
