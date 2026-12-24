@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.60
+- `/realisticrivers worldmap` also maps the trees that really stand in the saved land. Nothing about where trees grow changes, and no new world is needed.
+  - `..._trees.csv` lists every tree: position, ground height, height, crown width, trunk size, wood, leaves, the ground and water it stands in, and the temperature, rainfall, forest density and fertility there. `..._trees.png` draws each crown, coloured by height.
+  - The report counts trees by wood, and gives trees per chunk and their median height by temperature, rainfall, forest density and height above sea. The CSV of every 16 blocks gains `trees`, `tallest_tree` and `forest_density`.
+  - Trees are told apart by following each trunk up from the ground into its branches and leaves, so crowns that touch are still counted as separate trees. Logs placed by players do not count; every bamboo stalk does. Trees of the same wood can only be told apart by their leaves.
+- Fixed: the world map failed with an error, writing only its pictures, in worlds on the game's own terrain.
+
 ## 0.9.59
 - Three fixes for new worlds; worlds whose river settings were locked before 0.9.59 keep their land, rivers and plants (settings version 64; built land is unchanged, so no land cache letter).
   - Less standing water on flat plains (`CalmFlats`). The land's small ridges, up to 3 blocks high, also stood on flat ground, where they closed off shallow hollows that filled with water. They now stand on slopes only, growing in between a slope of 4 and 12 in 100. In test squares of 1 km on flat land, closed hollows went from as much as 20% of the ground to at most 6%, and none is deeper than 1 block (3 before).

@@ -202,7 +202,8 @@ namespace RealisticRivers.Testing
             return blocks.GetBlock(pos.WestCopy()).BlockMaterial == EnumBlockMaterial.Wood || blocks.GetBlock(pos.NorthCopy()).BlockMaterial == EnumBlockMaterial.Wood;
         }
 
-        private static bool IsGround(EnumBlockMaterial material)
+        /// <summary>Whether a block of this material is the ground plants stand on, not something standing on it.</summary>
+        internal static bool IsGround(EnumBlockMaterial material)
         {
             return material == EnumBlockMaterial.Soil || material == EnumBlockMaterial.Sand || material == EnumBlockMaterial.Gravel || material == EnumBlockMaterial.Stone;
         }
