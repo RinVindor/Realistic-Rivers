@@ -7,7 +7,9 @@ using System.Threading;
 using RealisticRivers.Commands;
 using RealisticRivers.Core;
 using RealisticRivers.Gen;
+using RealisticRivers.Landscape;
 using RealisticRivers.Planner;
+using RealisticRivers.Terrain;
 using Vintagestory.API.Common;
 using Vintagestory.API.MathTools;
 using Vintagestory.API.Server;
@@ -42,6 +44,8 @@ namespace RealisticRivers.Testing
         private long watchdog;
         private DateTime lastProgress;
         private bool finished;
+        private int beachColumns;
+        private int treesOnBeaches;
 
         public PlantTestRun(RiverPlannerSystem planner, ICoreServerAPI api, int radiusChunks, Action<string> report, Action onFinished)
         {
@@ -165,6 +169,8 @@ namespace RealisticRivers.Testing
             Block standing = blocks.GetBlock(pos, BlockLayersAccess.Solid);
             int band = BandOf(x, z);
             bandLand[band]++;
+            bool beach = IsBeach(x, z);
+            beachColumns += beach ? 1 : 0;
             string code = standing.Code?.Path ?? string.Empty;
             if (code.StartsWith("log-", StringComparison.Ordinal) || code.StartsWith("logsection-", StringComparison.Ordinal))
             {
@@ -174,6 +180,7 @@ namespace RealisticRivers.Testing
                     string wood = standing.Variant["wood"] ?? code;
                     trees[wood] = trees.GetValueOrDefault(wood) + 1;
                     bandTrees[band]++;
+                    treesOnBeaches += beach ? 1 : 0;
                 }
             }
             else if (standing.BlockMaterial == EnumBlockMaterial.Plant)
@@ -183,6 +190,11 @@ namespace RealisticRivers.Testing
             }
 
             return (ground, ColourOf(crown, block, standing));
+        }
+
+        private bool IsBeach(int x, int z)
+        {
+            return planner.Ground is OwnLandGround ground && ground.Land.Shores != null && ground.ShoreAt(x, z).Feature is Shores.Feature.Beach or Shores.Feature.Barrier;
         }
 
         private static bool TrunkBeside(IBlockAccessor blocks, BlockPos pos)
@@ -246,6 +258,7 @@ namespace RealisticRivers.Testing
 
             summary.AppendLine($"Plants: {List(plants)}.");
             summary.AppendLine($"Added by this mod since the server started: {riverside.TreesGrown} riverside trees, {riverside.ShrubsGrown} riverside shrubs, {riverside.GroundTurned} dry columns turned to grass, {coast.GrassPlanted} tufts of dune grass, {coast.HeathPlanted} coast heath, {coast.ShrubsGrown} coast shrubs. Beach columns kept clear of the game's trees: {api.ModLoader.GetModSystem<BeachTreeSystem>().ColumnsKeptClear}.");
+            summary.AppendLine($"Trees on beaches and barrier islands: {treesOnBeaches} on {beachColumns} columns.");
             return summary.ToString();
         }
 
