@@ -6,6 +6,7 @@ using RealisticRivers.Blocks;
 using RealisticRivers.Core;
 using RealisticRivers.Gen;
 using RealisticRivers.Planner;
+using RealisticRivers.Terrain;
 using RealisticRivers.Vanilla;
 using Vintagestory.API.Server;
 
@@ -265,6 +266,13 @@ namespace RealisticRivers.Testing
             if (planner.World.WholePonds && ponds != null)
             {
                 summary.AppendLine($"Whole-pond filling since the server started: {ponds.PondsSeen} ponds found in chunks with rivers, {ponds.PondsFilled} filled whole ({ponds.PondsTooFar} too far from a river), {ponds.LakesSeen} too big (lakes), {ponds.LakeShoreColumns} lake shore columns filled, {ponds.ChunksWithoutAccessor} chunks skipped without the world access.");
+            }
+
+            WetlandGroundSystem wetGround = api.ModLoader.GetModSystem<WetlandGroundSystem>();
+            WetlandPlantSystem wetPlants = api.ModLoader.GetModSystem<WetlandPlantSystem>();
+            if (planner.World.WetGround && wetGround != null && wetPlants != null)
+            {
+                summary.AppendLine($"Wetlands since the server started: {wetGround.GroundColumns} columns of wet ground, {wetGround.PoolColumns} of inland pools, {wetGround.SkippedColumns} left to rivers, ponds and structures, {wetPlants.PlantsPlaced} plants, {wetPlants.TreesGrown} trees.");
             }
             if (compared > 0)
             {

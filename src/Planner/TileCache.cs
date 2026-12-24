@@ -282,6 +282,11 @@ namespace RealisticRivers.Planner
             }
 
             RiverTile result = neighbours != null ? TileStitcher.Stitch(tile, neighbours, out _, world.TrimAlongside, world.JoinCorners, world.WholeRivers, world.TidyCourses) : tile;
+            if (world.RiverLandforms && world.CarveRivers)
+            {
+                result = RiverForms.Add(result, ground, world, seed);
+            }
+
             result.SmallLakesFlow = world.FillRaisedPonds && world.SmallLakesFlow && !world.RiversJoinLakes;
             result.MinLakeRunPoints = world.EndAtShore && world.MarshFlow ? WorldRiverSettings.MinLakeRunPoints : 0;
             result.ShoreRunPoints = world.EndAtShore ? WorldRiverSettings.ShoreRunPoints : 0;

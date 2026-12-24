@@ -33,6 +33,9 @@ namespace RealisticRivers.Gen
         /// </summary>
         internal ConcurrentDictionary<long, List<SunkenColumn>> SunkenBeds { get; } = new ConcurrentDictionary<long, List<SunkenColumn>>();
 
+        /// <summary>Bare gravel bars of the chunks between the carving and <see cref="RiverRefillSystem"/>, which lays their gravel.</summary>
+        internal ConcurrentDictionary<long, List<BarColumn>> GravelBars { get; } = new ConcurrentDictionary<long, List<BarColumn>>();
+
         internal static long ChunkKey(int chunkX, int chunkZ)
         {
             return ((long)chunkX << 32) | (uint)chunkZ;
@@ -125,6 +128,7 @@ namespace RealisticRivers.Gen
             int baseZ = request.ChunkZ * ChunkSize;
             bool changed = false;
             List<SunkenColumn> sunken = null;
+            List<BarColumn> bars = null;
             int highestRain = mapChunk.YMax;
             bool debugTint = planner.Tint?.Debug ?? false;
             int vanillaStill = planner.Vanilla?.On == true ? planner.Vanilla.StillId : 0;
@@ -147,6 +151,7 @@ namespace RealisticRivers.Gen
                 OpenLakeMouths = planner.World.OpenLakeMouths,
                 VanillaWater = vanillaStill != 0,
                 HillStreams = planner.World.HillStreams,
+                HeldLips = planner.World.RiverLandforms,
             };
 
             // The column being read: the freezing test reads the climate at its place in the chunk.
@@ -198,6 +203,17 @@ namespace RealisticRivers.Gen
                         SetTop(chunks, localX, localZ, outcome.WaterTop, topFluid);
                     }
 
+                    if (outcome.GravelBar)
+                    {
+                        int rock = chunks[outcome.SolidTop / ChunkSize].Data[ChunkIndex3d(localX, outcome.SolidTop % ChunkSize, localZ)];
+                        (int gravel, _) = bed.LooseFor(rock);
+                        if (gravel != 0)
+                        {
+                            bars ??= new List<BarColumn>();
+                            bars.Add(new BarColumn { Column = column, Top = outcome.SolidTop, Gravel = gravel });
+                        }
+                    }
+
                     int fallTop = outcome.WaterTop;
                     if (outcome.FallTo > outcome.WaterTop)
                     {
@@ -229,7 +245,50 @@ namespace RealisticRivers.Gen
                 SunkenBeds[ChunkKey(request.ChunkX, request.ChunkZ)] = sunken;
             }
 
+            if (bars != null)
+            {
+                GravelBars[ChunkKey(request.ChunkX, request.ChunkZ)] = bars;
+            }
+
             return changed;
+        }
+
+        /// <summary>Lays the gravel of a braided reach's bar over the soil the game put there, and takes off the plants on it.</summary>
+        internal void LayBar(IServerChunk[] chunks, BarColumn bar)
+        {
+            int localX = bar.Column % ChunkSize;
+            int localZ = bar.Column / ChunkSize;
+            for (int y = bar.Top; y > bar.Top - RiverBed.BedLayers && y > 0; y--)
+            {
+                IChunkBlocks data = chunks[y / ChunkSize].Data;
+                int index = ChunkIndex3d(localX, y % ChunkSize, localZ);
+                EnumBlockMaterial material = sapi.World.Blocks[data[index]].BlockMaterial;
+                if (material is not (EnumBlockMaterial.Soil or EnumBlockMaterial.Stone or EnumBlockMaterial.Sand or EnumBlockMaterial.Gravel))
+                {
+                    return;
+                }
+
+                data[index] = bar.Gravel;
+            }
+
+            ClearPlant(chunks, localX, localZ, bar.Top + 1);
+        }
+
+        /// <summary>Takes away a plant standing at a height.</summary>
+        private void ClearPlant(IServerChunk[] chunks, int localX, int localZ, int y)
+        {
+            if (y >= chunks.Length * ChunkSize)
+            {
+                return;
+            }
+
+            IChunkBlocks data = chunks[y / ChunkSize].Data;
+            int index = ChunkIndex3d(localX, y % ChunkSize, localZ);
+            int blockId = data[index];
+            if (blockId != 0 && sapi.World.Blocks[blockId].BlockMaterial == EnumBlockMaterial.Plant)
+            {
+                data[index] = 0;
+            }
         }
 
         /// <summary>Salt water stands at this height in the column (the sea, as the terrain step left it).</summary>
@@ -374,18 +433,7 @@ namespace RealisticRivers.Gen
                 data.SetFluid(index, y == sunken.WaterTop ? sunken.TopFluid : sunken.Fluid);
             }
 
-            int above = sunken.WaterTop + 1;
-            if (above < chunks.Length * ChunkSize)
-            {
-                IChunkBlocks data = chunks[above / ChunkSize].Data;
-                int index = ChunkIndex3d(localX, above % ChunkSize, localZ);
-                int blockId = data[index];
-                if (blockId != 0 && sapi.World.Blocks[blockId].BlockMaterial == EnumBlockMaterial.Plant)
-                {
-                    data[index] = 0;
-                }
-            }
-
+            ClearPlant(chunks, localX, localZ, sunken.WaterTop + 1);
             IMapChunk mapChunk = chunks[0].MapChunk;
             mapChunk.WorldGenTerrainHeightMap[sunken.Column] = (ushort)sunken.BedTop;
             mapChunk.RainHeightMap[sunken.Column] = (ushort)sunken.WaterTop;

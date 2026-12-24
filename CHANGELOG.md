@@ -11,6 +11,38 @@
   - Turning `OwnTerrain` on no longer gives the mod's own land to a world that was started without the mod.
   - New setting `OpenMismatchedWorlds` (off) opens a refused world anyway.
 
+## 0.9.55
+- Wetlands on the mod's own terrain. Needs a new world; worlds whose river settings were locked before 0.9.55 keep their land (`WetGround`, settings version 61; built land and rivers are unchanged, so no land cache letter).
+  - Swamps and marshes on flat valley floors beside rivers and on wet lowland, where the mean temperature is above about 5 °C: shallow pools between wet ground. Swamps are wooded with bald cypress (from about 13 °C) or river birch; marshes are open, with reeds, bulrushes, sedge and water lilies, and papyrus where it is hot.
+  - Fens on colder valley floors: sedge and grass on thin peat.
+  - Bogs on flat ground between rivers where it is cool and wet, most of them where the ice-age ice lay: up to 6 blocks of peat with small dark pools, heather, cranberries, cloudberries and a few stunted trees.
+  - Salt marshes on coasts sheltered from the waves (bays, estuaries, behind barrier islands): grass level with the sea, cut by winding tidal creeks. Where it is about 20 °C or warmer at sea level, mangroves grow there instead: trees on stilt roots in shallow water, built from the game's kapok wood.
+  - Pools are dug only where the ground around them holds the water, and wetlands keep off rivers, lakes, ponds, structures, volcanoes, scarps and dry land. The game's own trees and plants stay off them.
+  - `/realisticrivers goto swamp|marsh|fen|bog|saltmarsh|mangrove` finds the nearest of each, and `/realisticrivers here` says which wetland you are in.
+
+## 0.9.54
+- Rivers make landforms of their own: gorges, braided reaches and oxbow lakes. Needs a new world; worlds whose river settings were locked before 0.9.54 keep their rivers (`RiverLandforms`, settings version 60; built land is unchanged, so no land cache letter).
+  - Gorges: where a river falls quickly, the drop is gathered into a waterfall that has worn its way upstream, with a plunge pool under it and a narrow, deeper channel between steep walls below it, up to about 1 km long. Falls of 12 blocks or more sometimes come in two steps. Side streams drop into the gorge over its edge.
+  - Braided reaches: a river of 5 km² or more that runs steeply over a wide valley floor splits into two to four shallow side channels that part and join again between gravel bars. Older bars stand a block higher and are grown over.
+  - Oxbow lakes: beside lowland rivers, horseshoe or crescent lakes of still water, 2 to 4 blocks deep, where the river has left an old bend.
+  - None of them is laid within 128 blocks of the edge of a 16 km planning tile, so rivers still meet there.
+  - `/realisticrivers goto gorge|braided|oxbow` finds the nearest of each (up to 32 km), and `/realisticrivers here` says when you are on a gravel bar or in an oxbow lake.
+
+## 0.9.53
+- Rain follows the land on the mod's own terrain. The game's own rain is random for every 512 blocks, whatever the land; now one prevailing wind for each world (the one that shapes the dunes) picks up moisture over the sea and carries it inland. Coasts it blows onto are wet, the windward sides of ranges are the wettest, the land behind them lies in a dry rain shadow, and it grows drier away from the sea. A quarter of the game's own noise stays on top, for patches of wetter and drier ground, and the game's precipitation setting still counts. Because the game's climate map carries it, soil, grass, forests, crops, weather, deserts and river sizes all follow. Needs a new world; worlds whose river settings were locked before 0.9.53 keep the game's rain (`LandRain`, settings version 59, land cache letter `o`).
+  - Dry landforms (mesas, dunes, salt lakes) now gather in whole dry regions, mostly behind ranges, instead of following rain that changed every few hundred blocks.
+  - A river that enters a 16 km tile is sized by the rain over its whole basin, not by the rain where it enters, so a river from wet mountains keeps its size in a desert.
+  - `/realisticrivers rain` tells how much rain falls where you stand, how far the sea is and where the wind comes from; `/realisticrivers goto wetcoast|rainshadow` finds the nearest of each (up to 64 km).
+
+## 0.9.52
+- Limestone country (karst) on the mod's own terrain, in patches on coastal plains, old continental interiors and folded ranges where the climate is not dry. Needs a new world; worlds whose river settings were locked before 0.9.52 keep their land and rivers (`KarstLandforms`, settings version 58; built land is unchanged, so no land cache letter).
+  - Its rock is laid as limestone down to 48 blocks, whatever rock layer the game has there.
+  - Sinkholes: bowls 4 to 16 blocks deep and up to about 90 across, in clusters, some with a rocky rim and some holding a pond; and wider, shallow hollows where many have run together. All have sloping sides and keep off streams, lakes, volcanoes and scarps.
+  - Sinking streams: some streams draining 0.9 to 5 km² fall into a swallow hole at the end of their valley. The valley below is dry for a few hundred blocks to about 2 km, and the water comes back up at a spring farther down. Where the river plan runs a stream past a swallow hole instead of into it, the hole stands as a dry hollow.
+  - Few small streams: on limestone, rivers start only from basins of 0.3 km² or more.
+  - Limestone towers 10 to 40 blocks high (in a world 256 high) in crowds where it is warm, from about 15 °C at sea level; also in shallow sea. Rounder cones on higher ground.
+  - `/realisticrivers goto sinkhole|tower|swallowhole|spring` finds the nearest of each, and `/realisticrivers here` says whether you are in limestone country and on which of its landforms.
+
 ## 0.9.51
 - Rivers no longer cut through high lakes far below their surface. Where the ocean map reached in under high land, the river planner took that land for sea and did not see the lake on it, so rivers were planned along the lake's floor (68 blocks under the surface in one world). Strips of filled land then lined each river through the lake, and a deep dry pit or gorge led out of it. Land above the sea now never counts as sea, so rivers cross such lakes at their surface. As a safeguard, a river that still ends up under a lake leaves the lake alone, and a channel that clips a higher lake's edge no longer leaves lake water hanging over it. Needs a new world; worlds whose river settings were locked before 0.9.51 keep their rivers (`WholeLakes`, settings version 57).
 

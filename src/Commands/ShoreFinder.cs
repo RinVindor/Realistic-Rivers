@@ -127,7 +127,7 @@ namespace RealisticRivers.Commands
             (Spot Spot, double WidthBlocks)? best = null;
             for (int chain = 0; chain < tile.ChainCount; chain++)
             {
-                if (tile.ChainIsDistributary[chain])
+                if (tile.ChainIsDistributary[chain] || tile.ChainForms[chain] != ChainForm.Course)
                 {
                     continue;
                 }

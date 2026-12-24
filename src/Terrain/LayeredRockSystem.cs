@@ -10,7 +10,7 @@ namespace RealisticRivers.Terrain
     /// the game has laid its rock strata and before its soil: each layer's cliff-forming cap of sandstone (now and then
     /// limestone) over softer claystone and shale beds (now and then conglomerate), by height, so mesas, buttes and
     /// canyon walls show the same bands from column to column. Only stone is turned, from the column's top down to the
-    /// depth the terrain filler marked, so the soil, ores and plants the game lays afterwards belong to that rock.
+    /// depth the terrain filler marked (limestone country's rock, <see cref="Karst"/>, is limestone right through), so the soil, ores and plants the game lays afterwards belong to that rock.
     /// </summary>
     public class LayeredRockSystem : ModSystem
     {
@@ -43,7 +43,7 @@ namespace RealisticRivers.Terrain
             terrain ??= sapi.ModLoader.GetModSystem<OwnTerrainSystem>();
             ushort[] depths = terrain?.TakeLayeredRock(request.ChunkX, request.ChunkZ);
             Mesas mesas = terrain?.Land?.Mesas;
-            if (depths == null || mesas == null)
+            if (depths == null)
             {
                 return;
             }
@@ -62,10 +62,17 @@ namespace RealisticRivers.Terrain
                 int x = request.ChunkX * ChunkSize + i % ChunkSize;
                 int z = request.ChunkZ * ChunkSize + i / ChunkSize;
                 int top = terrainHeight[i];
-                int bottom = Math.Max(Math.Max(1, seaLevel - 2), top - depths[i] + 1);
+                bool limestone = (depths[i] & OwnTerrainSystem.LimestoneFlag) != 0;
+                int depth = depths[i] & ~OwnTerrainSystem.LimestoneFlag;
+                int bottom = Math.Max(limestone ? 1 : Math.Max(1, seaLevel - 2), top - depth + 1);
+                if (!limestone && mesas == null)
+                {
+                    continue;
+                }
+
                 for (int y = top; y >= bottom; y--)
                 {
-                    int id = rockIds[(int)mesas.RockAt(y - seaLevel + 0.5, x, z)];
+                    int id = rockIds[(int)(limestone ? Mesas.Rock.Limestone : mesas.RockAt(y - seaLevel + 0.5, x, z))];
                     if (id <= 0)
                     {
                         continue;
@@ -92,7 +99,7 @@ namespace RealisticRivers.Terrain
                 if (ids[(int)rock] <= 0 && !warned)
                 {
                     warned = true;
-                    sapi.Logger.Warning("[realisticrivers] The game's rock-{0} was not found; stepped dry land keeps the rock strata there.", code);
+                    sapi.Logger.Warning("[realisticrivers] The game's rock-{0} was not found; the land's own layered rock keeps the game's rock strata there.", code);
                 }
             }
 

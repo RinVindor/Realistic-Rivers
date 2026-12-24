@@ -398,8 +398,8 @@ namespace RealisticRivers.Planner
         /// <see cref="MendReach"/>, whose water is no higher than its own (or only a block higher), easing its last points
         /// onto it. Two tiles' plans can disagree about where a river runs, and where stitching found no match in the
         /// neighbour's plan, the tile's own river used to stop in the middle of the land. Ends in water, on another river
-        /// already, or at the tile's edge (where the next tile carries the river on) are left alone, as are ends with no
-        /// river in reach.
+        /// already, in a swallow hole, or at the tile's edge (where the next tile carries the river on) are left alone, as are ends
+        /// with no river in reach.
         /// </summary>
         private static void MendLooseEnds(RiverTile own, List<Line> lines, StitchReport report, bool smooth)
         {
@@ -408,7 +408,7 @@ namespace RealisticRivers.Planner
                 Line line = lines[index];
                 int last = line.Count - 1;
                 ref RiverPoint end = ref line[last];
-                if (!InsideAwayFromEdge(own, end.X, end.Z) || OnWater(end, own.SeaLevel) || TouchesOther(lines, index, end, own.SeaLevel))
+                if (!InsideAwayFromEdge(own, end.X, end.Z) || own.Grid?.EndsUnderground(end.X, end.Z) == true || OnWater(end, own.SeaLevel) || TouchesOther(lines, index, end, own.SeaLevel))
                 {
                     continue;
                 }

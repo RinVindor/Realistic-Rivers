@@ -49,6 +49,40 @@ _Avoid_: beach (only one kind of shore), coastline (the water line itself, befor
 **Exposure**:
 How open the sea before a shore is to the waves, 0 to 1 (`Shores.ExposureAt`): from the fetch: how far the sea runs from the shore in each direction before meeting land (up to 3 km, or to deep open sea). Strong on headlands and open coasts, weak in bays and straits.
 
+**Limestone country** (karst):
+Patches of **own land** whose rock dissolves in rain (`Landscape/Karst.cs`): laid as limestone, with sinkholes, wide hollows, **swallow holes** and **springs**, and in warm climates limestone towers. Laid over the land as chunks are filled; rivers are planned knowing the swallow holes but not the scattered sinkholes and towers, which keep off streams. Worlds locked before 0.9.52 have none.
+_Avoid_: limestone (alone: the game has limestone layers elsewhere too)
+
+**Swallow hole**:
+A bowl on a stream's own bed in **limestone country** where the stream vanishes underground (`Landscape/SinkingStreams.cs`), with a steep wall across the end of its valley. The valley below, down to the **spring**, is dry.
+_Avoid_: sinkhole (those take no stream), pit
+
+**Spring**:
+Where the water of a **swallow hole** comes back up, farther down the same valley. In the river plan the water is carried there, so the river below has its whole basin.
+_Avoid_: source (any river's start)
+
+**River landform**:
+A **gorge**, **braided reach** or **oxbow lake**, added to a tile's finished river plan (`Planner/RiverForms.cs`), at least 128 blocks inside the tile's edge. Worlds locked before 0.9.54 have none.
+
+**Gorge**:
+A narrow cut with steep walls, below a waterfall that has worn its way upstream (`Planner/RiverGorges.cs`). Older worlds also mark a reach squeezed between rock walls as gorge, without a fall.
+_Avoid_: canyon (the wide stepped valleys of dry land)
+
+**Braided reach**:
+A stretch where a river on a steep, wide valley floor splits into **side channels** that part and join again on a bed of gravel (`Planner/BraidedReaches.cs`).
+_Avoid_: delta (the branches at a river's mouth, which do not join again)
+
+**Bar**:
+The ground between the channels of a **braided reach**: bare gravel level with the water, or older and grown over a block higher.
+
+**Oxbow lake**:
+Still water in a bend a lowland river has left (`Planner/OxbowLakes.cs`), closed off from the river by land.
+_Avoid_: pond, lake (alone)
+
+**Wetland**:
+Waterlogged ground on **own land** (`Landscape/Wetlands.cs`), laid as chunks are filled; rivers are planned without it. Inland: **swamp** (wooded, on mild or warm valley floors), **marsh** (the same, open with reeds), **fen** (cold valley floors, thin peat), **bog** (cool flat ground fed by rain alone, deep peat). On coasts the waves do not reach: **salt marsh** (grass level with the sea, cut by tidal creeks) and **mangrove** (its trees, where it is warm). Worlds locked before 0.9.55 have none.
+_Avoid_: marsh for all of them (only the open reedy kind), pond
+
 **Stretch**:
 How **own land**'s simulated heights are raised before they are fitted to the world (`Landscape/Relief.cs`): low ground keeps about its height, higher ground is raised more and more, so hills and ranges stand tall while coasts and valley floors stay low. Worlds locked before 0.9.24 have none.
 _Avoid_: exaggeration, vertical scale (that is the world height / 256 factor applied after it)
@@ -74,6 +108,14 @@ _Avoid_: node, sample, path point (for the finished point)
 **Seam**:
 A **tile** edge, where neighbouring tiles' plans must agree about every river that crosses it.
 _Avoid_: border, tile boundary
+
+**Prevailing wind**:
+The one direction the wind mostly blows in a world; it brings the rain and shapes the dunes.
+_Avoid_: storm direction
+
+**Rain shadow**:
+Dry land behind high ground, seen from where the **prevailing wind** comes from.
+_Avoid_: lee desert
 
 ## Building
 

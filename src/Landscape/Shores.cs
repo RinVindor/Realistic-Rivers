@@ -170,6 +170,40 @@ namespace RealisticRivers.Landscape
             Barrier,
             Lagoon,
             Estuary,
+
+            /// <summary>Grass level with the sea on a sheltered coast (see <see cref="Wetlands"/>).</summary>
+            SaltMarsh,
+
+            /// <summary>Trees standing in the shallow sea on a warm sheltered coast (see <see cref="Wetlands"/>).</summary>
+            Mangrove,
+        }
+
+        /// <summary>The coast around a position (see <see cref="SettingAt"/>).</summary>
+        public readonly struct Setting
+        {
+            public Setting(double inland, double exposure, double cliff, double behindBarrier)
+            {
+                Near = true;
+                Inland = inland;
+                Exposure = exposure;
+                Cliff = cliff;
+                BehindBarrier = behindBarrier;
+            }
+
+            /// <summary>Whether a coast is near at all.</summary>
+            public bool Near { get; }
+
+            /// <summary>Distance to the land's own water line in blocks, inland positive.</summary>
+            public double Inland { get; }
+
+            /// <summary>How open the sea is to the waves, 0 to 1 (see <see cref="ExposureAt"/>).</summary>
+            public double Exposure { get; }
+
+            /// <summary>How far the coast is a cliff, 0 to 1.</summary>
+            public double Cliff { get; }
+
+            /// <summary>How well a barrier in front keeps the waves off, 0 to 1.</summary>
+            public double BehindBarrier { get; }
         }
 
         /// <summary>Patches built so far.</summary>
@@ -277,6 +311,24 @@ namespace RealisticRivers.Landscape
             }
 
             return new Column(shaped, material, sea, feature);
+        }
+
+        /// <summary>How the coast near a position lies to the waves; not <see cref="Setting.Near"/> where all is inland or open sea.</summary>
+        public Setting SettingAt(double x, double z)
+        {
+            double span = (double)Cell * Core;
+            Patch patch = PatchAt((int)Math.Floor(x / span), (int)Math.Floor(z / span));
+            if (patch.Empty)
+            {
+                return default;
+            }
+
+            double fx = (x - patch.OriginX) / Cell;
+            double fz = (z - patch.OriginZ) / Cell;
+            double exposure = patch.Read(patch.Exposure, fx, fz);
+            double behind = patch.Read(patch.BarrierDistance, fx, fz) - BarrierHalfWidth(x, z, exposure);
+            double sheltered = Smooth((patch.Read(patch.BarrierShare, fx, fz) - 0.2) / 0.3) * Smooth(behind / 20);
+            return new Setting(patch.Read(patch.RawDistance, fx, fz), exposure, patch.Read(patch.CliffShare, fx, fz), sheltered);
         }
 
         /// <summary>A beach's ground at a signed distance from the wave-smoothed water line (inland positive).</summary>

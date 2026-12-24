@@ -420,6 +420,27 @@ namespace RealisticRivers.Planner
             {
                 sapi.Logger.Warning("[realisticrivers] The game's map generator was not found; the game's own ocean map will not match the coasts of the plates.");
             }
+
+            if (World.LandRain)
+            {
+                UseLandRain(plates, maps);
+            }
+        }
+
+        /// <summary>
+        /// Makes rain follow the land (see <see cref="WorldRiverSettings.LandRain"/>): the planner's copies of the climate map
+        /// read it, and the game's climate generator is wrapped so the regions the game makes from now on carry it too.
+        /// </summary>
+        private void UseLandRain(Plates plates, GenMaps maps)
+        {
+            if (maps?.climateGen == null)
+            {
+                sapi.Logger.Warning("[realisticrivers] The game's climate map generator was not found; rain stays the game's own.");
+                return;
+            }
+
+            Settings.LandRain = new Rainfall(plates, Settings.PlateOceans, Settings.Seed, Settings.Landcover, Settings.RainMul);
+            maps.climateGen = new LandRainLayer(Settings.Seed + 1, maps.climateGen, Settings.LandRain);
         }
 
         /// <summary>
@@ -434,8 +455,8 @@ namespace RealisticRivers.Planner
                 return new VanillaGround(Sampler, erodible: !World.OwnTerrain);
             }
 
-            var land = new SimulatedLand(Settings, World.LandPace, World.OceanCoasts, World.ValleyFloors, World.PlateRock, World.Fjords, World.TallLand, World.Sediment, World.WaveCoasts, World.WavyCoasts, World.RaisedLakes, World.WidePace, World.DeepWater, World.Volcanoes && World.PlateCoasts ? Landscape.Volcanoes.AmountFor(World.VolcanoAmount, Settings.GeologicActivity) : 0, World.LakeBowls, World.Fjords && World.GlacialLandforms, World.AridLandforms, World.PlateRock && World.Escarpments, World.Fjords && World.GlacialLandforms && World.ConfinedHangs, World.Fjords && World.SpareLowland);
-            land.World.Store = LandCache.For(sapi, Settings.Seed, Settings.LandformScale, World.LandPace, World.OceanCoasts, Settings.PlateOceans != null, World.PlateRock, World.Fjords, World.Fjords && World.TallLand, World.Sediment, World.RaisedLakes, World.WidePace, World.RaisedLakes && World.DeepWater, World.RaisedLakes && World.LakeBowls, World.Fjords && World.GlacialLandforms, World.AridLandforms, World.PlateRock && World.Escarpments, World.Fjords && World.GlacialLandforms && World.ConfinedHangs, World.Fjords && World.SpareLowland);
+            var land = new SimulatedLand(Settings, World.LandPace, World.OceanCoasts, World.ValleyFloors, World.PlateRock, World.Fjords, World.TallLand, World.Sediment, World.WaveCoasts, World.WavyCoasts, World.RaisedLakes, World.WidePace, World.DeepWater, World.Volcanoes && World.PlateCoasts ? Landscape.Volcanoes.AmountFor(World.VolcanoAmount, Settings.GeologicActivity) : 0, World.LakeBowls, World.Fjords && World.GlacialLandforms, World.AridLandforms, World.PlateRock && World.Escarpments, World.Fjords && World.GlacialLandforms && World.ConfinedHangs, World.Fjords && World.SpareLowland, World.PlateRock && World.KarstLandforms, World.ValleyFloors && World.WetGround);
+            land.World.Store = LandCache.For(sapi, Settings.Seed, Settings.LandformScale, World.LandPace, World.OceanCoasts, Settings.PlateOceans != null, World.PlateRock, World.Fjords, World.Fjords && World.TallLand, World.Sediment, World.RaisedLakes, World.WidePace, World.RaisedLakes && World.DeepWater, World.RaisedLakes && World.LakeBowls, World.Fjords && World.GlacialLandforms, World.AridLandforms, World.PlateRock && World.Escarpments, World.Fjords && World.GlacialLandforms && World.ConfinedHangs, World.Fjords && World.SpareLowland, World.AridLandforms && Settings.LandRain != null);
             UseVolcanicHeat(land);
             return new OwnLandGround(Sampler, land, World.WavyCoasts, Config.EffectiveThreads(), World.RaisedLakes && World.WholeLakes);
         }

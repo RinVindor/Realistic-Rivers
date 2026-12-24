@@ -6,7 +6,8 @@ namespace RealisticRivers.Gen
 {
     /// <summary>
     /// Restores river channels whose bed is below sea level after vanilla's soil layer pass, which raises such ground
-    /// in dry climates (meant for dry sea shores) and would otherwise fill whole river reaches near sea level with rock.
+    /// in dry climates (meant for dry sea shores) and would otherwise fill whole river reaches near sea level with rock. It also lays
+    /// the bare gravel of braided reaches' bars over the soil that pass put there.
     /// </summary>
     public class RiverRefillSystem : ModSystem
     {
@@ -33,6 +34,14 @@ namespace RealisticRivers.Gen
         private void OnChunkColumnGen(IChunkColumnGenerateRequest request)
         {
             carver ??= sapi.ModLoader.GetModSystem<RiverCarverSystem>();
+            if (carver != null && carver.GravelBars.TryRemove(RiverCarverSystem.ChunkKey(request.ChunkX, request.ChunkZ), out List<BarColumn> bars))
+            {
+                foreach (BarColumn bar in bars)
+                {
+                    carver.LayBar(request.Chunks, bar);
+                }
+            }
+
             if (carver == null || !carver.SunkenBeds.TryRemove(RiverCarverSystem.ChunkKey(request.ChunkX, request.ChunkZ), out List<SunkenColumn> sunken))
             {
                 return;

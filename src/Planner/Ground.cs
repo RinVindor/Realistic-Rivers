@@ -119,6 +119,42 @@ namespace RealisticRivers.Planner
         System.Collections.Generic.List<Landscape.UpstreamInflow.Entry> FindInflow(int originX, int originZ, int endX, int endZ, int threads, System.Threading.CancellationToken cancel);
     }
 
+    /// <summary>A stream that vanishes into a swallow hole and comes back up at a spring, in block positions.</summary>
+    public readonly struct SunkenStream
+    {
+        public SunkenStream(double x, double z, double springX, double springZ, double areaKm2)
+        {
+            X = x;
+            Z = z;
+            SpringX = springX;
+            SpringZ = springZ;
+            AreaKm2 = areaKm2;
+        }
+
+        /// <summary>Middle of the swallow hole.</summary>
+        public double X { get; }
+
+        public double Z { get; }
+
+        /// <summary>Where the water comes back up, farther down the same valley.</summary>
+        public double SpringX { get; }
+
+        public double SpringZ { get; }
+
+        /// <summary>Basin of the stream at the hole, in km².</summary>
+        public double AreaKm2 { get; }
+    }
+
+    /// <summary>Ground some of whose streams vanish underground for a stretch (see <see cref="Landscape.Karst"/>).</summary>
+    public interface ISinkingGround
+    {
+        /// <summary>The streams whose swallow hole lies in a block rectangle.</summary>
+        System.Collections.Generic.List<SunkenStream> SunkenStreams(int minX, int minZ, int maxX, int maxZ);
+
+        /// <summary>Whether rain at a block position sinks into the rock, so no small stream starts there.</summary>
+        bool Leaks(int x, int z);
+    }
+
     /// <summary>Ground whose coasts the waves reshape after planning (beaches, barriers), and which can say where they lie.</summary>
     public interface IShoreGround
     {
