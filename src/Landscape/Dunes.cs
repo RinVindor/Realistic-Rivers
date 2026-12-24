@@ -72,9 +72,17 @@ namespace RealisticRivers.Landscape
         {
             this.seed = seed;
             scale = verticalScale <= 0 ? 1 : verticalScale;
+            (windX, windZ) = PrevailingWind(seed);
+        }
+
+        /// <summary>
+        /// Direction the world's prevailing wind blows towards, as a unit vector (x, z): the wind that piles the dunes and
+        /// brings the rain (see <see cref="Rainfall"/>).
+        /// </summary>
+        public static (double X, double Z) PrevailingWind(int seed)
+        {
             double angle = 2 * Math.PI * ValueNoise.Hash(seed + 1501, 3, 5);
-            windX = Math.Cos(angle);
-            windZ = Math.Sin(angle);
+            return (Math.Cos(angle), Math.Sin(angle));
         }
 
         /// <summary>Direction the prevailing wind blows towards, as a unit vector (x, z).</summary>

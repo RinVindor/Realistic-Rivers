@@ -30,7 +30,6 @@ namespace RealisticRivers.Gen
         private bool[] saltFluid;
         private int defaultSoilId;
         private readonly ConcurrentDictionary<int, int> grassTopFor = new ConcurrentDictionary<int, int>();
-        private int failuresLogged;
         private long columnsFilled;
 
         private long pondsSeen;
@@ -117,11 +116,7 @@ namespace RealisticRivers.Gen
             }
             catch (Exception e)
             {
-                if (Interlocked.Increment(ref failuresLogged) <= 3)
-                {
-                    sapi.Logger.Error("[realisticrivers] Planning the rivers for chunk {0}, {1} failed; its ponds stay: {2}", request.ChunkX, request.ChunkZ, e.GetBaseException());
-                }
-
+                planner.Failures.Report("Planning rivers failed, so ponds here stay", request.ChunkX, request.ChunkZ, e);
                 return;
             }
 

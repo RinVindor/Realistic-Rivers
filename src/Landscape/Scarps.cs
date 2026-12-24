@@ -71,8 +71,8 @@ namespace RealisticRivers.Landscape
         private readonly Plates plates;
         private readonly Continents continents;
         private readonly Bedrock bedrock;
-        private readonly ConcurrentDictionary<long, Lazy<Scarp[]>> candidates = new ConcurrentDictionary<long, Lazy<Scarp[]>>();
-        private readonly ConcurrentDictionary<long, Lazy<Scarp[]>> placed = new ConcurrentDictionary<long, Lazy<Scarp[]>>();
+        private readonly ConcurrentDictionary<long, Retried<Scarp[]>> candidates = new ConcurrentDictionary<long, Retried<Scarp[]>>();
+        private readonly ConcurrentDictionary<long, Retried<Scarp[]>> placed = new ConcurrentDictionary<long, Retried<Scarp[]>>();
         private readonly ConcurrentDictionary<long, Scarp[]> patches = new ConcurrentDictionary<long, Scarp[]>();
 
         /// <param name="seed">World seed.</param>
@@ -439,12 +439,12 @@ namespace RealisticRivers.Landscape
 
         private Scarp[] PlacedIn(int cx, int cz)
         {
-            return placed.GetOrAdd(Key(cx, cz), _ => new Lazy<Scarp[]>(() => Thin(cx, cz))).Value;
+            return placed.GetOrAdd(Key(cx, cz), _ => new Retried<Scarp[]>(() => Thin(cx, cz))).Value;
         }
 
         private Scarp[] CandidatesIn(int cx, int cz)
         {
-            return candidates.GetOrAdd(Key(cx, cz), _ => new Lazy<Scarp[]>(() => Propose(cx, cz))).Value;
+            return candidates.GetOrAdd(Key(cx, cz), _ => new Retried<Scarp[]>(() => Propose(cx, cz))).Value;
         }
 
         /// <summary>

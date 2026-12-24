@@ -1,4 +1,5 @@
 using RealisticRivers.Core;
+using RealisticRivers.Planner;
 using Xunit;
 
 namespace RealisticRivers.Tests
@@ -41,6 +42,47 @@ namespace RealisticRivers.Tests
             double width = RiverHydraulics.Width(RiverHydraulics.Discharge(185000));
             Assert.InRange(width, 270, 330);
             Assert.InRange(RiverHydraulics.Depth(2300), 5.5, 6.5);
+        }
+
+        [Theory]
+        [InlineData(3, 1)]
+        [InlineData(5, 1)]
+        [InlineData(6, 2)]
+        [InlineData(14, 2)]
+        [InlineData(15, 3)]
+        [InlineData(28, 3)]
+        [InlineData(30, 4)]
+        [InlineData(50, 5)]
+        public void FullerRiversAreAsDeepAsSuitsTheirWidth(double width, int depth)
+        {
+            double discharge = width / 7 * (width / 7);
+            Assert.Equal(width, RiverHydraulics.Width(discharge), 6);
+            Assert.Equal(depth, RiverHydraulics.ChannelDepth(discharge, true, 1, 1, RiverHydraulics.FullDepth(width)));
+        }
+
+        [Fact]
+        public void FullerRiversAreNeverShallowerThanRealOnes()
+        {
+            for (double area = 0.1; area < 1000000; area *= 1.5)
+            {
+                double discharge = RiverHydraulics.Discharge(area);
+                double least = RiverHydraulics.FullDepth(RiverHydraulics.Width(discharge));
+                int real = RiverHydraulics.ChannelDepth(discharge, true, 1.4, 1);
+                Assert.True(RiverHydraulics.ChannelDepth(discharge, true, 1.4, 1, least) >= real, $"shallower at {area} km²");
+                if (area > 400000)
+                {
+                    Assert.Equal(real, RiverHydraulics.ChannelDepth(discharge, true, 1.4, 1, least));
+                }
+            }
+        }
+
+        [Fact]
+        public void WorldsLockedBeforeFullerRiversKeepTheirDepths()
+        {
+            var old = new WorldRiverSettings { Version = 62 };
+            WorldRiverSettings.Migrate(old);
+            Assert.False(old.FullerRivers);
+            Assert.True(new WorldRiverSettings().FullerRivers);
         }
 
         [Fact]

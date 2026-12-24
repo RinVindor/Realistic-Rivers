@@ -4,7 +4,8 @@ using System.Collections.Concurrent;
 namespace RealisticRivers.Landscape
 {
     /// <summary>
-    /// How dry the land is, from the game's own climate map (its rain and temperature), and how much of the rock lies in
+    /// How dry the land is, from the climate (the game's temperature, and its rain or the rain that follows the land, see
+    /// <see cref="Rainfall"/>), and how much of the rock lies in
     /// flat layers (from <see cref="Landscape.Bedrock"/>): where both are high, the land wears into the landforms of dry
     /// country (<see cref="Mesas"/>, <see cref="Dunes"/>, <see cref="Basins"/>). Dryness rises as rain falls and, for the
     /// same rain, as the air warms (more of it evaporates), so cold places with little rain are dry too but need less

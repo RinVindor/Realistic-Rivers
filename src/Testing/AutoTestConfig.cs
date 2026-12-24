@@ -18,7 +18,7 @@ namespace RealisticRivers.Testing
         public double MinRiverWidth { get; set; } = 6;
 
         /// <summary>
-        /// What to test near the spawn, one or more of river, delta, steep, fall, large, edge, descent, deltascan, network, terrain and worldmap separated by commas
+        /// What to test near the spawn, one or more of river, delta, steep, fall, large, edge, descent, deltascan, network, terrain, plants and worldmap separated by commas
         /// (run one after another; see RiverTestRun.Start).
         /// </summary>
         public string Target { get; set; } = "river";

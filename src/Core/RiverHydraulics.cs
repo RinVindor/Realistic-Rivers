@@ -76,9 +76,22 @@ namespace RealisticRivers.Core
         /// blocks, at least 1.
         /// </summary>
         /// <param name="scale">The world's depth multiplier, 1 for real-world depths.</param>
-        public static int ChannelDepth(double discharge, bool bankfull, double factor, double scale)
+        /// <param name="least">Least depth in blocks before the factor and the multiplier (see <see cref="FullDepth"/>), 0 for none.</param>
+        public static int ChannelDepth(double discharge, bool bankfull, double factor, double scale, double least = 0)
         {
-            return Math.Max(1, (int)Math.Round(Depth(discharge) * (bankfull ? BankfullDepthGain : 1) * Math.Max(1, factor) * scale));
+            double depth = Math.Max(least, Depth(discharge) * (bankfull ? BankfullDepthGain : 1));
+            return Math.Max(1, (int)Math.Round(depth * Math.Max(1, factor) * scale));
+        }
+
+        /// <summary>
+        /// Least depth in blocks of a river <paramref name="width"/> blocks wide, before rounding, in worlds with fuller
+        /// rivers. Not in a source, chosen for play: at true scale nearly every river that fits on a map is a single block
+        /// deep, which reads as a puddle whatever its width. The square root gives 2 blocks from about 5.5 wide, 3 from
+        /// about 15, 4 from 29 and 5 from 48, and meets the real-world depth at about 300 wide.
+        /// </summary>
+        public static double FullDepth(double width)
+        {
+            return 0.65 * Math.Sqrt(Math.Max(0, width));
         }
 
         /// <summary>

@@ -49,11 +49,29 @@ namespace RealisticRivers.Planner
         /// <summary>Whether each point runs through a gorge, between rock walls kept steep.</summary>
         public bool[] Gorge { get; }
 
+        /// <summary>Half the width of the gravel bed of a braided reach at each point, in blocks; 0 elsewhere.</summary>
+        public float[] Belt { get; }
+
+        /// <summary>Block x of the middle of that bed beside each point.</summary>
+        public double[] BeltX { get; }
+
+        /// <summary>Block z of the middle of that bed beside each point.</summary>
+        public double[] BeltZ { get; }
+
         /// <summary>First point of each river chain; a chain's points run to the next chain's first point.</summary>
         public int[] ChainStart { get; }
 
         /// <summary>Whether each chain is a delta distributary leaving a larger river near its mouth.</summary>
         public bool[] ChainIsDistributary { get; }
+
+        /// <summary>What each chain is: a river, a side channel of a braided reach, or an oxbow lake.</summary>
+        public ChainForm[] ChainForms { get; }
+
+        /// <summary>The gorges, braided reaches and oxbow lakes in the tile (see <see cref="RiverForms"/>).</summary>
+        public RiverForm[] Forms { get; }
+
+        /// <summary>For each point, whether it lies in an oxbow lake; null in a tile without any.</summary>
+        private readonly bool[] still;
 
         /// <summary>The river mouths whose coast point lies inside this tile, with what the delta planner made of each.</summary>
         public DeltaPlanner.MouthReport[] Mouths { get; }
@@ -399,6 +417,9 @@ namespace RealisticRivers.Planner
         private readonly double[] flowX;
         private readonly double[] flowZ;
 
+        /// <summary>Segments whose riverside reaches each chunk; made when plants are first grown in the tile.</summary>
+        private readonly Retried<Dictionary<int, int[]>> riversideByChunk;
+
         /// <summary>Points either side used to average a river's direction (16 blocks each way at the default spacing).</summary>
         private const int DirectionReach = 2;
         private readonly int chunksPerSide;
@@ -424,6 +445,9 @@ namespace RealisticRivers.Planner
             Velocity = new float[count];
             Shift = new float[count];
             Gorge = new bool[count];
+            Belt = new float[count];
+            BeltX = new double[count];
+            BeltZ = new double[count];
             for (int p = 0; p < count; p++)
             {
                 RiverPoint point = points.Points[p];
@@ -439,14 +463,30 @@ namespace RealisticRivers.Planner
                 Velocity[p] = point.Velocity;
                 Shift[p] = point.Shift;
                 Gorge[p] = point.Gorge;
+                Belt[p] = point.Belt;
+                BeltX[p] = point.BeltX;
+                BeltZ[p] = point.BeltZ;
             }
 
             SeaLevel = points.SeaLevel;
             ChainStart = points.ChainStart.ToArray();
             ChainIsDistributary = points.ChainIsDistributary.ToArray();
+            Forms = points.Forms.ToArray();
+            ChainForms = new ChainForm[ChainStart.Length];
+            for (int chain = 0; chain < points.ChainForms.Count; chain++)
+            {
+                ChainForms[chain] = points.ChainForms[chain];
+                if (ChainForms[chain] == ChainForm.Oxbow)
+                {
+                    still ??= new bool[count];
+                    Array.Fill(still, true, ChainStart[chain], ChainEnd(chain) - ChainStart[chain]);
+                }
+            }
+
             Mouths = points.Mouths.FindAll(m => m.X >= OriginX && m.Z >= OriginZ && m.X < OriginX + size && m.Z < OriginZ + size).ToArray();
             chunksPerSide = size / 32;
-            segmentsByChunk = IndexSegments();
+            segmentsByChunk = IndexSegments(Math.Max(ChannelShape.BankReach, ChannelShape.PondFillMaxReach) + 1);
+            riversideByChunk = new Retried<Dictionary<int, int[]>>(() => IndexSegments(Landscape.Riverside.MaxReach));
             (flowX, flowZ) = Directions();
         }
 
@@ -469,6 +509,9 @@ namespace RealisticRivers.Planner
                 Velocity = Velocity[p],
                 Shift = Shift[p],
                 Gorge = Gorge[p],
+                Belt = Belt[p],
+                BeltX = BeltX[p],
+                BeltZ = BeltZ[p],
             };
         }
 
@@ -499,8 +542,28 @@ namespace RealisticRivers.Planner
         /// </summary>
         public RiverColumn Query(int blockX, int blockZ, double reach = ChannelShape.BankReach)
         {
+            return Query(segmentsByChunk, blockX, blockZ, reach);
+        }
+
+        /// <summary>
+        /// The river nearest a block column out to the widest riverside (<see cref="Landscape.Riverside.MaxReach"/>), well
+        /// beyond the banks <see cref="Query(int, int, double)"/> looks for.
+        /// </summary>
+        public RiverColumn QueryRiverside(int blockX, int blockZ)
+        {
+            return Query(riversideByChunk.Value, blockX, blockZ, Landscape.Riverside.MaxReach);
+        }
+
+        /// <summary>True when some river's side reaches into this chunk (see <see cref="QueryRiverside"/>).</summary>
+        public bool HasRiversideInChunk(int chunkX, int chunkZ)
+        {
+            return riversideByChunk.Value.ContainsKey(ChunkKey(chunkX, chunkZ));
+        }
+
+        private RiverColumn Query(Dictionary<int, int[]> byChunk, int blockX, int blockZ, double reach)
+        {
             var result = new RiverColumn();
-            if (!Contains(blockX, blockZ) || !segmentsByChunk.TryGetValue(ChunkKey(TerrainFloorDiv(blockX), TerrainFloorDiv(blockZ)), out int[] segments))
+            if (!Contains(blockX, blockZ) || !byChunk.TryGetValue(ChunkKey(TerrainFloorDiv(blockX), TerrainFloorDiv(blockZ)), out int[] segments))
             {
                 return result;
             }
@@ -514,6 +577,18 @@ namespace RealisticRivers.Planner
                 double distance = Polyline.DistanceToSegment(X[start], Z[start], X[end], Z[end], px, pz, out double t);
                 double halfWidth = HalfWidth[start] + (HalfWidth[end] - HalfWidth[start]) * t;
                 double edge = distance - halfWidth;
+                if (Belt[start] > 0 && Belt[end] > 0)
+                {
+                    double fromMiddle = Polyline.DistanceToSegment(BeltX[start], BeltZ[start], BeltX[end], BeltZ[end], px, pz, out double along);
+                    double beltEdge = fromMiddle - (Belt[start] + (Belt[end] - Belt[start]) * along);
+                    if (beltEdge <= ChannelShape.BankReach && (!result.NearBelt || beltEdge < result.BeltEdge))
+                    {
+                        result.NearBelt = true;
+                        result.BeltEdge = beltEdge;
+                        result.BeltWaterY = WaterY[along < 0.5 ? start : end];
+                    }
+                }
+
                 if (edge < bestEdge)
                 {
                     bestEdge = edge;
@@ -530,6 +605,7 @@ namespace RealisticRivers.Planner
                         : InWater(start) && InWater(end) && (!SmallLakesFlow || InLargeWater((int)X[start], (int)Z[start]) || InLargeWater((int)X[end], (int)Z[end]));
                     result.JoinsWater = lakeCourse != null;
                     result.Gorge = Gorge[start] && Gorge[end];
+                    result.Oxbow = still != null && still[start];
                     result.NearShore = result.InLake && lakeCourse != null && (NearShore(start) || NearShore(end));
                     double dx = flowX[start] + (flowX[end] - flowX[start]) * t;
                     double dz = flowZ[start] + (flowZ[end] - flowZ[start]) * t;
@@ -539,7 +615,7 @@ namespace RealisticRivers.Planner
                 }
             }
 
-            if (result.Found && result.DistanceFromEdge > reach)
+            if (result.Found && result.DistanceFromEdge > reach && !result.NearBelt)
             {
                 result.Found = false;
             }
@@ -663,20 +739,32 @@ namespace RealisticRivers.Planner
             return (dirX, dirZ);
         }
 
-        private Dictionary<int, int[]> IndexSegments()
+        private Dictionary<int, int[]> IndexSegments(double reach)
         {
             var lists = new Dictionary<int, List<int>>();
-            double reach = Math.Max(ChannelShape.BankReach, ChannelShape.PondFillMaxReach) + 1;
             for (int chain = 0; chain < ChainStart.Length; chain++)
             {
                 int end = ChainEnd(chain);
                 for (int start = ChainStart[chain]; start < end - 1; start++)
                 {
                     double margin = Math.Max(HalfWidth[start], HalfWidth[start + 1]) + reach;
-                    int minChunkX = TerrainFloorDiv((int)Math.Floor(Math.Min(X[start], X[start + 1]) - margin));
-                    int maxChunkX = TerrainFloorDiv((int)Math.Floor(Math.Max(X[start], X[start + 1]) + margin));
-                    int minChunkZ = TerrainFloorDiv((int)Math.Floor(Math.Min(Z[start], Z[start + 1]) - margin));
-                    int maxChunkZ = TerrainFloorDiv((int)Math.Floor(Math.Max(Z[start], Z[start + 1]) + margin));
+                    double minX = Math.Min(X[start], X[start + 1]) - margin;
+                    double maxX = Math.Max(X[start], X[start + 1]) + margin;
+                    double minZ = Math.Min(Z[start], Z[start + 1]) - margin;
+                    double maxZ = Math.Max(Z[start], Z[start + 1]) + margin;
+                    if (Belt[start] > 0 && Belt[start + 1] > 0)
+                    {
+                        double bed = Math.Max(Belt[start], Belt[start + 1]) + ChannelShape.BankReach + 1;
+                        minX = Math.Min(minX, Math.Min(BeltX[start], BeltX[start + 1]) - bed);
+                        maxX = Math.Max(maxX, Math.Max(BeltX[start], BeltX[start + 1]) + bed);
+                        minZ = Math.Min(minZ, Math.Min(BeltZ[start], BeltZ[start + 1]) - bed);
+                        maxZ = Math.Max(maxZ, Math.Max(BeltZ[start], BeltZ[start + 1]) + bed);
+                    }
+
+                    int minChunkX = TerrainFloorDiv((int)Math.Floor(minX));
+                    int maxChunkX = TerrainFloorDiv((int)Math.Floor(maxX));
+                    int minChunkZ = TerrainFloorDiv((int)Math.Floor(minZ));
+                    int maxChunkZ = TerrainFloorDiv((int)Math.Floor(maxZ));
                     for (int chunkZ = minChunkZ; chunkZ <= maxChunkZ; chunkZ++)
                     {
                         for (int chunkX = minChunkX; chunkX <= maxChunkX; chunkX++)

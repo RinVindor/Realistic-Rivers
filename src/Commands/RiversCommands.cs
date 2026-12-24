@@ -60,6 +60,11 @@ namespace RealisticRivers.Commands
                     .RequiresPlayer()
                     .HandleWith(OnHere)
                 .EndSubCommand()
+                .BeginSubCommand("rain")
+                    .WithDescription("Shows how much rain falls where you stand and what decides it: the prevailing wind, the distance from the sea and high ground upwind (on worlds whose rain follows the land)")
+                    .RequiresPlayer()
+                    .HandleWith(OnRain)
+                .EndSubCommand()
                 .BeginSubCommand("find")
                     .WithDescription("Teleports you to the nearest planned river in your tile at least this many blocks wide")
                     .RequiresPlayer()
@@ -79,7 +84,7 @@ namespace RealisticRivers.Commands
                     .HandleWith(OnMouth)
                 .EndSubCommand()
                 .BeginSubCommand("goto")
-                    .WithDescription("Teleports you to the nearest mountain summit, plateau, valley floor or fjord shore around you, or (on worlds with coasts shaped by waves) the nearest beach, sea cliff, barrier island, lagoon or estuary, or the shore of the nearest lake above sea level, or (on worlds with volcanoes) the nearest volcano, caldera or cinder cone field, or (on worlds with glacial landforms) the nearest cirque, hanging valley, moraine, drumlin or esker, or (on worlds with them) the nearest mesa, butte, canyon, dune, playa, salt lake, fault scarp, cuesta or escarpment, searching out to this many km (the land there is built first, a few seconds for each new 16 km tile)")
+                    .WithDescription("Teleports you to the nearest mountain summit, plateau, valley floor or fjord shore around you, or (on worlds with coasts shaped by waves) the nearest beach, sea cliff, barrier island, lagoon or estuary, or the shore of the nearest lake above sea level, or (on worlds with volcanoes) the nearest volcano, caldera or cinder cone field, or (on worlds with glacial landforms) the nearest cirque, hanging valley, moraine, drumlin or esker, or (on worlds with them) the nearest mesa, butte, canyon, dune, playa, salt lake, fault scarp, cuesta or escarpment, or (on worlds with limestone country) the nearest sinkhole, limestone tower, swallow hole or spring, or (on worlds whose rain follows the land) the nearest wet coast or rain shadow, or (on worlds with river landforms) the nearest gorge, braided reach or oxbow lake, or (on worlds with wetlands) the nearest swamp, marsh, fen, bog, salt marsh or mangrove, or the nearest coastal dunes or a wooded riverside in dry country, searching out to this many km (the land there is built first, a few seconds for each new 16 km tile)")
                     .RequiresPlayer()
                     .WithArgs(parsers.WordRange("kind", GotoKinds), parsers.OptionalInt("radiusKm", 4))
                     .HandleWith(OnGoto)
@@ -93,6 +98,11 @@ namespace RealisticRivers.Commands
                     .WithDescription("Generates the land around you, then saves a map and a report to the game's data folder: which terrain made it (the mod's own or the game's), ground heights, water, what covers the ground, rocks, caves and ores")
                     .WithArgs(parsers.OptionalInt("radiusChunks", 8))
                     .HandleWith(OnTerrain)
+                .EndSubCommand()
+                .BeginSubCommand(RiverPlannerSystem.PlantsTarget)
+                    .WithDescription("Generates the land around you, then saves a map and a count of what grows there to the game's data folder: trees by kind and by distance from the nearest river, dune grass, heath, reeds and grass")
+                    .WithArgs(parsers.OptionalInt("radiusChunks", 8))
+                    .HandleWith(OnPlants)
                 .EndSubCommand()
                 .BeginSubCommand(RiverPlannerSystem.WorldMapTarget)
                     .WithDescription("Saves a map of the land already generated around you (relief, water and its depth, snow, temperature) with a report and a CSV to the game's data folder (RealisticRivers/worldmap). Radius in blocks, up to 4096; add 'generate' to generate missing chunks too, or 'explored' (with any radius) to map every area of the world generated so far")
@@ -291,7 +301,11 @@ namespace RealisticRivers.Commands
             RiverColumn column = tile.Query(pos.X, pos.Z);
             if (column.InChannel)
             {
-                report.AppendLine("You are inside its channel.");
+                report.AppendLine(column.Oxbow ? "You are in an oxbow lake, a bend the river has left." : "You are inside its channel.");
+            }
+            else if (column.NearBelt && column.BeltEdge <= 0)
+            {
+                report.AppendLine("You are on a gravel bar of a braided reach.");
             }
             else if (column.Found)
             {
@@ -333,6 +347,34 @@ namespace RealisticRivers.Commands
                 report.AppendLine(sediment >= 0.5
                     ? $"River sediment: about {sediment * (planner.Settings.MapSizeY / 256.0):0} blocks laid here (a fan or filled valley floor)."
                     : "River sediment: none laid here.");
+            }
+
+            if (planner.Ground is RealisticRivers.Terrain.OwnLandGround soluble && soluble.Land.Karst != null)
+            {
+                double limestone = soluble.Land.Karst.LimestoneAt(pos.X, pos.Z);
+                string part = soluble.Land.Karst.At(pos.X, pos.Z, true).Kind switch
+                {
+                    RealisticRivers.Landscape.Karst.Kind.Sinkhole => "; you are in a sinkhole",
+                    RealisticRivers.Landscape.Karst.Kind.Hollow => "; you are in a wide hollow of sinkholes run together",
+                    RealisticRivers.Landscape.Karst.Kind.Tower => "; you are on a limestone tower",
+                    RealisticRivers.Landscape.Karst.Kind.SwallowHole => "; you are in a swallow hole, made for a stream to vanish into",
+                    _ => string.Empty,
+                };
+                report.AppendLine(limestone > RealisticRivers.Landscape.Karst.RockShare ? $"Limestone country{part}." : "No limestone country here.");
+            }
+
+            if (planner.Ground is RealisticRivers.Terrain.OwnLandGround soaked && soaked.Land.Wetlands != null)
+            {
+                report.AppendLine(soaked.WetlandAt(pos.X, pos.Z) switch
+                {
+                    RealisticRivers.Landscape.Wetlands.Kind.Swamp => "Wetland: a swamp.",
+                    RealisticRivers.Landscape.Wetlands.Kind.Marsh => "Wetland: a marsh.",
+                    RealisticRivers.Landscape.Wetlands.Kind.Fen => "Wetland: a fen.",
+                    RealisticRivers.Landscape.Wetlands.Kind.Bog => "Wetland: a bog.",
+                    RealisticRivers.Landscape.Wetlands.Kind.SaltMarsh => "Wetland: a salt marsh.",
+                    RealisticRivers.Landscape.Wetlands.Kind.Mangrove => "Wetland: a mangrove.",
+                    _ => "Wetland: none here.",
+                });
             }
 
             int[] rocks = planner.Rocks.RockColumn(noise, pos.X, pos.Z, eroded);
@@ -412,10 +454,13 @@ namespace RealisticRivers.Commands
         private static readonly System.Collections.Generic.Dictionary<string, RealisticRivers.Landscape.Shores.Feature> ShoreKinds = new System.Collections.Generic.Dictionary<string, RealisticRivers.Landscape.Shores.Feature>
         {
             ["beach"] = RealisticRivers.Landscape.Shores.Feature.Beach,
+            ["coastdunes"] = RealisticRivers.Landscape.Shores.Feature.Dunes,
             ["cliff"] = RealisticRivers.Landscape.Shores.Feature.Cliff,
             ["barrier"] = RealisticRivers.Landscape.Shores.Feature.Barrier,
             ["lagoon"] = RealisticRivers.Landscape.Shores.Feature.Lagoon,
             ["estuary"] = RealisticRivers.Landscape.Shores.Feature.Estuary,
+            ["saltmarsh"] = RealisticRivers.Landscape.Shores.Feature.SaltMarsh,
+            ["mangrove"] = RealisticRivers.Landscape.Shores.Feature.Mangrove,
         };
 
         /// <summary>
@@ -442,11 +487,43 @@ namespace RealisticRivers.Commands
             ["escarpment"] = RealisticRivers.Landscape.Scarps.Kind.Escarpment,
         };
 
+        /// <summary>Limestone landforms <c>goto</c> finds on worlds with them (see <see cref="RealisticRivers.Landscape.Karst"/>).</summary>
+        private static readonly string[] KarstKinds = { "sinkhole", "tower", "swallowhole", "spring" };
+
         /// <summary>Volcano kinds <c>goto</c> finds on worlds with volcanoes: any volcano, a caldera, or a cinder cone field.</summary>
         private static readonly string[] VolcanoKinds = { "volcano", "caldera", "cinder" };
 
+        /// <summary>Climates <c>goto</c> finds on worlds whose rain follows the land (see <see cref="RealisticRivers.Landscape.Rainfall"/>).</summary>
+        private static readonly string[] RainKinds = { "wetcoast", "rainshadow" };
+
+        /// <summary>River landforms <c>goto</c> finds on worlds with them, by the name typed (see <see cref="RiverForms"/>).</summary>
+        private static readonly Dictionary<string, RiverFormKind> RiverFormKinds = new Dictionary<string, RiverFormKind>
+        {
+            ["gorge"] = RiverFormKind.Gorge,
+            ["braided"] = RiverFormKind.Braid,
+            ["oxbow"] = RiverFormKind.Oxbow,
+        };
+
+        /// <summary>Inland wetlands <c>goto</c> finds on worlds with them, by the name typed (see <see cref="RealisticRivers.Landscape.Wetlands"/>).</summary>
+        private static readonly System.Collections.Generic.Dictionary<string, RealisticRivers.Landscape.Wetlands.Kind> WetlandKinds = new System.Collections.Generic.Dictionary<string, RealisticRivers.Landscape.Wetlands.Kind>
+        {
+            ["swamp"] = RealisticRivers.Landscape.Wetlands.Kind.Swamp,
+            ["marsh"] = RealisticRivers.Landscape.Wetlands.Kind.Marsh,
+            ["fen"] = RealisticRivers.Landscape.Wetlands.Kind.Fen,
+            ["bog"] = RealisticRivers.Landscape.Wetlands.Kind.Bog,
+        };
+
         /// <summary>Kinds of place <c>goto</c> takes you to (declared after the shore kinds it lists, which must exist first).</summary>
-        private static readonly string[] GotoKinds = LandformSearch.Names.Concat(ShoreKinds.Keys).Append("lake").Concat(VolcanoKinds).Concat(GlacialKinds.Keys).Concat(AridKinds).Concat(ScarpKinds.Keys).ToArray();
+        private static readonly string[] GotoKinds = LandformSearch.Names.Concat(ShoreKinds.Keys).Append("lake").Concat(VolcanoKinds).Concat(GlacialKinds.Keys).Concat(AridKinds).Concat(ScarpKinds.Keys).Concat(KarstKinds).Concat(RainKinds).Concat(RiverFormKinds.Keys).Concat(WetlandKinds.Keys).Append(RiversideKind).ToArray();
+
+        /// <summary>The <c>goto</c> name of a river with woodland along it in dry country.</summary>
+        private const string RiversideKind = "riverside";
+
+        /// <summary>Dryness of the country (see <see cref="RealisticRivers.Landscape.Aridity.Dryness"/>) from which <c>goto riverside</c> takes a river.</summary>
+        private const double RiversideDryness = 0.4;
+
+        /// <summary>Narrowest river, in blocks, <c>goto riverside</c> stops at.</summary>
+        private const double RiversideWidth = 6;
 
         /// <summary>Most coastal points a shore search looks at closely before giving up.</summary>
         private const int ShoreChecks = 400;
@@ -637,6 +714,13 @@ namespace RealisticRivers.Commands
                 return TextCommandResult.Error("This world's coasts are not shaped by the waves: that needs the mod's own terrain with continents from the plates, on worlds whose river settings were locked from 0.9.26 on.");
             }
 
+            bool tidal = wanted is RealisticRivers.Landscape.Shores.Feature.SaltMarsh or RealisticRivers.Landscape.Shores.Feature.Mangrove;
+            if (tidal && own.Land.Wetlands == null)
+            {
+                return TextCommandResult.Error(NoWetlands);
+            }
+
+            string label = kindName == "saltmarsh" ? "salt marsh" : kindName;
             int radius = Math.Clamp((int)args[1], 1, 16) * 1000;
             int groupId = args.Caller.FromChatGroupId;
             BlockPos pos = args.Caller.Pos.AsBlockPos;
@@ -736,10 +820,10 @@ namespace RealisticRivers.Commands
 
                     target = new Vec3d(bx + 0.5, Math.Max(by, own.SeaLevel - 1) + 2, bz + 0.5);
                     double distance = Math.Sqrt((double)(bx - pos.X) * (bx - pos.X) + (double)(bz - pos.Z) * (bz - pos.Z));
-                    return $"Teleporting {distance / 1000:0.#} km to a {kindName} at x {bx}, z {bz}, ground y {by}. If the land there is not generated yet it is made as it loads.";
+                    return $"Teleporting {distance / 1000:0.#} km to a {label} at x {bx}, z {bz}, ground y {by}. If the land there is not generated yet it is made as it loads.";
                 }
 
-                return $"No {kindName} found along the {Math.Min(checks, coast.Count)} nearest coast points within {radius / 1000} km of you; try a larger radius (up to 16) or another stretch of coast.";
+                return $"No {label} found along the {Math.Min(checks, coast.Count)} nearest coast points within {radius / 1000} km of you; try a larger radius (up to 16) or another stretch of coast.{(tidal ? $" Both grow only on coasts sheltered from the waves (bays, estuaries, behind barriers): mangroves where it is about {RealisticRivers.Landscape.Wetlands.MangroveTemperature:0} °C or warmer at sea level, salt marsh where it is colder." : string.Empty)}";
             }, message =>
             {
                 Reply(player, groupId, message);
@@ -749,7 +833,7 @@ namespace RealisticRivers.Commands
                 }
             });
 
-            return TextCommandResult.Success($"Looking for a {kindName} within {radius / 1000} km; this can take a minute.");
+            return TextCommandResult.Success($"Looking for a {label} within {radius / 1000} km; this can take a minute.");
         }
 
         /// <summary>
@@ -840,6 +924,261 @@ namespace RealisticRivers.Commands
             });
 
             return TextCommandResult.Success($"Looking for a{(kindName == "esker" ? "n" : string.Empty)} {(kindName == "hanging" ? "hanging valley" : kindName)} within {radius / 1000} km; this can take a minute.");
+        }
+
+        /// <summary>Why a world has no wetlands to go to.</summary>
+        private const string NoWetlands = "This world's land has no wetlands: they need the mod's own terrain with rivers in valleys, on worlds whose river settings were locked from 0.9.55 on.";
+
+        /// <summary>Takes you to the nearest swamp, marsh, fen or bog. Only the land looked at is built, nearest first.</summary>
+        private TextCommandResult GotoWetland(TextCommandCallingArgs args, IServerPlayer player, string kindName, RealisticRivers.Landscape.Wetlands.Kind wanted)
+        {
+            if (planner.Ground is not RealisticRivers.Terrain.OwnLandGround own || own.Land.Wetlands == null)
+            {
+                return TextCommandResult.Error(NoWetlands);
+            }
+
+            int radius = Math.Clamp((int)args[1], 1, 16) * 1000;
+            int groupId = args.Caller.FromChatGroupId;
+            BlockPos pos = args.Caller.Pos.AsBlockPos;
+            Vec3d target = null;
+            planner.RunInBackground(() =>
+            {
+                (double X, double Z)? found = own.Land.Wetlands.Nearest(wanted, pos.X, pos.Z, radius);
+                if (found == null)
+                {
+                    string where = wanted switch
+                    {
+                        RealisticRivers.Landscape.Wetlands.Kind.Bog => $"Bogs lie on flat ground with plenty of rain where the mean temperature is below {RealisticRivers.Landscape.Wetlands.WarmestBog:0} °C",
+                        RealisticRivers.Landscape.Wetlands.Kind.Fen => $"Fens lie on flat valley floors beside rivers where the mean temperature is below about {RealisticRivers.Landscape.Wetlands.FenTemperature:0} °C",
+                        _ => $"Swamps and marshes lie on flat valley floors and lowland with plenty of rain where the mean temperature is above about {RealisticRivers.Landscape.Wetlands.FenTemperature:0} °C",
+                    };
+                    return $"No {kindName} found within {radius / 1000} km of you; try a larger radius (up to 16). {where}.";
+                }
+
+                int x = (int)Math.Round(found.Value.X);
+                int z = (int)Math.Round(found.Value.Z);
+                int top = Math.Max(own.ShoreHeight(x, z), own.SeaLevel - 1);
+                target = new Vec3d(x + 0.5, top + 2, z + 0.5);
+                double distance = Math.Sqrt((double)(x - pos.X) * (x - pos.X) + (double)(z - pos.Z) * (z - pos.Z));
+                return $"Teleporting {distance / 1000:0.#} km to a {kindName} at x {x}, z {z}, ground y {top}. If the land there is not generated yet it is made as it loads.";
+            }, message =>
+            {
+                Reply(player, groupId, message);
+                if (target != null)
+                {
+                    player.Entity.TeleportTo(target);
+                }
+            });
+
+            return TextCommandResult.Success($"Looking for a {kindName} within {radius / 1000} km; this can take a minute.");
+        }
+
+        /// <summary>
+        /// Takes you beside the nearest sinkhole or limestone tower, or beside the nearest swallow hole a planned river
+        /// vanishes into, or its spring. Only the land looked at is built; for swallow holes and springs the rivers of
+        /// each tile looked at are planned too, nearest tile first.
+        /// </summary>
+        private TextCommandResult GotoKarst(TextCommandCallingArgs args, IServerPlayer player, string kindName)
+        {
+            if (planner.Ground is not RealisticRivers.Terrain.OwnLandGround own || own.Land.Karst == null)
+            {
+                return TextCommandResult.Error("This world's land has no limestone country: it needs the mod's own terrain on worlds whose river settings were locked from 0.9.52 on.");
+            }
+
+            int radius = Math.Clamp((int)args[1], 1, 16) * 1000;
+            int groupId = args.Caller.FromChatGroupId;
+            BlockPos pos = args.Caller.Pos.AsBlockPos;
+            string label = kindName == "swallowhole" ? "swallow hole" : kindName == "tower" ? "limestone tower" : kindName;
+            Vec3d target = null;
+            planner.RunInBackground(() =>
+            {
+                (double x, double z, string what)? found = kindName is "sinkhole" or "tower"
+                    ? BesideLandform(own.Land.Karst, kindName == "tower" ? RealisticRivers.Landscape.Karst.Kind.Tower : RealisticRivers.Landscape.Karst.Kind.Sinkhole, pos, radius)
+                    : BesideSunkenRiver(kindName == "spring", pos, radius);
+                if (found == null)
+                {
+                    return $"No {label} found within {radius / 1000} km of you; try a larger radius (up to 16). Limestone country lies in patches on coastal plains, old continental interiors and folded ranges where the climate is not dry; towers stand only where it is about {RealisticRivers.Landscape.Karst.TowerTemperature + 1:0} °C or warmer at sea level.";
+                }
+
+                int x = (int)Math.Round(found.Value.x);
+                int z = (int)Math.Round(found.Value.z);
+                GroundColumn column = own.At(x, z);
+                int top = Math.Max(Math.Max(own.ShoreHeight(x, z), column.LakeTop), own.SeaLevel - 1);
+                target = new Vec3d(x + 0.5, top + 2, z + 0.5);
+                double distance = Math.Sqrt((double)(x - pos.X) * (x - pos.X) + (double)(z - pos.Z) * (z - pos.Z));
+                return $"Teleporting {distance / 1000:0.#} km to {found.Value.what}, at x {x}, z {z}, ground y {top}. If the land there is not generated yet it is made as it loads.";
+            }, message =>
+            {
+                Reply(player, groupId, message);
+                if (target != null)
+                {
+                    player.Entity.TeleportTo(target);
+                }
+            });
+
+            return TextCommandResult.Success($"Looking for a {label} within {radius / 1000} km; this can take a minute.");
+        }
+
+        /// <summary>A place just outside the nearest sinkhole or tower, and what it is, or null.</summary>
+        private static (double X, double Z, string What)? BesideLandform(RealisticRivers.Landscape.Karst karst, RealisticRivers.Landscape.Karst.Kind kind, BlockPos pos, int radius)
+        {
+            (double X, double Z, double Radius, double Size)? site = karst.Nearest(kind, pos.X, pos.Z, radius);
+            if (site == null)
+            {
+                return null;
+            }
+
+            string size = kind == RealisticRivers.Landscape.Karst.Kind.Tower ? $"a limestone tower about {site.Value.Size:0} blocks high" : $"a sinkhole about {site.Value.Size:0} blocks deep";
+            return (site.Value.X + 1.4 * site.Value.Radius, site.Value.Z, $"{size} and up to {2 * site.Value.Radius:0} across (its middle is {1.4 * site.Value.Radius:0} blocks west)");
+        }
+
+        /// <summary>The planning tiles any part of which lies within a radius of a position, nearest first, with their distance.</summary>
+        private List<(double Distance, int X, int Z)> TilesWithin(BlockPos pos, int radius)
+        {
+            int size = planner.World.TileSize;
+            var tiles = new List<(double Distance, int X, int Z)>();
+            for (int tz = (int)Math.Floor((pos.Z - radius) / (double)size); tz <= (int)Math.Floor((pos.Z + radius) / (double)size); tz++)
+            {
+                for (int tx = (int)Math.Floor((pos.X - radius) / (double)size); tx <= (int)Math.Floor((pos.X + radius) / (double)size); tx++)
+                {
+                    double dx = Math.Max(0, Math.Max(tx * (double)size - pos.X, pos.X - (tx + 1) * (double)size));
+                    double dz = Math.Max(0, Math.Max(tz * (double)size - pos.Z, pos.Z - (tz + 1) * (double)size));
+                    if (tx >= 0 && tz >= 0 && dx * dx + dz * dz <= (double)radius * radius)
+                    {
+                        tiles.Add((Math.Sqrt(dx * dx + dz * dz), tx, tz));
+                    }
+                }
+            }
+
+            tiles.Sort();
+            return tiles;
+        }
+
+        /// <summary>
+        /// Takes you beside the nearest gorge, braided reach or oxbow lake. The rivers of each tile looked at are planned,
+        /// nearest tile first.
+        /// </summary>
+        private TextCommandResult GotoRiverForm(TextCommandCallingArgs args, IServerPlayer player, RiverFormKind kind)
+        {
+            if (!planner.World.RiverLandforms)
+            {
+                return TextCommandResult.Error("This world's rivers have no gorges, braided reaches or oxbow lakes: they need a world whose river settings were locked from 0.9.54 on.");
+            }
+
+            int radius = Math.Clamp((int)args[1], 1, 32) * 1000;
+            int groupId = args.Caller.FromChatGroupId;
+            BlockPos pos = args.Caller.Pos.AsBlockPos;
+            string label = RiverFormName(kind);
+            Vec3d target = null;
+            planner.RunInBackground(() =>
+            {
+                RiverForm? found = NearestRiverForm(kind, pos, radius);
+                if (found == null)
+                {
+                    return $"No {label} found within {radius / 1000} km of you; try a larger radius (up to 32).";
+                }
+
+                int x = (int)Math.Round(found.Value.X);
+                int z = (int)Math.Round(found.Value.Z);
+                int top = Math.Max(planner.Ground.At(x, z).LakeTop, planner.Ground.SeaLevel - 1);
+                target = new Vec3d(x + 0.5, top + 2, z + 0.5);
+                double distance = Math.Sqrt((double)(x - pos.X) * (x - pos.X) + (double)(z - pos.Z) * (z - pos.Z));
+                return $"Teleporting {distance / 1000:0.#} km to {Describe(found.Value)}, at x {x}, z {z}, ground y {top}. If the land there is not generated yet it is made as it loads.";
+            }, message =>
+            {
+                Reply(player, groupId, message);
+                if (target != null)
+                {
+                    player.Entity.TeleportTo(target);
+                }
+            });
+
+            return TextCommandResult.Success($"Looking for a {label} within {radius / 1000} km; this can take a minute.");
+        }
+
+        private RiverForm? NearestRiverForm(RiverFormKind kind, BlockPos pos, int radius)
+        {
+            RiverForm? best = null;
+            double nearest = radius;
+            foreach ((double distance, int tx, int tz) in TilesWithin(pos, radius))
+            {
+                if (distance >= nearest)
+                {
+                    break;
+                }
+
+                foreach (RiverForm form in planner.Tiles.Get(tx, tz).Forms)
+                {
+                    double away = Math.Sqrt((form.X - pos.X) * (form.X - pos.X) + (form.Z - pos.Z) * (form.Z - pos.Z));
+                    if (form.Kind == kind && away < nearest)
+                    {
+                        nearest = away;
+                        best = form;
+                    }
+                }
+            }
+
+            return best;
+        }
+
+        private static string RiverFormName(RiverFormKind kind)
+        {
+            return kind switch
+            {
+                RiverFormKind.Oxbow => "oxbow lake",
+                RiverFormKind.Braid => "braided reach",
+                _ => "gorge",
+            };
+        }
+
+        private static string Describe(RiverForm form)
+        {
+            return form.Kind switch
+            {
+                RiverFormKind.Oxbow => $"an oxbow lake {form.Size:0} blocks wide and {form.Length:0} long",
+                RiverFormKind.Braid => $"the middle of a braided reach {form.Size:0} blocks wide and {form.Length:0} long",
+                _ => $"the head of a gorge {form.Length:0} blocks long, below falls {form.Size:0} blocks high",
+            };
+        }
+
+        /// <summary>A place beside the nearest swallow hole a planned river ends in, or beside its spring, and what it is, or null.</summary>
+        private (double X, double Z, string What)? BesideSunkenRiver(bool atSpring, BlockPos pos, int radius)
+        {
+            const int BesideSpring = 12;
+            (double X, double Z, string What)? best = null;
+            double nearest = radius;
+            foreach ((double distance, int tx, int tz) in TilesWithin(pos, radius))
+            {
+                if (distance >= nearest)
+                {
+                    break;
+                }
+
+                PlanningGrid grid = planner.Tiles.Get(tx, tz).Grid;
+                foreach ((SunkenStream stream, int hole, int spring) in grid.Swallowed)
+                {
+                    // Tiles plan a margin around them: those there belong to the next tile's plan.
+                    double x = atSpring ? grid.AnchorX[spring] : stream.X;
+                    double z = atSpring ? grid.AnchorZ[spring] : stream.Z;
+                    double away = Math.Sqrt((x - pos.X) * (x - pos.X) + (z - pos.Z) * (z - pos.Z));
+                    if (away >= nearest || Math.Floor(stream.X / planner.World.TileSize) != tx || Math.Floor(stream.Z / planner.World.TileSize) != tz)
+                    {
+                        continue;
+                    }
+
+                    nearest = away;
+
+                    // The dry valley's end of the hole, towards the spring.
+                    double toX = grid.AnchorX[spring] - stream.X;
+                    double toZ = grid.AnchorZ[spring] - stream.Z;
+                    double beside = 1.1 * RealisticRivers.Landscape.Karst.WidestSwallow / Math.Max(1, Math.Sqrt(toX * toX + toZ * toZ));
+                    best = atSpring
+                        ? (x + BesideSpring, z, $"a spring, where the stream that vanishes at x {stream.X:0}, z {stream.Z:0} comes back up")
+                        : (x + beside * toX, z + beside * toZ, $"a swallow hole a stream draining {grid.DrainageKm2[hole]:0.#} km² vanishes into (it comes back up at x {grid.AnchorX[spring]:0}, z {grid.AnchorZ[spring]:0})");
+                }
+            }
+
+            return best;
         }
 
         /// <summary>
@@ -975,7 +1314,7 @@ namespace RealisticRivers.Commands
                     }
                 }
 
-                return $"No {label} found within {radius / 1000} km of you. Dry landforms lie where the game's climate gives little rain: mesas and buttes where flat rock layers are, dunes on sand seas, playas and salt lakes in closed basins. Try a larger radius (up to 16).";
+                return $"No {label} found within {radius / 1000} km of you. Dry landforms lie where little rain falls: mesas and buttes where flat rock layers are, dunes on sand seas, playas and salt lakes in closed basins. Try a larger radius (up to 16).";
             }, message =>
             {
                 Reply(player, groupId, message);
@@ -987,6 +1326,105 @@ namespace RealisticRivers.Commands
 
             return TextCommandResult.Success($"Looking for a {label} within {radius / 1000} km; this can take a minute.");
         }
+
+        /// <summary>Names of the eight ways the wind can come from, clockwise from north (the game's -z).</summary>
+        private static readonly string[] CompassPoints = { "north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west" };
+
+        private TextCommandResult OnRain(TextCommandCallingArgs args)
+        {
+            planner.TryStart();
+            if (planner.UnavailableReason != null)
+            {
+                return TextCommandResult.Error("River planner is off: " + planner.UnavailableReason + ".");
+            }
+
+            RealisticRivers.Landscape.Rainfall rainfall = planner.Settings.LandRain;
+            if (rainfall == null)
+            {
+                return TextCommandResult.Error(NoLandRain);
+            }
+
+            IServerPlayer player = args.Caller.Player as IServerPlayer;
+            int groupId = args.Caller.FromChatGroupId;
+            BlockPos pos = args.Caller.Pos.AsBlockPos;
+            planner.RunInBackground(() =>
+            {
+                double turn = Math.Atan2(-rainfall.Wind.X, rainfall.Wind.Z) / (2 * Math.PI);
+                string from = CompassPoints[((int)Math.Round(8 * turn) + 8) % 8];
+                double inland = planner.Settings.PlateOceans.InlandDistanceAt(pos.X, pos.Z);
+                string distance = inland >= RealisticRivers.Landscape.Continents.InlandCap ? $"more than {RealisticRivers.Landscape.Continents.InlandCap / 1000:0} km from the sea" : $"about {inland / 1000:0} km from the sea";
+                string place = rainfall.IsRainShadow(pos.X, pos.Z) ? ", in the rain shadow of high ground upwind" : rainfall.IsWetCoast(pos.X, pos.Z) ? ", on a wet coast" : string.Empty;
+                return $"The region here gets {rainfall.RainAt(pos.X, pos.Z) / 255:0%} of the wettest rain, {distance}{place}. The prevailing wind comes from the {from}.";
+            }, message => Reply(player, groupId, message));
+            return TextCommandResult.Success("Following the wind; the result follows in chat.");
+        }
+
+        private const string NoLandRain = "This world's rain is the game's own: rain follows the land on the mod's own terrain, on worlds whose river settings were locked from 0.9.53 on.";
+
+        /// <summary>Finds the nearest wet coast or rain shadow. Only the spot itself needs its land built, so far places are quick to find.</summary>
+        private TextCommandResult GotoRain(TextCommandCallingArgs args, IServerPlayer player, string kindName)
+        {
+            RealisticRivers.Landscape.Rainfall rainfall = planner.Settings.LandRain;
+            if (rainfall == null)
+            {
+                return TextCommandResult.Error(NoLandRain);
+            }
+
+            bool coast = kindName == "wetcoast";
+            string label = coast ? "wet coast" : "rain shadow";
+            int radius = Math.Clamp((int)args[1], 1, 64) * 1000;
+            int groupId = args.Caller.FromChatGroupId;
+            BlockPos pos = args.Caller.Pos.AsBlockPos;
+            Vec3d target = null;
+            planner.RunInBackground(() =>
+            {
+                IGround ground = planner.Ground;
+                int steps = radius / RainStep;
+                var spots = new System.Collections.Generic.List<(double Distance, int X, int Z)>();
+                for (int dz = -steps; dz <= steps; dz++)
+                {
+                    for (int dx = -steps; dx <= steps; dx++)
+                    {
+                        int x = pos.X + dx * RainStep;
+                        int z = pos.Z + dz * RainStep;
+                        if (x >= 0 && z >= 0 && x < ground.MapSizeX && z < ground.MapSizeZ && (coast ? rainfall.IsWetCoast(x, z) : rainfall.IsRainShadow(x, z)))
+                        {
+                            spots.Add((Math.Sqrt((double)dx * dx + (double)dz * dz) * RainStep, x, z));
+                        }
+                    }
+                }
+
+                spots.Sort();
+                foreach ((double distance, int x, int z) in spots.Take(RainChecks))
+                {
+                    GroundColumn column = ground.At(x, z);
+                    if (column.InLake || column.SaltWater || column.Height < ground.SeaLevel)
+                    {
+                        continue;
+                    }
+
+                    target = new Vec3d(x + 0.5, column.Height + 2, z + 0.5);
+                    return $"Teleporting {distance / 1000:0.#} km to a {label} at x {x}, z {z}, ground y {column.Height}, with {rainfall.RainAt(x, z) / 255:0%} of the wettest rain. If the land there is not generated yet it is made as it loads.";
+                }
+
+                return $"No {label} found within {radius / 1000} km of you; try a larger radius (up to 64).";
+            }, message =>
+            {
+                Reply(player, groupId, message);
+                if (target != null)
+                {
+                    player.Entity.TeleportTo(target);
+                }
+            });
+
+            return TextCommandResult.Success($"Looking for a {label} within {radius / 1000} km; this can take a minute.");
+        }
+
+        /// <summary>Spacing of the spots <see cref="GotoRain"/> looks at, in blocks.</summary>
+        private const int RainStep = 500;
+
+        /// <summary>Most spots <see cref="GotoRain"/> checks for dry ground to stand on, nearest first.</summary>
+        private const int RainChecks = 40;
 
         /// <summary>Whether a column is part of a dry landform of a kind, and the Y to stand on there.</summary>
         private static bool IsArid(RealisticRivers.Terrain.OwnLandGround own, string kindName, int x, int z, out int y)
@@ -1061,6 +1499,76 @@ namespace RealisticRivers.Commands
             }
         }
 
+        /// <summary>
+        /// Finds the nearest river through dry country, where the woodland along it stands out most: plans the 16 km tiles
+        /// around you, nearest first, and stands you beside the nearest point that is wide enough and not in a lake.
+        /// </summary>
+        private TextCommandResult GotoRiverside(TextCommandCallingArgs args, IServerPlayer player)
+        {
+            RealisticRivers.Landscape.Aridity aridity = (planner.Ground as RealisticRivers.Terrain.OwnLandGround)?.Land.World.Aridity;
+            if (aridity == null || !planner.World.RiversideForest || !planner.World.CarveRivers)
+            {
+                return TextCommandResult.Error("This world has no riverside forest to look for: that needs the mod's own terrain and rivers, on worlds whose river settings were locked from 0.9.56 on. On the game's terrain, use find to get to a river.");
+            }
+
+            int radius = Math.Clamp((int)args[1], 1, 16) * 1000;
+            int groupId = args.Caller.FromChatGroupId;
+            BlockPos pos = args.Caller.Pos.AsBlockPos;
+            TileCache tiles = planner.Tiles;
+            Vec3d target = null;
+            planner.RunInBackground(() =>
+            {
+                int size = planner.World.TileSize;
+                var around = new System.Collections.Generic.List<(double Distance, int X, int Z)>();
+                for (int tileZ = tiles.TileXOf(pos.Z - radius); tileZ <= tiles.TileXOf(pos.Z + radius); tileZ++)
+                {
+                    for (int tileX = tiles.TileXOf(pos.X - radius); tileX <= tiles.TileXOf(pos.X + radius); tileX++)
+                    {
+                        double dx = Math.Max(0, Math.Max(tileX * (double)size - pos.X, pos.X - (tileX + 1.0) * size));
+                        double dz = Math.Max(0, Math.Max(tileZ * (double)size - pos.Z, pos.Z - (tileZ + 1.0) * size));
+                        around.Add((Math.Sqrt(dx * dx + dz * dz), tileX, tileZ));
+                    }
+                }
+
+                around.Sort();
+                double best = radius;
+                foreach ((double nearest, int tileX, int tileZ) in around)
+                {
+                    if (nearest >= best)
+                    {
+                        break;
+                    }
+
+                    RiverTile tile = tiles.Get(tileX, tileZ);
+                    for (int p = 0; p < tile.PointCount; p++)
+                    {
+                        double distance = Math.Sqrt((tile.X[p] - pos.X) * (tile.X[p] - pos.X) + (tile.Z[p] - pos.Z) * (tile.Z[p] - pos.Z));
+                        if (distance >= best || 2 * tile.HalfWidth[p] < RiversideWidth || tile.InWater(p) || !tile.Contains((int)tile.X[p], (int)tile.Z[p])
+                            || aridity.DrynessAt(tile.X[p], tile.Z[p]) < RiversideDryness)
+                        {
+                            continue;
+                        }
+
+                        best = distance;
+                        target = new Vec3d((int)tile.X[p] + 0.5, tile.WaterY[p] + 2, (int)tile.Z[p] + 0.5);
+                    }
+                }
+
+                return target == null
+                    ? $"No river through dry country within {radius / 1000} km of you. Try a larger radius (up to 16)."
+                    : $"Teleporting {best / 1000:0.#} km to a river through dry country at x {(int)target.X}, z {(int)target.Z}. If the land there is not generated yet it is made as it loads.";
+            }, message =>
+            {
+                Reply(player, groupId, message);
+                if (target != null)
+                {
+                    player.Entity.TeleportTo(target);
+                }
+            });
+
+            return TextCommandResult.Success($"Looking for a river through dry country within {radius / 1000} km; each 16 km tile takes about ten seconds to plan.");
+        }
+
         private TextCommandResult OnGoto(TextCommandCallingArgs args)
         {
             string kindName = (string)args[0];
@@ -1079,6 +1587,11 @@ namespace RealisticRivers.Commands
             if (ShoreKinds.TryGetValue(kindName, out RealisticRivers.Landscape.Shores.Feature shoreKind))
             {
                 return GotoShore(args, player, kindName, shoreKind);
+            }
+
+            if (kindName == RiversideKind)
+            {
+                return GotoRiverside(args, player);
             }
 
             if (kindName == "lake")
@@ -1104,6 +1617,26 @@ namespace RealisticRivers.Commands
             if (ScarpKinds.TryGetValue(kindName, out RealisticRivers.Landscape.Scarps.Kind scarpKind))
             {
                 return GotoScarp(args, player, kindName, scarpKind);
+            }
+
+            if (RiverFormKinds.TryGetValue(kindName, out RiverFormKind riverForm))
+            {
+                return GotoRiverForm(args, player, riverForm);
+            }
+
+            if (KarstKinds.Contains(kindName))
+            {
+                return GotoKarst(args, player, kindName);
+            }
+
+            if (RainKinds.Contains(kindName))
+            {
+                return GotoRain(args, player, kindName);
+            }
+
+            if (WetlandKinds.TryGetValue(kindName, out RealisticRivers.Landscape.Wetlands.Kind wetlandKind))
+            {
+                return GotoWetland(args, player, kindName, wetlandKind);
             }
 
             var kind = (LandformSearch.Kind)Array.IndexOf(LandformSearch.Names, kindName);
@@ -1296,6 +1829,28 @@ namespace RealisticRivers.Commands
             }, null);
             run.Start(x, z);
             return TextCommandResult.Success("Terrain test started; the report goes to the server log" + (player != null ? " and to you." : "."));
+        }
+
+        private TextCommandResult OnPlants(TextCommandCallingArgs args)
+        {
+            planner.TryStart();
+            if (planner.UnavailableReason != null)
+            {
+                return TextCommandResult.Error("River planner is off: " + planner.UnavailableReason + ".");
+            }
+
+            IServerPlayer player = args.Caller.Player as IServerPlayer;
+            int groupId = args.Caller.FromChatGroupId;
+            Vec3d position = args.Caller.Pos;
+            int x = position != null ? (int)position.X : planner.Settings.MapSizeX / 2;
+            int z = position != null ? (int)position.Z : planner.Settings.MapSizeZ / 2;
+            var run = new PlantTestRun(planner, api, (int)args[0], message =>
+            {
+                api.Logger.Notification("[realisticrivers] {0}", message);
+                Reply(player, groupId, message);
+            }, null);
+            run.Start(x, z);
+            return TextCommandResult.Success("Plant test started; the report goes to the server log" + (player != null ? " and to you." : "."));
         }
 
         private TextCommandResult OnWorldMap(TextCommandCallingArgs args)

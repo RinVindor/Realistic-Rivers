@@ -115,8 +115,8 @@ namespace RealisticRivers.Landscape
         private readonly Plates plates;
         private readonly Continents continents;
         private readonly SeaMask seaMask;
-        private readonly ConcurrentDictionary<long, Lazy<Grid>> windows = new ConcurrentDictionary<long, Lazy<Grid>>();
-        private readonly ConcurrentDictionary<long, Lazy<Grid>> tiles = new ConcurrentDictionary<long, Lazy<Grid>>();
+        private readonly ConcurrentDictionary<long, Retried<Grid>> windows = new ConcurrentDictionary<long, Retried<Grid>>();
+        private readonly ConcurrentDictionary<long, Retried<Grid>> tiles = new ConcurrentDictionary<long, Retried<Grid>>();
         private long gridsLoaded;
         private long windowsBuilt;
         private long tilesBuilt;
@@ -393,6 +393,52 @@ namespace RealisticRivers.Landscape
             }
 
             return (x, z);
+        }
+
+        /// <summary>
+        /// The block position whose land is read at a place on the tiles' grid (see <see cref="Warped"/>), away from
+        /// scarps, whose own drawing together is left out.
+        /// </summary>
+        public (double X, double Z) BlockFor(double gridX, double gridZ)
+        {
+            double x = gridX;
+            double z = gridZ;
+            for (int round = 0; round < 12; round++)
+            {
+                (double bentX, double bentZ) = Bent(x, z);
+                x += gridX - bentX;
+                z += gridZ - bentZ;
+            }
+
+            return (x, z);
+        }
+
+        /// <summary>
+        /// A tile's streams that vanish underground (see <see cref="SinkingStreams"/>), with the grid positions of their
+        /// cells through <paramref name="place"/>.
+        /// </summary>
+        /// <param name="limestone">How much of the rock at a position is limestone, 0 to 1.</param>
+        /// <param name="allowed">Whether a swallow hole may open at a position.</param>
+        /// <param name="place">Turns a cell of a course into its position on the tiles' grid.</param>
+        public System.Collections.Generic.List<SinkingStreams.Course> SinkingIn(int tileX, int tileZ, Func<double, double, double> limestone, Func<double, double, bool> allowed, out Func<int, (double X, double Z)> place)
+        {
+            Grid g = TileAt(tileX, tileZ);
+            (double X, double Z) At(int cell)
+            {
+                return (g.OriginX + cell % g.Size * TileCell, g.OriginZ + cell / g.Size * TileCell);
+            }
+
+            place = At;
+            var outlet = new bool[g.Heights.Length];
+            for (int i = 0; i < outlet.Length; i++)
+            {
+                outlet[i] = g.Heights[i] <= SeaFloor + 0.01f || (g.Fjords != null && g.Fjords[i] > 0) || (g.Basins != null && g.Basins[i] >= (float)Landscape.Basins.Part.Playa);
+            }
+
+            int margin = TileBlend / 2 + 2;
+            int salt = unchecked(seed + 1671 + tileX * 7919 + tileZ * 104729);
+            return SinkingStreams.Find(g.Size, TileCell, g.Heights, g.Filled, outlet, TileHalo + margin, TileHalo + TileCore - margin,
+                i => limestone(At(i).X, At(i).Z), i => allowed(At(i).X, At(i).Z), salt);
         }
 
         /// <summary>
@@ -800,9 +846,9 @@ namespace RealisticRivers.Landscape
             return t * t * (3 - 2 * t);
         }
 
-        private static bool Ready(ConcurrentDictionary<long, Lazy<Grid>> cache, int gx, int gz)
+        private static bool Ready(ConcurrentDictionary<long, Retried<Grid>> cache, int gx, int gz)
         {
-            return cache.TryGetValue(((long)gx << 32) | (uint)gz, out Lazy<Grid> entry) && entry.IsValueCreated;
+            return cache.TryGetValue(((long)gx << 32) | (uint)gz, out Retried<Grid> entry) && entry.IsReady;
         }
 
         private Grid WindowAt(int wx, int wz)
@@ -904,10 +950,10 @@ namespace RealisticRivers.Landscape
             return grid;
         }
 
-        private static Grid Get(ConcurrentDictionary<long, Lazy<Grid>> cache, int gx, int gz, int capacity, Func<Grid> build)
+        private static Grid Get(ConcurrentDictionary<long, Retried<Grid>> cache, int gx, int gz, int capacity, Func<Grid> build)
         {
             long key = ((long)gx << 32) | (uint)gz;
-            if (!cache.TryGetValue(key, out Lazy<Grid> entry))
+            if (!cache.TryGetValue(key, out Retried<Grid> entry))
             {
                 if (cache.Count >= capacity)
                 {
@@ -919,14 +965,14 @@ namespace RealisticRivers.Landscape
                             break;
                         }
 
-                        if (old != key && cache.TryGetValue(old, out Lazy<Grid> stale) && stale.IsValueCreated)
+                        if (old != key && cache.TryGetValue(old, out Retried<Grid> stale) && (stale.IsReady || stale.HasFailed))
                         {
                             cache.TryRemove(old, out _);
                         }
                     }
                 }
 
-                entry = cache.GetOrAdd(key, _ => new Lazy<Grid>(build, LazyThreadSafetyMode.ExecutionAndPublication));
+                entry = cache.GetOrAdd(key, _ => new Retried<Grid>(build));
             }
 
             return entry.Value;
@@ -1404,7 +1450,7 @@ namespace RealisticRivers.Landscape
         /// <summary>One simulated square: heights (and lake surfaces) at cell corners, read with smooth interpolation.</summary>
         private sealed class Grid
         {
-            private readonly Lazy<ValleyNetwork> valleys;
+            private readonly Retried<ValleyNetwork> valleys;
 
             public Grid(int size, double originX, double originZ, float[] heights, float[] filled, int seed, float[] fjords = null, float[] alluvium = null, float[] ice = null, float[] forms = null, float[] basins = null, float[] dryness = null, float[] basinFloors = null)
             {
@@ -1429,7 +1475,7 @@ namespace RealisticRivers.Landscape
                 OriginZ = originZ;
                 Heights = heights;
                 Filled = filled;
-                valleys = new Lazy<ValleyNetwork>(() => ValleyNetwork.Build(size, TileCell, heights, filled, SeaFloor, (x, z) => Smooth(heights, x, z), originX, originZ, seed, alluvium, dryness, sinks), LazyThreadSafetyMode.ExecutionAndPublication);
+                valleys = new Retried<ValleyNetwork>(() => ValleyNetwork.Build(size, TileCell, heights, filled, SeaFloor, (x, z) => Smooth(heights, x, z), originX, originZ, seed, alluvium, dryness, sinks));
             }
 
             /// <summary>The square's streams, traced on first use (tiles only: wide windows are never shaped).</summary>

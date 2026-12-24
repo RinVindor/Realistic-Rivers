@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using RealisticRivers.Blocks;
 using RealisticRivers.Core;
 using RealisticRivers.Gen;
 using RealisticRivers.Planner;
+using RealisticRivers.Terrain;
 using RealisticRivers.Vanilla;
 using Vintagestory.API.Server;
 
@@ -68,6 +70,8 @@ namespace RealisticRivers.Testing
             var leakSpots = new Spots();
             int strayWater = 0;
             var shoreSteps = new int[3];
+            var depths = new SortedDictionary<int, int>();
+            int shallowerThanPlanned = 0;
             int compared = 0;
             int exact = 0;
             int close = 0;
@@ -116,6 +120,9 @@ namespace RealisticRivers.Testing
                             channelCovered += area.Water[column] ? 0 : 1;
                             if (!river.InLake)
                             {
+                                int depth = waterY - area.GroundY[column];
+                                depths[depth] = depths.GetValueOrDefault(depth) + 1;
+                                shallowerThanPlanned += area.GroundY[column] > ChannelShape.BedTop(river.Distance, river.HalfWidth, river.WaterY, river.Depth) ? 1 : 0;
                                 stillColumns += area.Flow[column] == GeneratedArea.Still ? 1 : 0;
                                 CountFlow(area.Flow[column], area.Rapid[column], river, flow);
                             }
@@ -201,6 +208,12 @@ namespace RealisticRivers.Testing
                 summary.AppendLine($"Channel bed (top block): {100.0 * gravelBeds / channelColumns:0.#}% gravel, {100.0 * sandBeds / channelColumns:0.#}% sand, {100.0 * rockBeds / channelColumns:0.#}% bare rock, the rest other blocks or boulders. Frozen surface: {100.0 * iced / channelColumns:0.#}%.");
             }
 
+            int measured = depths.Values.Sum();
+            if (measured > 0)
+            {
+                summary.AppendLine($"River water outside lakes by depth in blocks: {string.Join(", ", depths.Select(d => $"{d.Key} deep {100.0 * d.Value / measured:0.#}%"))}. Shallower than planned: {100.0 * shallowerThanPlanned / measured:0.#}% (boulders, or a bed not cut).");
+            }
+
             summary.AppendLine(checkedPoints > 0
                 ? $"Breaks along the rivers: {breaks} ({dryPoints} of {checkedPoints} centre-line points without water)."
                 : "Breaks along the rivers: no centre-line points in this area.");
@@ -265,6 +278,13 @@ namespace RealisticRivers.Testing
             if (planner.World.WholePonds && ponds != null)
             {
                 summary.AppendLine($"Whole-pond filling since the server started: {ponds.PondsSeen} ponds found in chunks with rivers, {ponds.PondsFilled} filled whole ({ponds.PondsTooFar} too far from a river), {ponds.LakesSeen} too big (lakes), {ponds.LakeShoreColumns} lake shore columns filled, {ponds.ChunksWithoutAccessor} chunks skipped without the world access.");
+            }
+
+            WetlandGroundSystem wetGround = api.ModLoader.GetModSystem<WetlandGroundSystem>();
+            WetlandPlantSystem wetPlants = api.ModLoader.GetModSystem<WetlandPlantSystem>();
+            if (planner.World.WetGround && wetGround != null && wetPlants != null)
+            {
+                summary.AppendLine($"Wetlands since the server started: {wetGround.GroundColumns} columns of wet ground, {wetGround.PoolColumns} of inland pools, {wetGround.SkippedColumns} left to rivers, ponds and structures, {wetPlants.PlantsPlaced} plants, {wetPlants.TreesGrown} trees.");
             }
             if (compared > 0)
             {

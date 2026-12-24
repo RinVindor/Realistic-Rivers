@@ -46,6 +46,20 @@ namespace RealisticRivers.Tests
         }
 
         [Fact]
+        public void StrandFollowsTheCoast()
+        {
+            Shores low = StraightCoast(LowCoast);
+            Shores.Strand beach = low.StrandAt(-10, 500);
+            Shores.Strand behind = low.StrandAt(-60, 500);
+            Assert.True(beach.Found && behind.Found);
+            Assert.InRange(behind.Inland - beach.Inland, 40, 60);
+            Assert.True(beach.Beach > 0.5 && beach.Cliff < 0.5);
+            Shores.Strand cliff = StraightCoast(HighCoast).StrandAt(-40, 500);
+            Assert.True(cliff.Cliff > 0.5);
+            Assert.False(low.StrandAt(-6000, 500).Found);
+        }
+
+        [Fact]
         public void LowOpenCoastGetsASandyBeachAboveTheWater()
         {
             Shores shores = StraightCoast(LowCoast);

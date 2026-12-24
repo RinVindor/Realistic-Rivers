@@ -35,7 +35,7 @@ namespace RealisticRivers
         public double RiverMinDrainageKm2 { get; set; } = 0.5;
 
         /// <summary>
-        /// Multiplies every river's depth: 1 (the default) is real-world depth, up to 4. Locked into each new world.
+        /// Multiplies every river's depth (see <c>WorldRiverSettings.FullerRivers</c> for the depths at 1, the default), up to 4. Locked into each new world.
         /// </summary>
         public double RiverDepthScale { get; set; } = 1.0;
 
@@ -66,6 +66,13 @@ namespace RealisticRivers
         /// normal priority so the game's own threads come first. 0 picks half the logical processors.
         /// </summary>
         public int PlannerThreads { get; set; }
+
+        /// <summary>
+        /// Opens worlds the mod otherwise refuses because their new land would not match the land already there: worlds
+        /// last played with a newer version of the mod, whose stored settings cannot be read, or whose land came from
+        /// the mod's own terrain where that cannot run. For when the owner accepts the mismatch; not locked into the world.
+        /// </summary>
+        public bool OpenMismatchedWorlds { get; set; }
 
         /// <summary>Planned 16 km tiles kept in memory.</summary>
         public int TileCacheSize { get; set; } = 12;

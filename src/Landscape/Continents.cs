@@ -76,7 +76,7 @@ namespace RealisticRivers.Landscape
         private readonly double groupScale;
         private readonly double plateThreshold;
         private readonly double coastThreshold;
-        private readonly System.Collections.Concurrent.ConcurrentDictionary<long, Lazy<float[]>> inland = new System.Collections.Concurrent.ConcurrentDictionary<long, Lazy<float[]>>();
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<long, Retried<float[]>> inland = new System.Collections.Concurrent.ConcurrentDictionary<long, Retried<float[]>>();
         private readonly Dictionary<long, List<(double X, double Z)>> forced = new Dictionary<long, List<(double X, double Z)>>();
 
         /// <param name="plates">The world's plates.</param>
@@ -257,7 +257,7 @@ namespace RealisticRivers.Landscape
         {
             int chunkX = (int)Math.Floor((double)cellX / InlandChunk);
             int chunkZ = (int)Math.Floor((double)cellZ / InlandChunk);
-            Lazy<float[]> entry = inland.GetOrAdd(BucketKey(chunkX, chunkZ), _ => new Lazy<float[]>(() => BuildInland(chunkX, chunkZ), System.Threading.LazyThreadSafetyMode.ExecutionAndPublication));
+            Retried<float[]> entry = inland.GetOrAdd(BucketKey(chunkX, chunkZ), _ => new Retried<float[]>(() => BuildInland(chunkX, chunkZ)));
             return entry.Value[(cellZ - chunkZ * InlandChunk) * InlandChunk + (cellX - chunkX * InlandChunk)];
         }
 

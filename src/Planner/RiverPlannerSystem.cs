@@ -1,9 +1,7 @@
 using System;
 using System.Collections.Generic;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using Newtonsoft.Json;
 using RealisticRivers.Commands;
 using RealisticRivers.Core;
 using RealisticRivers.Gen;
@@ -25,6 +23,9 @@ namespace RealisticRivers.Planner
     /// </summary>
     public class RiverPlannerSystem : ModSystem
     {
+        /// <summary>The world type rivers are planned in: the game's normal worlds.</summary>
+        private const string StandardWorld = "standard";
+
         /// <summary>How often tiles around players are checked and planned ahead, in milliseconds.</summary>
         private const int PrefetchIntervalMs = 3000;
 
@@ -88,6 +89,9 @@ namespace RealisticRivers.Planner
         /// <summary>Warnings about other terrain mods and terrain that does not match the prediction.</summary>
         public CompatibilityCheck Compatibility { get; private set; }
 
+        /// <summary>Chunk columns that generated without their planned land or rivers.</summary>
+        public GenerationFailures Failures { get; private set; }
+
         /// <summary>Why planning is unavailable in this world, or null when it is running.</summary>
         public string UnavailableReason { get; private set; } = "the world has not been set up for generation yet";
 
@@ -107,7 +111,9 @@ namespace RealisticRivers.Planner
             sapi = api;
             Config = LoadConfig(api);
             BackgroundWork.Threads = Config.EffectiveThreads();
-            api.Event.InitWorldGenerator(OnInitWorldGen, "standard");
+            Failures = new GenerationFailures(api);
+            api.Event.ServerRunPhase(EnumServerRunPhase.WorldReady, OnWorldReady);
+            api.Event.InitWorldGenerator(OnInitWorldGen, StandardWorld);
             api.Event.ServerRunPhase(EnumServerRunPhase.RunGame, OnRunGame);
             new RiversCommands(this, api).Register();
         }
@@ -200,6 +206,15 @@ namespace RealisticRivers.Planner
                 return;
             }
 
+            if (string.Equals(targets[index], PlantsTarget, StringComparison.OrdinalIgnoreCase))
+            {
+                var plantRun = new PlantTestRun(this, sapi, autoTest.RadiusChunks,
+                    message => sapi.Logger.Notification("[realisticrivers] {0}", message),
+                    () => NextAutoTest(autoTest, targets, index, x, z));
+                plantRun.Start(x, z);
+                return;
+            }
+
             var run = new RiverTestRun(this, sapi, autoTest.RadiusChunks, autoTest.MinRiverWidth,
                 message => sapi.Logger.Notification("[realisticrivers] {0}", message),
                 () => NextAutoTest(autoTest, targets, index, x, z));
@@ -209,6 +224,9 @@ namespace RealisticRivers.Planner
 
         /// <summary>Automatic test target that checks the land itself (see <see cref="TerrainTestRun"/>).</summary>
         public const string TerrainTarget = "terrain";
+
+        /// <summary>Automatic test target that counts what grows (see <see cref="PlantTestRun"/>).</summary>
+        public const string PlantsTarget = "plants";
 
         /// <summary>Automatic test target that maps the land already generated (see <see cref="WorldMapExport"/>).</summary>
         public const string WorldMapTarget = "worldmap";
@@ -229,9 +247,79 @@ namespace RealisticRivers.Planner
             }
         }
 
+        /// <summary>
+        /// The last moment before any land is made, with the save loaded and every mod started: refuses a world whose new
+        /// land would not match the land already there.
+        /// </summary>
+        private void OnWorldReady()
+        {
+            if (sapi.WorldManager.SaveGame.WorldType != StandardWorld)
+            {
+                return;
+            }
+
+            string problem = MismatchReason();
+            if (problem != null)
+            {
+                Refuse(problem);
+            }
+        }
+
         private void OnInitWorldGen()
         {
+            // Once more: another mod may have taken the game's terrain step out while the world generators started.
+            string problem = Config.OpenMismatchedWorlds ? null : MismatchReason();
+            if (problem != null)
+            {
+                Refuse(problem);
+                return;
+            }
+
             TryStart();
+        }
+
+        /// <summary>Why land made now would not match the land already in this world, or null when it would.</summary>
+        private string MismatchReason()
+        {
+            WorldRiverSettings stored = Store(sapi).Load(out WorldSettingsStore.State state, out _);
+            switch (state)
+            {
+                case WorldSettingsStore.State.Newer:
+                    return $"it was last played with a newer version of Realistic Rivers (world settings version {stored.Version}; this version knows up to {WorldRiverSettings.CurrentVersion}). Install that version or a later one";
+                case WorldSettingsStore.State.Unreadable:
+                    return "its stored river settings are damaged. Restore a backup of the world";
+            }
+
+            if (stored != null && stored.OwnTerrain && OwnTerrainSystem.TerrainStepIndex(sapi, out _) < 0)
+            {
+                return "its land is made by Realistic Rivers in place of the game's terrain generator, which was not found. Another mod probably replaces it; remove that mod";
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// Stops the server before it makes land that does not match the world's, unless the owner chose to open it anyway
+        /// (<see cref="RiversConfig.OpenMismatchedWorlds"/>).
+        /// </summary>
+        private void Refuse(string problem)
+        {
+            if (Config.OpenMismatchedWorlds)
+            {
+                sapi.Logger.Warning("[realisticrivers] Opening this world although {0}: {1} is on, so new land may not match the land already there.", problem, nameof(RiversConfig.OpenMismatchedWorlds));
+                return;
+            }
+
+            // Errors are shown on the single player loading screen, which is all a player sees of a server that stops here.
+            UnavailableReason = problem;
+            sapi.Logger.Error("[realisticrivers] This world was not opened, to protect its land: {0}. Nothing in it was changed. To open it anyway and accept land that does not match, set {1} to true in ModConfig/{2}.", problem, nameof(RiversConfig.OpenMismatchedWorlds), RiversConfig.FileName);
+            sapi.Server.ShutDown();
+        }
+
+        private static WorldSettingsStore Store(ICoreServerAPI api)
+        {
+            ISaveGame save = api.WorldManager.SaveGame;
+            return new WorldSettingsStore(save.GetData, save.StoreData);
         }
 
         /// <summary>
@@ -245,7 +333,7 @@ namespace RealisticRivers.Planner
                 return;
             }
 
-            if (sapi.WorldManager.SaveGame.WorldType != "standard")
+            if (sapi.WorldManager.SaveGame.WorldType != StandardWorld)
             {
                 UnavailableReason = "rivers are only planned in standard worlds";
                 return;
@@ -278,31 +366,36 @@ namespace RealisticRivers.Planner
         /// <summary>The river settings stored in the save, or the mod config's values stored there now if the save has none.</summary>
         private static WorldRiverSettings LoadOrLockWorld(ICoreServerAPI api, RiversConfig config, out bool newlyLocked)
         {
-            newlyLocked = false;
-            WorldRiverSettings settings = null;
-            byte[] data = api.WorldManager.SaveGame.GetData(WorldRiverSettings.SaveKey);
-            if (data != null)
+            WorldSettingsStore store = Store(api);
+            WorldRiverSettings settings = store.Load(out WorldSettingsStore.State state, out bool fromBackup);
+            newlyLocked = settings == null;
+            if (settings != null)
             {
-                try
+                if (fromBackup)
                 {
-                    settings = JsonConvert.DeserializeObject<WorldRiverSettings>(Encoding.UTF8.GetString(data));
+                    api.Logger.Warning("[realisticrivers] The world's stored river settings could not be read; its second copy is used and put back in their place.");
                 }
-                catch (JsonException e)
-                {
-                    api.Logger.Error("[realisticrivers] Stored river settings could not be read, using the mod config: {0}", e.Message);
-                }
-            }
 
-            if (settings == null)
-            {
-                settings = WorldRiverSettings.FromConfig(config);
-                settings.Validate();
-                api.WorldManager.SaveGame.StoreData(WorldRiverSettings.SaveKey, Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(settings)));
-                newlyLocked = true;
+                store.Repair();
+                WorldRiverSettings.Migrate(settings);
                 return settings;
             }
 
-            WorldRiverSettings.Migrate(settings);
+            settings = WorldRiverSettings.FromConfig(config);
+            settings.Validate();
+            if (settings.OwnTerrain && state == WorldSettingsStore.State.None)
+            {
+                // The world's land is the game's from here on, whatever the mod config says: a world explored before the
+                // mod came has the game's terrain already, and one whose terrain step is missing is getting it now.
+                bool explored = !api.WorldManager.SaveGame.IsNew;
+                if (explored || OwnTerrainSystem.TerrainStepIndex(api, out _) < 0)
+                {
+                    settings.OwnTerrain = false;
+                    api.Logger.Warning("[realisticrivers] {0} is on, but {1}, so this world keeps the game's terrain.", nameof(RiversConfig.OwnTerrain), explored ? "this world was started without it" : "the game's terrain step was not found (another mod may replace it)");
+                }
+            }
+
+            store.Lock(settings);
             return settings;
         }
 
@@ -339,6 +432,27 @@ namespace RealisticRivers.Planner
             {
                 sapi.Logger.Warning("[realisticrivers] The game's map generator was not found; the game's own ocean map will not match the coasts of the plates.");
             }
+
+            if (World.LandRain)
+            {
+                UseLandRain(plates, maps);
+            }
+        }
+
+        /// <summary>
+        /// Makes rain follow the land (see <see cref="WorldRiverSettings.LandRain"/>): the planner's copies of the climate map
+        /// read it, and the game's climate generator is wrapped so the regions the game makes from now on carry it too.
+        /// </summary>
+        private void UseLandRain(Plates plates, GenMaps maps)
+        {
+            if (maps?.climateGen == null)
+            {
+                sapi.Logger.Warning("[realisticrivers] The game's climate map generator was not found; rain stays the game's own.");
+                return;
+            }
+
+            Settings.LandRain = new Rainfall(plates, Settings.PlateOceans, Settings.Seed, Settings.Landcover, Settings.RainMul);
+            maps.climateGen = new LandRainLayer(Settings.Seed + 1, maps.climateGen, Settings.LandRain);
         }
 
         /// <summary>
@@ -353,8 +467,8 @@ namespace RealisticRivers.Planner
                 return new VanillaGround(Sampler, erodible: !World.OwnTerrain);
             }
 
-            var land = new SimulatedLand(Settings, World.LandPace, World.OceanCoasts, World.ValleyFloors, World.PlateRock, World.Fjords, World.TallLand, World.Sediment, World.WaveCoasts, World.WavyCoasts, World.RaisedLakes, World.WidePace, World.DeepWater, World.Volcanoes && World.PlateCoasts ? Landscape.Volcanoes.AmountFor(World.VolcanoAmount, Settings.GeologicActivity) : 0, World.LakeBowls, World.Fjords && World.GlacialLandforms, World.AridLandforms, World.PlateRock && World.Escarpments, World.Fjords && World.GlacialLandforms && World.ConfinedHangs, World.Fjords && World.SpareLowland);
-            land.World.Store = LandCache.For(sapi, Settings.Seed, Settings.LandformScale, World.LandPace, World.OceanCoasts, Settings.PlateOceans != null, World.PlateRock, World.Fjords, World.Fjords && World.TallLand, World.Sediment, World.RaisedLakes, World.WidePace, World.RaisedLakes && World.DeepWater, World.RaisedLakes && World.LakeBowls, World.Fjords && World.GlacialLandforms, World.AridLandforms, World.PlateRock && World.Escarpments, World.Fjords && World.GlacialLandforms && World.ConfinedHangs, World.Fjords && World.SpareLowland);
+            var land = new SimulatedLand(Settings, World.LandPace, World.OceanCoasts, World.ValleyFloors, World.PlateRock, World.Fjords, World.TallLand, World.Sediment, World.WaveCoasts, World.WavyCoasts, World.RaisedLakes, World.WidePace, World.DeepWater, World.Volcanoes && World.PlateCoasts ? Landscape.Volcanoes.AmountFor(World.VolcanoAmount, Settings.GeologicActivity) : 0, World.LakeBowls, World.Fjords && World.GlacialLandforms, World.AridLandforms, World.PlateRock && World.Escarpments, World.Fjords && World.GlacialLandforms && World.ConfinedHangs, World.Fjords && World.SpareLowland, World.PlateRock && World.KarstLandforms, World.ValleyFloors && World.WetGround);
+            land.World.Store = LandCache.For(sapi, Settings.Seed, Settings.LandformScale, World.LandPace, World.OceanCoasts, Settings.PlateOceans != null, World.PlateRock, World.Fjords, World.Fjords && World.TallLand, World.Sediment, World.RaisedLakes, World.WidePace, World.RaisedLakes && World.DeepWater, World.RaisedLakes && World.LakeBowls, World.Fjords && World.GlacialLandforms, World.AridLandforms, World.PlateRock && World.Escarpments, World.Fjords && World.GlacialLandforms && World.ConfinedHangs, World.Fjords && World.SpareLowland, World.AridLandforms && Settings.LandRain != null);
             UseVolcanicHeat(land);
             return new OwnLandGround(Sampler, land, World.WavyCoasts, Config.EffectiveThreads(), World.RaisedLakes && World.WholeLakes);
         }

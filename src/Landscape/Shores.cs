@@ -111,7 +111,7 @@ namespace RealisticRivers.Landscape
         private readonly HeightGrid heights;
         private readonly Func<double, double, int> oceanValue;
         private readonly StreamQuery streams;
-        private readonly ConcurrentDictionary<long, Lazy<Patch>> patches = new ConcurrentDictionary<long, Lazy<Patch>>();
+        private readonly ConcurrentDictionary<long, Retried<Patch>> patches = new ConcurrentDictionary<long, Retried<Patch>>();
         private long patchesBuilt;
         private long patchMilliseconds;
 
@@ -170,6 +170,40 @@ namespace RealisticRivers.Landscape
             Barrier,
             Lagoon,
             Estuary,
+
+            /// <summary>Grass level with the sea on a sheltered coast (see <see cref="Wetlands"/>).</summary>
+            SaltMarsh,
+
+            /// <summary>Trees standing in the shallow sea on a warm sheltered coast (see <see cref="Wetlands"/>).</summary>
+            Mangrove,
+        }
+
+        /// <summary>The coast around a position (see <see cref="SettingAt"/>).</summary>
+        public readonly struct Setting
+        {
+            public Setting(double inland, double exposure, double cliff, double behindBarrier)
+            {
+                Near = true;
+                Inland = inland;
+                Exposure = exposure;
+                Cliff = cliff;
+                BehindBarrier = behindBarrier;
+            }
+
+            /// <summary>Whether a coast is near at all.</summary>
+            public bool Near { get; }
+
+            /// <summary>Distance to the land's own water line in blocks, inland positive.</summary>
+            public double Inland { get; }
+
+            /// <summary>How open the sea is to the waves, 0 to 1 (see <see cref="ExposureAt"/>).</summary>
+            public double Exposure { get; }
+
+            /// <summary>How far the coast is a cliff, 0 to 1.</summary>
+            public double Cliff { get; }
+
+            /// <summary>How well a barrier in front keeps the waves off, 0 to 1.</summary>
+            public double BehindBarrier { get; }
         }
 
         /// <summary>Patches built so far.</summary>
@@ -279,12 +313,73 @@ namespace RealisticRivers.Landscape
             return new Column(shaped, material, sea, feature);
         }
 
+        /// <summary>How the coast near a position lies to the waves; not <see cref="Setting.Near"/> where all is inland or open sea.</summary>
+        public Setting SettingAt(double x, double z)
+        {
+            double span = (double)Cell * Core;
+            Patch patch = PatchAt((int)Math.Floor(x / span), (int)Math.Floor(z / span));
+            if (patch.Empty)
+            {
+                return default;
+            }
+
+            double fx = (x - patch.OriginX) / Cell;
+            double fz = (z - patch.OriginZ) / Cell;
+            double exposure = patch.Read(patch.Exposure, fx, fz);
+            double behind = patch.Read(patch.BarrierDistance, fx, fz) - BarrierHalfWidth(x, z, exposure);
+            double sheltered = Smooth((patch.Read(patch.BarrierShare, fx, fz) - 0.2) / 0.3) * Smooth(behind / 20);
+            return new Setting(patch.Read(patch.RawDistance, fx, fz), exposure, patch.Read(patch.CliffShare, fx, fz), sheltered);
+        }
+
+        /// <summary>Width of a beach, in blocks from the water line to the first dunes, for how open the coast is to the waves (0 to 1).</summary>
+        public static double BeachWidth(double exposure)
+        {
+            return 10 + 25 * exposure;
+        }
+
+        /// <summary>Width of the belt of dunes behind a beach, in blocks, for how open the coast is to the waves; 0 on sheltered coasts.</summary>
+        public static double DuneWidth(double exposure)
+        {
+            return exposure > 0.35 ? 12 + 40 * (exposure - 0.35) : 0;
+        }
+
+        /// <summary>How far, in blocks, the waves have cut a cliffed coast back, for the noise that makes its coves.</summary>
+        private static double CliffRetreat(double coves, double exposure)
+        {
+            return (8 + 32 * exposure) * (0.6 + 0.8 * coves);
+        }
+
+        /// <summary>Where a column stands on its coast, for what grows there (see <see cref="CoastPlants"/>); nothing found away from the coast.</summary>
+        public Strand StrandAt(double x, double z)
+        {
+            double span = (double)Cell * Core;
+            Patch patch = PatchAt((int)Math.Floor(x / span), (int)Math.Floor(z / span));
+            if (patch.Empty)
+            {
+                return default;
+            }
+
+            double fx = (x - patch.OriginX) / Cell;
+            double fz = (z - patch.OriginZ) / Cell;
+            double exposure = patch.Read(patch.Exposure, fx, fz);
+            double raw = patch.Read(patch.RawDistance, fx, fz);
+            return new Strand
+            {
+                Found = true,
+                Inland = patch.Read(patch.SmoothDistance, fx, fz),
+                Exposure = exposure,
+                Beach = patch.Read(patch.BeachShare, fx, fz),
+                Cliff = patch.Read(patch.CliffShare, fx, fz),
+                InlandOfCliff = raw - CliffRetreat(ValueNoise.Sample(seed + 1311, x, z, 120), exposure),
+            };
+        }
+
         /// <summary>A beach's ground at a signed distance from the wave-smoothed water line (inland positive).</summary>
         private (double Ground, bool Sandy, bool Dunes) Beach(double x, double z, double distance, double exposure, double ground)
         {
-            double width = 10 + 25 * exposure;
+            double width = BeachWidth(exposure);
             double crest = Water + 1.5 + 1.5 * exposure;
-            double duneWidth = exposure > 0.35 ? 12 + 40 * (exposure - 0.35) : 0;
+            double duneWidth = DuneWidth(exposure);
             const double blend = 24;
             if (distance < 0)
             {
@@ -325,7 +420,7 @@ namespace RealisticRivers.Landscape
         {
             // The waves have cut the land back by this much; more in coves, where the rock is weaker or more broken.
             double coves = ValueNoise.Sample(seed + 1311, x, z, 120);
-            double retreat = (8 + 32 * exposure) * (0.6 + 0.8 * coves);
+            double retreat = CliffRetreat(coves, exposure);
             double platform = Water - 0.6 - 2.5 * Math.Clamp((retreat - distance) / retreat, 0, 1.6);
             bool shingle = coves > 0.62 && distance > retreat - 6 && distance <= retreat + 1;
             if (shingle)
@@ -393,7 +488,7 @@ namespace RealisticRivers.Landscape
         private Patch PatchAt(int px, int pz)
         {
             long key = ((long)px << 32) | (uint)pz;
-            if (!patches.TryGetValue(key, out Lazy<Patch> entry))
+            if (!patches.TryGetValue(key, out Retried<Patch> entry))
             {
                 if (patches.Count >= PatchCapacity)
                 {
@@ -404,14 +499,14 @@ namespace RealisticRivers.Landscape
                             break;
                         }
 
-                        if (old != key && patches.TryGetValue(old, out Lazy<Patch> stale) && stale.IsValueCreated)
+                        if (old != key && patches.TryGetValue(old, out Retried<Patch> stale) && (stale.IsReady || stale.HasFailed))
                         {
                             patches.TryRemove(old, out _);
                         }
                     }
                 }
 
-                entry = patches.GetOrAdd(key, _ => new Lazy<Patch>(() => Build(px, pz), LazyThreadSafetyMode.ExecutionAndPublication));
+                entry = patches.GetOrAdd(key, _ => new Retried<Patch>(() => Build(px, pz)));
             }
 
             return entry.Value;
@@ -762,6 +857,28 @@ namespace RealisticRivers.Landscape
                     to[Index(row, k, n, alongX)] = Math.Max(right[lo], left[hi]);
                 }
             }
+        }
+
+        /// <summary>Where a column stands on its coast (see <see cref="StrandAt"/>).</summary>
+        public struct Strand
+        {
+            /// <summary>False away from the coast.</summary>
+            public bool Found;
+
+            /// <summary>Blocks inland of the wave-smoothed water line (negative out at sea).</summary>
+            public double Inland;
+
+            /// <summary>How open the coast is to the waves, 0 to 1.</summary>
+            public double Exposure;
+
+            /// <summary>How much of a beach the waves make here, 0 to 1.</summary>
+            public double Beach;
+
+            /// <summary>How far the coast is cut into cliffs, 0 to 1.</summary>
+            public double Cliff;
+
+            /// <summary>Blocks inland of the foot of the cliff the waves have cut, where there is one.</summary>
+            public double InlandOfCliff;
         }
 
         /// <summary>A column with its shore (see <see cref="At"/>).</summary>

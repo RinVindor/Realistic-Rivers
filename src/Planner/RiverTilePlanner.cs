@@ -19,6 +19,12 @@ namespace RealisticRivers.Planner
         /// <summary>Every river mouth the delta planner looked at, for the delta scan report.</summary>
         public List<DeltaPlanner.MouthReport> Mouths { get; } = new List<DeltaPlanner.MouthReport>();
 
+        /// <summary>What each chain is; chains past the end of the list are rivers' own courses.</summary>
+        public List<ChainForm> ChainForms { get; } = new List<ChainForm>();
+
+        /// <summary>The landforms added to the rivers (see <see cref="RiverForms"/>).</summary>
+        public List<RiverForm> Forms { get; } = new List<RiverForm>();
+
         public int SeaLevel { get; set; }
     }
 
@@ -76,7 +82,8 @@ namespace RealisticRivers.Planner
                 inflow = upstream.FindInflow(originX, originZ, originX + width * cell, originZ + height * cell, threads, cancel);
             }
 
-            grid.Route(true, OutletKm2(world), seed, inflow);
+            List<SunkenStream> sunken = ground is ISinkingGround sinking ? sinking.SunkenStreams(originX, originZ, endX, endZ) : null;
+            grid.Route(true, OutletKm2(world), seed, inflow, sunken);
             cancel.ThrowIfCancellationRequested();
 
             var points = new RiverTileBuilder();
@@ -93,11 +100,16 @@ namespace RealisticRivers.Planner
         private static void PlanRivers(IGround ground, WorldRiverSettings world, int seed, PlanningGrid grid, int tileOriginX, int tileOriginZ, int tileSize, RiverTileBuilder points, int threads, CancellationToken cancel)
         {
             bool[] heads = world.HillStreams ? ChannelHeads.Find(grid.Width, grid.Heights, grid.Receivers, grid.WetDrainageKm2, grid.Outlets, grid.CellSize, world.HollowHeads) : null;
+            if (heads != null && ground is ISinkingGround sinking)
+            {
+                grid.MatchHeads(heads, world.MinDrainageKm2, sinking);
+            }
+
             List<RiverChain> chains = RiverNetwork.ExtractChains(grid.Receivers, grid.Outlets, grid.WetDrainageKm2, world.MinDrainageKm2, heads);
             foreach (RiverChain chain in chains)
             {
-                // A river ending in a closed basin ends on its floor or in its salt lake: no mouth is pushed on into open
-                // water and no delta is laid, as there is no sea to build them into.
+                // A river ending in a closed basin ends on its floor or in its salt lake, or in a swallow hole: no
+                // mouth is pushed on into open water and no delta is laid, as there is no sea to build them into.
                 if (chain.EndsInWater && grid.Sinks[chain.Cells[chain.Cells.Count - 1]])
                 {
                     chain.EndsInWater = false;
@@ -210,9 +222,11 @@ namespace RealisticRivers.Planner
 
                 for (int p = 0; p < count; p++)
                 {
-                    // Pools in bends deepen the bed only; the water's level follows the straight-reach depth.
+                    // Fuller rivers and pools in bends deepen the bed only; the water's level and speed follow the
+                    // real-world depth of a straight reach.
                     double factor = world.BendPools ? RiverHydraulics.BendDepthFactor(BendRadius(line, p, 2 * halfWidths[p]) / (2 * halfWidths[p])) : 1;
-                    bedDepths[p] = factor > 1 ? RiverHydraulics.ChannelDepth(RiverHydraulics.Discharge(line[p].AreaKm2), world.DeepWater, factor, world.DepthScale) : depths[p];
+                    double least = world.FullerRivers ? RiverHydraulics.FullDepth(2 * halfWidths[p]) : 0;
+                    bedDepths[p] = RiverHydraulics.ChannelDepth(RiverHydraulics.Discharge(line[p].AreaKm2), world.DeepWater, factor, world.DepthScale, least);
                 }
 
                 int floor = seaLevel - 1;
@@ -1073,10 +1087,10 @@ namespace RealisticRivers.Planner
         }
 
         /// <summary>Points on each side used to measure the water surface slope (8 points = 64 blocks at the default spacing).</summary>
-        private const int SlopeWindow = 8;
+        internal const int SlopeWindow = 8;
 
         /// <summary>Water surface slope at each point, measured over a window so one-block steps average out.</summary>
-        private static float[] SurfaceSlopes(List<PathPoint> line, int[] waterY)
+        internal static float[] SurfaceSlopes(List<PathPoint> line, int[] waterY)
         {
             int count = line.Count;
             var along = new double[count];
