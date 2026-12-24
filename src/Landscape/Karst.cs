@@ -79,7 +79,7 @@ namespace RealisticRivers.Landscape
         private readonly ConcurrentDictionary<long, Rock> rocks = new ConcurrentDictionary<long, Rock>();
         private readonly ConcurrentDictionary<long, Site> small = new ConcurrentDictionary<long, Site>();
         private readonly ConcurrentDictionary<long, Site> wide = new ConcurrentDictionary<long, Site>();
-        private readonly ConcurrentDictionary<long, Lazy<TileStreams>> streams = new ConcurrentDictionary<long, Lazy<TileStreams>>();
+        private readonly ConcurrentDictionary<long, Retried<TileStreams>> streams = new ConcurrentDictionary<long, Retried<TileStreams>>();
 
         /// <param name="seed">World seed.</param>
         /// <param name="bedrock">The world's rock: says where limestone lies.</param>
@@ -574,12 +574,12 @@ namespace RealisticRivers.Landscape
         private TileStreams TileAt(int tileX, int tileZ)
         {
             long key = ((long)tileX << 32) | (uint)tileZ;
-            if (streams.TryGetValue(key, out Lazy<TileStreams> entry))
+            if (streams.TryGetValue(key, out Retried<TileStreams> entry))
             {
                 return entry.Value;
             }
 
-            return streams.GetOrAdd(key, _ => new Lazy<TileStreams>(() =>
+            return streams.GetOrAdd(key, _ => new Retried<TileStreams>(() =>
             {
                 var tile = new TileStreams { All = ground.SwallowsIn(tileX, tileZ, this), Near = new Dictionary<long, List<Swallow>>() };
                 foreach (Swallow swallow in tile.All)

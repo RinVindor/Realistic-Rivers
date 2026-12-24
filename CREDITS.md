@@ -17,4 +17,8 @@ River science and algorithms the mod's numbers and methods come from:
 - Edmonds, D. A. and Slingerland, R. L. (2007). Mechanics of river mouth bar formation: Implications for the morphodynamics of delta distributary networks. *Journal of Geophysical Research* 112, F02034. Used for how deltas split into distributaries.
 - Coffey, T. S. and Shaw, J. B. (2017). Congruent bifurcation angles in river delta and tributary channel networks. *Geophysical Research Letters* 44. Used for the angle at which delta channels split.
 - Radix heap for the drainage routing queue: Ahuja, Mehlhorn, Orlin and Tarjan (1990), "Faster algorithms for the shortest path problem", Journal of the ACM 37(2).
+- Naiman, R. J. and Décamps, H. (1997). The ecology of interfaces: riparian zones. *Annual Review of Ecology and Systematics* 28, 621-658. Used for woodland along rivers as strips set by distance from the channel and height above the water.
+- Stromberg, J. C., Tiller, R. and Richter, B. (1996). Effects of groundwater decline on riparian vegetation of semiarid regions: the San Pedro, Arizona. *Ecological Applications* 6(1), 113-131. Used for riverside trees thinning out on higher ground in dry country.
+- Doing, H. (1985). Coastal fore-dune zonation and succession in various parts of the world. *Vegetatio* 61, 65-75. Used for the belts of plants on sandy coasts.
+- Hesp, P. (2002). Foredunes and blowouts: initiation, geomorphology and dynamics. *Geomorphology* 48, 245-268. Used for dune grass standing thickest on the dunes it builds.
 - Leopold, L. B., Wolman, M. G. and Miller, J. P. (1964). *Fluvial Processes in Geomorphology*. W. H. Freeman. Used for floodplain widths of several channel widths on gentle reaches.

@@ -113,8 +113,8 @@ namespace RealisticRivers.Landscape
         private readonly (double X, double Z)[] winds;
         private readonly double seaStep;
         private readonly double landStep;
-        private readonly ConcurrentDictionary<long, Lazy<Ground[]>> grounds = new ConcurrentDictionary<long, Lazy<Ground[]>>();
-        private readonly ConcurrentDictionary<long, Lazy<float[]>> rains = new ConcurrentDictionary<long, Lazy<float[]>>();
+        private readonly ConcurrentDictionary<long, Retried<Ground[]>> grounds = new ConcurrentDictionary<long, Retried<Ground[]>>();
+        private readonly ConcurrentDictionary<long, Retried<float[]>> rains = new ConcurrentDictionary<long, Retried<float[]>>();
 
         /// <param name="plates">The world's plates, for where the ranges stand.</param>
         /// <param name="continents">The land and sea made from them.</param>
@@ -210,14 +210,14 @@ namespace RealisticRivers.Landscape
         }
 
         /// <summary>One point of a lattice kept in squares of <see cref="ChunkSide"/> points, each square built once when first read.</summary>
-        private static T Lookup<T>(ConcurrentDictionary<long, Lazy<T[]>> squares, int cellX, int cellZ, Func<int, int, T> build)
+        private static T Lookup<T>(ConcurrentDictionary<long, Retried<T[]>> squares, int cellX, int cellZ, Func<int, int, T> build)
         {
             int squareX = cellX >> 4;
             int squareZ = cellZ >> 4;
             long key = ((long)squareX << 32) | (uint)squareZ;
-            if (!squares.TryGetValue(key, out Lazy<T[]> square))
+            if (!squares.TryGetValue(key, out Retried<T[]> square))
             {
-                square = squares.GetOrAdd(key, _ => new Lazy<T[]>(
+                square = squares.GetOrAdd(key, _ => new Retried<T[]>(
                     () =>
                     {
                         var points = new T[ChunkSide * ChunkSide];
@@ -227,7 +227,7 @@ namespace RealisticRivers.Landscape
                         }
 
                         return points;
-                    }, LazyThreadSafetyMode.ExecutionAndPublication));
+                    }));
             }
 
             return square.Value[(cellZ - squareZ * ChunkSide) * ChunkSide + (cellX - squareX * ChunkSide)];

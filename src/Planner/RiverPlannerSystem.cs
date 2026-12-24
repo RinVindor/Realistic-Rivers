@@ -206,6 +206,15 @@ namespace RealisticRivers.Planner
                 return;
             }
 
+            if (string.Equals(targets[index], PlantsTarget, StringComparison.OrdinalIgnoreCase))
+            {
+                var plantRun = new PlantTestRun(this, sapi, autoTest.RadiusChunks,
+                    message => sapi.Logger.Notification("[realisticrivers] {0}", message),
+                    () => NextAutoTest(autoTest, targets, index, x, z));
+                plantRun.Start(x, z);
+                return;
+            }
+
             var run = new RiverTestRun(this, sapi, autoTest.RadiusChunks, autoTest.MinRiverWidth,
                 message => sapi.Logger.Notification("[realisticrivers] {0}", message),
                 () => NextAutoTest(autoTest, targets, index, x, z));
@@ -215,6 +224,9 @@ namespace RealisticRivers.Planner
 
         /// <summary>Automatic test target that checks the land itself (see <see cref="TerrainTestRun"/>).</summary>
         public const string TerrainTarget = "terrain";
+
+        /// <summary>Automatic test target that counts what grows (see <see cref="PlantTestRun"/>).</summary>
+        public const string PlantsTarget = "plants";
 
         /// <summary>Automatic test target that maps the land already generated (see <see cref="WorldMapExport"/>).</summary>
         public const string WorldMapTarget = "worldmap";

@@ -11,6 +11,14 @@
   - Turning `OwnTerrain` on no longer gives the mod's own land to a world that was started without the mod.
   - New setting `OpenMismatchedWorlds` (off) opens a refused world anyway.
 
+## 0.9.56
+- Denser trees along rivers and on valley floors, most of all in dry country, where woodland now follows the water through open land. On a 28-block-wide river through dry country in one test world, trees within 15 blocks of the water went from 1.5 to 14.5 per chunk of land, and the land away from rivers kept exactly the trees it had. Works on the game's own terrain too. Needs a new world; worlds whose river settings were locked before 0.9.56 keep the game's forests (`RiversideForest`, settings version 62).
+  - The strip is wider along bigger rivers (up to about 110 blocks) and ends where the ground rises out of the river's reach. Valleys with streams too small to be planned rivers get trees on their floors, more the more land drains through them (mod's own terrain).
+  - In dry country the strip's sand and gravel turns to grassy soil with tall grass, and reeds stand in places at the water's edge.
+  - The game has no willows or poplars, so its nearest trees stand in: birch and larch in the cold, river birch, oak and walnut in mild country, cypress and acacia where it is hot and dry, kapok in the wet tropics.
+- Dune grass and coast plants, on the mod's own terrain. The waves' reach stays bare; above it come scattered tufts, thick dune grass on the dunes, then grass mixed with heather, gorse and low shrubs. Barrier islands carry dune grass on their crests, and cliff tops facing the sea carry heath. Dry coasts are thinner, and very cold ones bare. Dune grass is a new block in two heights that bends in the wind and collects snow. Needs a new world (`CoastPlants`, settings version 62).
+- `/realisticrivers plants` maps and counts what grows around you, and `/realisticrivers goto riverside|coastdunes` finds a river through dry country or the nearest coastal dunes.
+
 ## 0.9.55
 - Wetlands on the mod's own terrain. Needs a new world; worlds whose river settings were locked before 0.9.55 keep their land (`WetGround`, settings version 61; built land and rivers are unchanged, so no land cache letter).
   - Swamps and marshes on flat valley floors beside rivers and on wet lowland, where the mean temperature is above about 5 °C: shallow pools between wet ground. Swamps are wooded with bald cypress (from about 13 °C) or river birch; marshes are open, with reeds, bulrushes, sedge and water lilies, and papyrus where it is hot.

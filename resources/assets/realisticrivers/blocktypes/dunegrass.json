@@ -1,0 +1,119 @@
+{
+	"code": "dunegrass",
+	"class": "BlockPlant",
+	"variantgroups": [
+		{ "code": "height", "states": ["short", "tall"] },
+		{ "code": "cover", "states": ["free", "snow", "snow2", "snow3"] }
+	],
+	"behaviorsByType": {
+		"*-snow*": [{ "name": "BreakSnowFirst" }]
+	},
+	"creativeinventory": { "general": ["*-free"], "flora": ["*-free"] },
+	"renderpass": "OpaqueNoCull",
+	"vertexFlags": {
+		"zOffsetByType": {
+			"*-free": 0,
+			"*-snow*": 3
+		},
+		"windModeByType": {
+			"*-free": "NormalWind",
+			"*-snow*": "ExtraWeakWind"
+		},
+		"windData": 2
+	},
+	"randomDrawOffset": true,
+	"randomizeRotations": true,
+	"drawtypeByType": {
+		"*-free": "cross",
+		"*-snow": "crossandsnowlayer",
+		"*-snow2": "crossandsnowlayer_2",
+		"*-snow3": "crossandsnowlayer_3"
+	},
+	"shape": { "base": "game:block/basic/cross" },
+	"attributes": {
+		"handbook": { "groupBy": ["dunegrass-*"] },
+		"drawnHeightByType": {
+			"*-short-*": 21,
+			"*-tall-*": 40
+		},
+		"allowStepWhenStuck": true,
+		"overrideRandomDrawOffset": 2,
+		"allowOverlays": false
+	},
+	"textures": {
+		"north": { "base": "block/plant/dunegrass/{height}-north" },
+		"south": { "base": "block/plant/dunegrass/{height}-south" }
+	},
+	"blockmaterialByType": {
+		"*-free": "Plant",
+		"*": "Snow"
+	},
+	"faceCullModeByType": {
+		"*-free": "Default",
+		"*": "MergeSnowLayer"
+	},
+	"sideopaqueByType": {
+		"*-free": { "all": false },
+		"*": { "all": false, "down": true }
+	},
+	"sidesolid": { "all": false },
+	"replaceable": 6000,
+	"lightAbsorption": 0,
+	"resistanceByType": {
+		"*-snow2": 0.3,
+		"*-snow3": 0.4,
+		"*": 0.5
+	},
+	"sounds": {
+		"place": "game:block/plant",
+		"breakByType": {
+			"*-snow2": "game:block/snow",
+			"*-snow3": "game:block/snow",
+			"*": "game:block/plant"
+		},
+		"hitByType": {
+			"*-snow2": "game:block/snow",
+			"*-snow3": "game:block/snow",
+			"*": "game:block/plant"
+		},
+		"walkByType": {
+			"*-snow*": "game:walk/snow"
+		}
+	},
+	"rainPermeableByType": {
+		"*-free": true,
+		"*": false
+	},
+	"drops": [
+		{ "type": "item", "code": "game:drygrass", "quantity": { "avg": 1 }, "tool": "knife" },
+		{ "type": "item", "code": "game:drygrass", "quantity": { "avg": 1 }, "tool": "scythe" }
+	],
+	"materialDensity": 200,
+	"combustiblePropsByType": {
+		"*-free": {
+			"burnTemperature": 600,
+			"burnDuration": 5
+		}
+	},
+	"walkspeedmultiplierByType": {
+		"*-snow": 0.95,
+		"*-snow2": 0.9,
+		"*-snow3": 0.85
+	},
+	"collisionboxbytype": {
+		"*-snow2": { "x1": 0, "y1": 0, "z1": 0, "x2": 1, "y2": 0.125, "z2": 1 },
+		"*-snow3": { "x1": 0, "y1": 0, "z1": 0, "x2": 1, "y2": 0.125, "z2": 1 },
+		"*": null
+	},
+	"selectionboxbytype": {
+		"*-snow*": { "x1": 0, "y1": 0, "z1": 0, "x2": 1, "y2": 0.375, "z2": 1 },
+		"*": { "x1": 0, "y1": 0, "z1": 0, "x2": 1, "y2": 0.25, "z2": 1 }
+	},
+	"guiTransform": {
+		"rotation": { "x": -25, "y": 1, "z": 0 },
+		"origin": { "x": 0.5, "y": 0.6, "z": 0.5 },
+		"scale": 1.2
+	},
+	"groundtransform": { "scale": 1.25 },
+	"frostable": true
+}

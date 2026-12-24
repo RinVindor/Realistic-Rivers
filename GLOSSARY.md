@@ -117,6 +117,16 @@ _Avoid_: storm direction
 Dry land behind high ground, seen from where the **prevailing wind** comes from.
 _Avoid_: lee desert
 
+## Plants
+
+**Riverside**:
+The ground a river or a valley's groundwater keeps moist enough for closer woodland than the rain alone allows.
+_Avoid_: riparian zone, bank (that is the channel's edge)
+
+**Strand**:
+Where a column stands on its coast: how far inland, how open to the waves, and whether behind a beach or a cliff.
+_Avoid_: coast info, shore data
+
 ## Building
 
 **Column outcome**:
