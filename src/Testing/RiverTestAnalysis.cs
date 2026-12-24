@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using RealisticRivers.Blocks;
 using RealisticRivers.Core;
@@ -69,6 +70,8 @@ namespace RealisticRivers.Testing
             var leakSpots = new Spots();
             int strayWater = 0;
             var shoreSteps = new int[3];
+            var depths = new SortedDictionary<int, int>();
+            int shallowerThanPlanned = 0;
             int compared = 0;
             int exact = 0;
             int close = 0;
@@ -117,6 +120,9 @@ namespace RealisticRivers.Testing
                             channelCovered += area.Water[column] ? 0 : 1;
                             if (!river.InLake)
                             {
+                                int depth = waterY - area.GroundY[column];
+                                depths[depth] = depths.GetValueOrDefault(depth) + 1;
+                                shallowerThanPlanned += area.GroundY[column] > ChannelShape.BedTop(river.Distance, river.HalfWidth, river.WaterY, river.Depth) ? 1 : 0;
                                 stillColumns += area.Flow[column] == GeneratedArea.Still ? 1 : 0;
                                 CountFlow(area.Flow[column], area.Rapid[column], river, flow);
                             }
@@ -200,6 +206,12 @@ namespace RealisticRivers.Testing
             if (channelColumns > 0)
             {
                 summary.AppendLine($"Channel bed (top block): {100.0 * gravelBeds / channelColumns:0.#}% gravel, {100.0 * sandBeds / channelColumns:0.#}% sand, {100.0 * rockBeds / channelColumns:0.#}% bare rock, the rest other blocks or boulders. Frozen surface: {100.0 * iced / channelColumns:0.#}%.");
+            }
+
+            int measured = depths.Values.Sum();
+            if (measured > 0)
+            {
+                summary.AppendLine($"River water outside lakes by depth in blocks: {string.Join(", ", depths.Select(d => $"{d.Key} deep {100.0 * d.Value / measured:0.#}%"))}. Shallower than planned: {100.0 * shallowerThanPlanned / measured:0.#}% (boulders, or a bed not cut).");
             }
 
             summary.AppendLine(checkedPoints > 0

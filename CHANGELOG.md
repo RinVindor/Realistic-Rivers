@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.58
+- Deeper rivers. At real-world depths nearly every river was one block deep, however wide. Now depth follows the width too: 2 blocks from about 6 blocks wide, 3 from about 15, 4 from about 30, and about a block more in bends. Narrow streams stay 1 deep, with pools of 2 in their bends; braided side channels stay 1 deep. On one test tile of 16 km with large rivers, the share of river length only 1 block deep went from 85% to 28%, and the share of river surface with 2 or more blocks of water from 33% to 83%.
+  - Only the beds are cut deeper: courses, widths and water levels are the same. `RiverDepthScale` still multiplies the depths.
+  - Needs a new world; worlds whose river settings were locked before 0.9.58 keep their depths (`FullerRivers`, settings version 63; built land is unchanged, so no land cache letter).
+
 ## 0.9.57
 - Failures no longer damage a world for good. The game saves a chunk column whatever happened while it was made, so each of these left a lasting mark. Land and rivers that build normally are unchanged, and no new world is needed.
   - A river plan or a piece of land that fails to build is tried again: up to three times at once, then again after a pause (30 seconds, doubling). Before, one error was remembered until the server restarted, so a whole 16 km tile generated without rivers. The same goes for coasts, volcanoes, scarps and valleys.

@@ -45,7 +45,7 @@ All need the `controlserver` privilege.
 | `CarveRivers` | true | Whether new worlds get rivers. Locked into each world. |
 | `RiverMinDrainageKm2` | 0.5 | Smallest rain-weighted drainage area, in km², that becomes a river. Lower gives more, smaller streams. Locked into each world. |
 | `RiverWidthScale` | 1.0 | Multiplies every river's width. Locked into each world. |
-| `RiverDepthScale` | 1.0 | Multiplies every river's depth: 1 is real-world depth, up to 4 (0.5 at least). Big rivers in gorges run deeper still. Locked into each new world. |
+| `RiverDepthScale` | 1.0 | Multiplies every river's depth, from 0.5 to 4. At 1, rivers up to 5 blocks wide are 1 to 2 deep, those from about 6 wide 2, from 15 wide 3 and from 30 wide 4, about a block more in bends. Big rivers in gorges run deeper still. Locked into each new world. |
 | `ErosionStrength` | 1.0 | How strongly rivers wear valleys into the land: 0 keeps vanilla's land, 2 cuts deeper and wider, up to 5. Locked into each world. Worlds started before 0.5.0 keep 0 so their new chunks match the old ones. |
 | `ErosionMaxCutDepth` | 60 | Deepest cut erosion may make, in blocks. Locked into each world. |
 | `RiverDeltas` | true | Large, slow rivers split into a delta of several channels where they reach the sea or a big lake. Locked into each world. Worlds started before 0.6.0 keep this off. |

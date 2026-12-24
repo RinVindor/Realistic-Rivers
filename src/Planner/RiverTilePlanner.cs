@@ -222,9 +222,11 @@ namespace RealisticRivers.Planner
 
                 for (int p = 0; p < count; p++)
                 {
-                    // Pools in bends deepen the bed only; the water's level follows the straight-reach depth.
+                    // Fuller rivers and pools in bends deepen the bed only; the water's level and speed follow the
+                    // real-world depth of a straight reach.
                     double factor = world.BendPools ? RiverHydraulics.BendDepthFactor(BendRadius(line, p, 2 * halfWidths[p]) / (2 * halfWidths[p])) : 1;
-                    bedDepths[p] = factor > 1 ? RiverHydraulics.ChannelDepth(RiverHydraulics.Discharge(line[p].AreaKm2), world.DeepWater, factor, world.DepthScale) : depths[p];
+                    double least = world.FullerRivers ? RiverHydraulics.FullDepth(2 * halfWidths[p]) : 0;
+                    bedDepths[p] = RiverHydraulics.ChannelDepth(RiverHydraulics.Discharge(line[p].AreaKm2), world.DeepWater, factor, world.DepthScale, least);
                 }
 
                 int floor = seaLevel - 1;

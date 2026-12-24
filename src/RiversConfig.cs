@@ -35,7 +35,7 @@ namespace RealisticRivers
         public double RiverMinDrainageKm2 { get; set; } = 0.5;
 
         /// <summary>
-        /// Multiplies every river's depth: 1 (the default) is real-world depth, up to 4. Locked into each new world.
+        /// Multiplies every river's depth (see <c>WorldRiverSettings.FullerRivers</c> for the depths at 1, the default), up to 4. Locked into each new world.
         /// </summary>
         public double RiverDepthScale { get; set; } = 1.0;
 
