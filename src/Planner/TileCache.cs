@@ -2,13 +2,15 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using RealisticRivers.Core;
 
 namespace RealisticRivers.Planner
 {
     /// <summary>
     /// Plans tiles on demand and keeps the most recently used ones. Tiles are recomputed from the seed whenever they
     /// are needed again, so nothing is saved. One tile is planned at a time; each plan uses several threads. Plans that
-    /// chunk generation is waiting for (and the neighbours they need) go before plans started ahead of players.
+    /// chunk generation is waiting for (and the neighbours they need) go before plans started ahead of players. A plan
+    /// that fails is tried again (see <see cref="Retried{T}"/>).
     /// </summary>
     public sealed class TileCache
     {
@@ -128,7 +130,7 @@ namespace RealisticRivers.Planner
         public RiverTile Get(int tileX, int tileZ)
         {
             Entry entry = EntryFor(tileX, tileZ);
-            if (!entry.Tile.IsValueCreated)
+            if (!entry.Tile.IsReady)
             {
                 MarkUrgent(entry, tileX, tileZ);
             }
@@ -161,7 +163,7 @@ namespace RealisticRivers.Planner
             }
 
             Entry entry = EntryFor(tileX, tileZ);
-            if (!entry.Tile.IsValueCreated && Interlocked.Exchange(ref entry.Started, 1) == 0)
+            if (!entry.Tile.IsReady && Interlocked.Exchange(ref entry.Started, 1) == 0)
             {
                 Task.Run(() =>
                 {
@@ -171,7 +173,9 @@ namespace RealisticRivers.Planner
                     }
                     catch (Exception)
                     {
-                        // The error stays in the entry and is reported by whoever needs the tile.
+                        // Whoever needs the tile meets the error, or a later try (see Retried), and reports it. The
+                        // next look ahead may start one, so the tile can be ready before its chunks are.
+                        Volatile.Write(ref entry.Started, 0);
                     }
                 });
             }
@@ -185,7 +189,7 @@ namespace RealisticRivers.Planner
                 int ready = 0;
                 foreach (Entry entry in entries.Values)
                 {
-                    if (entry.Tile.IsValueCreated)
+                    if (entry.Tile.IsReady)
                     {
                         ready++;
                     }
@@ -204,7 +208,7 @@ namespace RealisticRivers.Planner
                 {
                     entry = new Entry();
                     Entry created = entry;
-                    entry.Tile = new Lazy<RiverTile>(() => Build(created, tileX, tileZ), LazyThreadSafetyMode.ExecutionAndPublication);
+                    entry.Tile = new Retried<RiverTile>(() => Build(created, tileX, tileZ));
                     entries[key] = entry;
                     Evict();
                 }
@@ -214,7 +218,7 @@ namespace RealisticRivers.Planner
             }
         }
 
-        /// <summary>Drops the least recently used finished tiles beyond the capacity. Called with the lock held.</summary>
+        /// <summary>Drops the least recently used finished (or failed) tiles beyond the capacity. Called with the lock held.</summary>
         private void Evict()
         {
             while (entries.Count > capacity)
@@ -223,7 +227,7 @@ namespace RealisticRivers.Planner
                 long oldestUse = long.MaxValue;
                 foreach (KeyValuePair<long, Entry> pair in entries)
                 {
-                    if (pair.Value.Tile.IsValueCreated && pair.Value.LastUse < oldestUse)
+                    if ((pair.Value.Tile.IsReady || pair.Value.Tile.HasFailed) && pair.Value.LastUse < oldestUse)
                     {
                         oldestUse = pair.Value.LastUse;
                         oldestKey = pair.Key;
@@ -395,7 +399,7 @@ namespace RealisticRivers.Planner
 
         private sealed class Entry
         {
-            public Lazy<RiverTile> Tile;
+            public Retried<RiverTile> Tile;
             public long LastUse;
             public int Started;
 

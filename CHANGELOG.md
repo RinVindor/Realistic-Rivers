@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.9.57
+- Failures no longer damage a world for good. The game saves a chunk column whatever happened while it was made, so each of these left a lasting mark. Land and rivers that build normally are unchanged, and no new world is needed.
+  - A river plan or a piece of land that fails to build is tried again: up to three times at once, then again after a pause (30 seconds, doubling). Before, one error was remembered until the server restarted, so a whole 16 km tile generated without rivers. The same goes for coasts, volcanoes, scarps and valleys.
+  - A chunk column whose land still cannot be built gets the land's rough shape, or the ground of the columns beside it, or at worst plain ground at sea level. Before, it stayed empty from top to bottom.
+  - The server log names each 512-block area where this happened (before, only the first three chunks), and players get one message a session.
+  - Worlds last played with a newer version of the mod are not opened. New land there would be made without the settings this version does not know. Versions before 0.9.57 have no such check.
+  - A second copy of each world's locked river settings is kept in the save, and used if the first cannot be read. With both unreadable, the world is not opened; before, the mod config's settings silently took their place.
+  - Worlds on the mod's own terrain are not opened when the game's terrain step is missing (another mod may have replaced it); before, they went on with the game's terrain, with cliffs at the join. A new world in that case is locked to the game's terrain.
+  - Turning `OwnTerrain` on no longer gives the mod's own land to a world that was started without the mod.
+  - New setting `OpenMismatchedWorlds` (off) opens a refused world anyway.
+
 ## 0.9.51
 - Rivers no longer cut through high lakes far below their surface. Where the ocean map reached in under high land, the river planner took that land for sea and did not see the lake on it, so rivers were planned along the lake's floor (68 blocks under the surface in one world). Strips of filled land then lined each river through the lake, and a deep dry pit or gorge led out of it. Land above the sea now never counts as sea, so rivers cross such lakes at their surface. As a safeguard, a river that still ends up under a lake leaves the lake alone, and a channel that clips a higher lake's edge no longer leaves lake water hanging over it. Needs a new world; worlds whose river settings were locked before 0.9.51 keep their rivers (`WholeLakes`, settings version 57).
 

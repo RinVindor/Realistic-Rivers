@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using RealisticRivers.Core;
+using RealisticRivers.Gen;
 using RealisticRivers.Planner;
 using RealisticRivers.Vanilla;
 using Vintagestory.API.Common;
@@ -45,8 +46,8 @@ namespace RealisticRivers.Terrain
         private ICoreServerAPI sapi;
         private GlobalConfig blocks;
         private SimulatedLand land;
+        private GenerationFailures failures;
         private StoryAreas story;
-        private int failuresLogged;
         private long chunksFilled;
         private bool wavyCoasts;
         private bool storyShores;
@@ -236,14 +237,15 @@ namespace RealisticRivers.Terrain
             int index = TerrainStepIndex(sapi, out List<ChunkColumnGenerationDelegate> terrainPass);
             if (index < 0 || planner.Ground is not OwnLandGround ground)
             {
+                // The planner has said so, and stopped the server unless the owner chose to open the world anyway.
                 InactiveReason = "the game's terrain step was not found (another mod may replace it)";
-                sapi.Logger.Error("[realisticrivers] This world is set to use the mod's own terrain, but the game's terrain step was not found; the world keeps the terrain it has.");
                 return;
             }
 
             blocks = GlobalConfig.GetInstance(sapi);
             story = new StoryAreas(sapi);
             land = ground.Land;
+            failures = planner.Failures;
             wavyCoasts = ground.WavyCoasts;
             storyShores = world.StoryShores;
             terrainPass[index] = OnChunkColumnGen;
@@ -348,11 +350,44 @@ namespace RealisticRivers.Terrain
             }
             catch (Exception e)
             {
-                if (Interlocked.Increment(ref failuresLogged) <= 3)
-                {
-                    sapi.Logger.Error("[realisticrivers] Filling chunk {0}, {1} with the mod's own terrain failed: {2}", request.ChunkX, request.ChunkZ, e.GetBaseException());
-                }
+                // The game keeps the chunk column whatever happens here, so it must not stay empty.
+                failures.Report("Filling the land failed, so it is plain ground at sea level here", request.ChunkX, request.ChunkZ, e);
+                FillPlain(request.Chunks);
             }
+        }
+
+        /// <summary>
+        /// Plain rock up to the sea's level and the height maps to match, over whatever a failed <see cref="Fill"/> left:
+        /// needs nothing but the chunks, so later steps always find ground.
+        /// </summary>
+        private void FillPlain(IServerChunk[] chunks)
+        {
+            int ground = sapi.World.SeaLevel;
+            chunks[0].Data.SetBlockBulk(0, ChunkSize, ChunkSize, blocks.mantleBlockId);
+            for (int y = 1; y <= ground; y++)
+            {
+                chunks[y / ChunkSize].Data.SetBlockBulk(y % ChunkSize * ChunkSize * ChunkSize, ChunkSize, ChunkSize, blocks.defaultRockId);
+            }
+
+            IMapChunk mapChunk = chunks[0].MapChunk;
+            for (int i = 0; i < ChunkSize * ChunkSize; i++)
+            {
+                for (int y = 0; y < chunks.Length * ChunkSize; y++)
+                {
+                    int index = ChunkIndex3d(i, y);
+                    if (y > ground)
+                    {
+                        chunks[y / ChunkSize].Data[index] = 0;
+                    }
+
+                    chunks[y / ChunkSize].Data.SetFluid(index, 0);
+                }
+
+                mapChunk.WorldGenTerrainHeightMap[i] = (ushort)ground;
+                mapChunk.RainHeightMap[i] = (ushort)ground;
+            }
+
+            mapChunk.YMax = (ushort)ground;
         }
 
         /// <summary>Region map values at a chunk's four corners, read the way the game's terrain step reads them.</summary>
@@ -415,8 +450,21 @@ namespace RealisticRivers.Terrain
             var sandAll = new ushort[Columns];
             var shoreAll = new Landscape.Shores.Material[Columns];
             var rockAll = new ushort[Columns];
+            var missing = new bool[Columns];
+            Exception readError = null;
             (int X, int Z, int Radius)[] storyAreas = story.Current();
             int regionSize = sapi.WorldManager.RegionSize;
+
+            // The game's ocean value at a column, in blocks of depth.
+            float OceanAt(int i)
+            {
+                int localX = i % ChunkSize;
+                int localZ = i / ChunkSize;
+                float oceanValue = wavyCoasts
+                    ? OceanWarp.At(region.OceanMap, chunkX / chunksPerRegion * regionSize, chunkZ / chunksPerRegion * regionSize, regionSize, chunkX * ChunkSize + localX, chunkZ * ChunkSize + localZ, land.Seed)
+                    : ocean.At(localX / (float)ChunkSize, localZ / (float)ChunkSize);
+                return oceanValue * oceanBlocksPerUnit;
+            }
 
             // Every column is read on its own, so the chunk's rows are read side by side on a few threads: this step is on
             // the chunk generation's critical path, and with the game's worldgen threads on it is the slowest stage.
@@ -428,10 +476,7 @@ namespace RealisticRivers.Terrain
                 float fz = localZ / (float)ChunkSize;
                 int x = chunkX * ChunkSize + localX;
                 int z = chunkZ * ChunkSize + localZ;
-                float oceanValue = wavyCoasts
-                    ? OceanWarp.At(region.OceanMap, chunkX / chunksPerRegion * regionSize, chunkZ / chunksPerRegion * regionSize, regionSize, x, z, land.Seed)
-                    : ocean.At(fx, fz);
-                float oceanBlocks = oceanValue * oceanBlocksPerUnit;
+                float oceanBlocks = OceanAt(i);
                 SimulatedLand.Built column = land.Read(x, z, oceanBlocks);
                 heights[i] = column.Ground;
                 lakeTops[i] = column.LakeTop;
@@ -495,13 +540,54 @@ namespace RealisticRivers.Terrain
                 }
             }
 
+            // A column that cannot be read is left for FillMissing; the builds behind it have already been tried again.
+            void TryReadColumn(int i)
+            {
+                try
+                {
+                    ReadColumn(i);
+                }
+                catch (Exception e)
+                {
+                    missing[i] = true;
+                    Volatile.Write(ref readError, e);
+                }
+            }
+
+            // Gives columns that could not be read the ground beside them, or where the whole chunk column could not, the
+            // land's rough shape; without lakes, rock layers or sand, which could end in walls.
+            void FillMissing()
+            {
+                int[] sources = MissingColumns.Sources(missing, ChunkSize);
+                for (int i = 0; i < Columns; i++)
+                {
+                    if (!missing[i])
+                    {
+                        continue;
+                    }
+
+                    float oceanBlocks = OceanAt(i);
+                    heights[i] = sources[i] >= 0 ? heights[sources[i]] : land.RoughHeight(chunkX * ChunkSize + i % ChunkSize, chunkZ * ChunkSize + i / ChunkSize, oceanBlocks);
+                    lakeTops[i] = heights[i];
+                    salt[i] = oceanBlocks > 1f;
+                    frozen[i] = false;
+                    saltLake[i] = false;
+                    strataAll[i] = 0;
+                    sandAll[i] = 0;
+                    shoreAll[i] = Landscape.Shores.Material.None;
+                    rockAll[i] = 0;
+                }
+
+                failures.Report("Building the land failed, so its shape is only rough here", chunkX, chunkZ, readError);
+            }
+
             if (FillThreads > 1)
             {
                 System.Threading.Tasks.Parallel.For(0, ChunkSize, new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = FillThreads }, row =>
                 {
                     for (int i = row * ChunkSize, end = i + ChunkSize; i < end; i++)
                     {
-                        ReadColumn(i);
+                        TryReadColumn(i);
                     }
                 });
             }
@@ -509,8 +595,13 @@ namespace RealisticRivers.Terrain
             {
                 for (int i = 0; i < Columns; i++)
                 {
-                    ReadColumn(i);
+                    TryReadColumn(i);
                 }
+            }
+
+            if (readError != null)
+            {
+                FillMissing();
             }
 
             // The optional layers are kept only where some column has them, as before.

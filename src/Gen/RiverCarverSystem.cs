@@ -23,7 +23,6 @@ namespace RealisticRivers.Gen
         private int saltWaterBlockId;
         private RiverWater water;
         private RiverBed bed;
-        private int failuresLogged;
         private long chunksCarved;
 
         public long ChunksCarved => Interlocked.Read(ref chunksCarved);
@@ -96,11 +95,7 @@ namespace RealisticRivers.Gen
             }
             catch (Exception e)
             {
-                if (Interlocked.Increment(ref failuresLogged) <= 3)
-                {
-                    sapi.Logger.Error("[realisticrivers] Planning the rivers for chunk {0}, {1} failed; it generates without rivers: {2}", request.ChunkX, request.ChunkZ, e.GetBaseException());
-                }
-
+                planner.Failures.Report("Planning rivers failed, so the land here has none", request.ChunkX, request.ChunkZ, e);
                 return;
             }
 

@@ -21,7 +21,6 @@ namespace RealisticRivers.Gen
 
         private ICoreServerAPI sapi;
         private RiverPlannerSystem planner;
-        private int failuresLogged;
         private long columnsLowered;
 
         public long ColumnsLowered => Interlocked.Read(ref columnsLowered);
@@ -65,10 +64,7 @@ namespace RealisticRivers.Gen
             }
             catch (Exception e)
             {
-                if (Interlocked.Increment(ref failuresLogged) <= 3)
-                {
-                    sapi.Logger.Error("[realisticrivers] Eroding chunk {0}, {1} failed; it keeps vanilla's land: {2}", request.ChunkX, request.ChunkZ, e.GetBaseException());
-                }
+                planner.Failures.Report("Eroding the land failed, so it keeps the game's shape here", request.ChunkX, request.ChunkZ, e);
             }
         }
 

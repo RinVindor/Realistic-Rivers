@@ -111,7 +111,7 @@ namespace RealisticRivers.Landscape
         private readonly HeightGrid heights;
         private readonly Func<double, double, int> oceanValue;
         private readonly StreamQuery streams;
-        private readonly ConcurrentDictionary<long, Lazy<Patch>> patches = new ConcurrentDictionary<long, Lazy<Patch>>();
+        private readonly ConcurrentDictionary<long, Retried<Patch>> patches = new ConcurrentDictionary<long, Retried<Patch>>();
         private long patchesBuilt;
         private long patchMilliseconds;
 
@@ -393,7 +393,7 @@ namespace RealisticRivers.Landscape
         private Patch PatchAt(int px, int pz)
         {
             long key = ((long)px << 32) | (uint)pz;
-            if (!patches.TryGetValue(key, out Lazy<Patch> entry))
+            if (!patches.TryGetValue(key, out Retried<Patch> entry))
             {
                 if (patches.Count >= PatchCapacity)
                 {
@@ -404,14 +404,14 @@ namespace RealisticRivers.Landscape
                             break;
                         }
 
-                        if (old != key && patches.TryGetValue(old, out Lazy<Patch> stale) && stale.IsValueCreated)
+                        if (old != key && patches.TryGetValue(old, out Retried<Patch> stale) && (stale.IsReady || stale.HasFailed))
                         {
                             patches.TryRemove(old, out _);
                         }
                     }
                 }
 
-                entry = patches.GetOrAdd(key, _ => new Lazy<Patch>(() => Build(px, pz), LazyThreadSafetyMode.ExecutionAndPublication));
+                entry = patches.GetOrAdd(key, _ => new Retried<Patch>(() => Build(px, pz)));
             }
 
             return entry.Value;

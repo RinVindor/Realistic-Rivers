@@ -104,10 +104,10 @@ namespace RealisticRivers.Landscape
         private readonly double verticalScale;
         private readonly double amount;
         private readonly Func<Volcano, bool> siteAllowed;
-        private readonly ConcurrentDictionary<long, Lazy<Volcano>> rawSmall = new ConcurrentDictionary<long, Lazy<Volcano>>();
-        private readonly ConcurrentDictionary<long, Lazy<Volcano>> rawBig = new ConcurrentDictionary<long, Lazy<Volcano>>();
-        private readonly ConcurrentDictionary<long, Lazy<Volcano>> placedSmall = new ConcurrentDictionary<long, Lazy<Volcano>>();
-        private readonly ConcurrentDictionary<long, Lazy<Volcano>> placedBig = new ConcurrentDictionary<long, Lazy<Volcano>>();
+        private readonly ConcurrentDictionary<long, Retried<Volcano>> rawSmall = new ConcurrentDictionary<long, Retried<Volcano>>();
+        private readonly ConcurrentDictionary<long, Retried<Volcano>> rawBig = new ConcurrentDictionary<long, Retried<Volcano>>();
+        private readonly ConcurrentDictionary<long, Retried<Volcano>> placedSmall = new ConcurrentDictionary<long, Retried<Volcano>>();
+        private readonly ConcurrentDictionary<long, Retried<Volcano>> placedBig = new ConcurrentDictionary<long, Retried<Volcano>>();
         private readonly ConcurrentDictionary<long, Volcano[]> patches = new ConcurrentDictionary<long, Volcano[]>();
 
         /// <param name="seed">World seed.</param>
@@ -465,22 +465,22 @@ namespace RealisticRivers.Landscape
 
         private Volcano PlacedSmall(int cx, int cz)
         {
-            return placedSmall.GetOrAdd(Key(cx, cz), k => new Lazy<Volcano>(() => PlaceSmall(cx, cz))).Value;
+            return placedSmall.GetOrAdd(Key(cx, cz), k => new Retried<Volcano>(() => PlaceSmall(cx, cz))).Value;
         }
 
         private Volcano PlacedBig(int cx, int cz)
         {
-            return placedBig.GetOrAdd(Key(cx, cz), k => new Lazy<Volcano>(() => PlaceBig(cx, cz))).Value;
+            return placedBig.GetOrAdd(Key(cx, cz), k => new Retried<Volcano>(() => PlaceBig(cx, cz))).Value;
         }
 
         private Volcano RawSmall(int cx, int cz)
         {
-            return rawSmall.GetOrAdd(Key(cx, cz), k => new Lazy<Volcano>(() => CandidateSmall(cx, cz))).Value;
+            return rawSmall.GetOrAdd(Key(cx, cz), k => new Retried<Volcano>(() => CandidateSmall(cx, cz))).Value;
         }
 
         private Volcano RawBig(int cx, int cz)
         {
-            return rawBig.GetOrAdd(Key(cx, cz), k => new Lazy<Volcano>(() => CandidateBig(cx, cz))).Value;
+            return rawBig.GetOrAdd(Key(cx, cz), k => new Retried<Volcano>(() => CandidateBig(cx, cz))).Value;
         }
 
         /// <summary>

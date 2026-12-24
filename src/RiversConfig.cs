@@ -67,6 +67,13 @@ namespace RealisticRivers
         /// </summary>
         public int PlannerThreads { get; set; }
 
+        /// <summary>
+        /// Opens worlds the mod otherwise refuses because their new land would not match the land already there: worlds
+        /// last played with a newer version of the mod, whose stored settings cannot be read, or whose land came from
+        /// the mod's own terrain where that cannot run. For when the owner accepts the mismatch; not locked into the world.
+        /// </summary>
+        public bool OpenMismatchedWorlds { get; set; }
+
         /// <summary>Planned 16 km tiles kept in memory.</summary>
         public int TileCacheSize { get; set; } = 12;
 

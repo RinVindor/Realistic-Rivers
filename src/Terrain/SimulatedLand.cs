@@ -228,6 +228,25 @@ namespace RealisticRivers.Terrain
         }
 
         /// <summary>
+        /// Ground height of a column from the wide layer alone, for where the land proper cannot be built; just above the
+        /// sea where the wide layer cannot be either.
+        /// </summary>
+        public int RoughHeight(int x, int z, double oceanBlocks)
+        {
+            double floor;
+            try
+            {
+                floor = seaLevel + Fit(Math.Max(World.WideAt(x, z), 0)) - oceanBlocks;
+            }
+            catch (Exception)
+            {
+                floor = seaLevel + 1 - oceanBlocks;
+            }
+
+            return (int)Math.Clamp(Math.Round(floor), seaLevel * DeepestFloorShare, mapSizeY - Headroom);
+        }
+
+        /// <summary>
         /// Ground height of a column and the top of any lake water over it (equal to the ground when there is none), in
         /// blocks; whether water over it is the sea's although the ocean map may call it land (a fjord: a valley glaciers
         /// carved below sea level; or a shore the waves shaped: a lagoon, an estuary, a beach's shoreface); and what the

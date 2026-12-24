@@ -49,6 +49,7 @@ All need the `controlserver` privilege.
 | `RiverDeltas` | true | Large, slow rivers split into a delta of several channels where they reach the sea or a big lake. Locked into each world. Worlds started before 0.6.0 keep this off. |
 | `RiverCurrent` | true | River water flows downstream in 24 directions, 15 degrees apart (rapid water on steep reaches), and pushes swimmers and boats. Off fills rivers with still water. Applies to chunks generated while it is set. |
 | `PlannerThreads` | 0 | Threads the planner may use; 0 uses half the processor cores. |
+| `OpenMismatchedWorlds` | false | The mod does not open a world whose new land would not match the land already there: one last played with a newer version of the mod, one whose stored river settings are damaged, or one on the mod's own terrain while the game's terrain step is missing (another mod may replace it). The server stops before anything is generated, and the log says why. True opens it anyway. Not locked into the world. |
 | `TileCacheSize` | 12 | Planned 16 km tiles kept in memory (each takes a few seconds to plan and roughly 5 to 10 MB). |
 | `PlanAheadOfPlayers` | true | Plans the tiles around players in the background so chunk generation rarely waits. |
 | `DebugTintRivers` | false | New worlds start with river water tinted light magenta (see `tint`). Each world then keeps its own setting. |
