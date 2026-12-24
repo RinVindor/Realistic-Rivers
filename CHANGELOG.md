@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.59
+- Three fixes for new worlds; worlds whose river settings were locked before 0.9.59 keep their land, rivers and plants (settings version 64; built land is unchanged, so no land cache letter).
+  - Less standing water on flat plains (`CalmFlats`). The land's small ridges, up to 3 blocks high, also stood on flat ground, where they closed off shallow hollows that filled with water. They now stand on slopes only, growing in between a slope of 4 and 12 in 100. In test squares of 1 km on flat land, closed hollows went from as much as 20% of the ground to at most 6%, and none is deeper than 1 block (3 before).
+  - Fewer dry swallow holes in limestone country (`WideSwallows`). On gentle land the river plan often missed the shallow valley that leads to a hole, or ran a larger river past it, so nothing fell in. The plan now leads each of these streams down its own valley to its hole, and a larger river that passes a hole (up to 24 km²) vanishes in it too and comes back up at its spring.
+  - Open beaches without trees (`BareBeaches`). The game's own trees and shrubs no longer grow on beaches and barrier islands; dunes and the land behind keep theirs, and shells, driftwood and other small plants stay on the beach.
+
 ## 0.9.58
 - Deeper rivers. At real-world depths nearly every river was one block deep, however wide. Now depth follows the width too: 2 blocks from about 6 blocks wide, 3 from about 15, 4 from about 30, and about a block more in bends. Narrow streams stay 1 deep, with pools of 2 in their bends; braided side channels stay 1 deep. On one test tile of 16 km with large rivers, the share of river length only 1 block deep went from 85% to 28%, and the share of river surface with 2 or more blocks of water from 33% to 83%.
   - Only the beds are cut deeper: courses, widths and water levels are the same. `RiverDepthScale` still multiplies the depths.

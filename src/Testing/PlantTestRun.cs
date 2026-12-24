@@ -245,7 +245,7 @@ namespace RealisticRivers.Testing
             }
 
             summary.AppendLine($"Plants: {List(plants)}.");
-            summary.AppendLine($"Added by this mod since the server started: {riverside.TreesGrown} riverside trees, {riverside.ShrubsGrown} riverside shrubs, {riverside.GroundTurned} dry columns turned to grass, {coast.GrassPlanted} tufts of dune grass, {coast.HeathPlanted} coast heath, {coast.ShrubsGrown} coast shrubs.");
+            summary.AppendLine($"Added by this mod since the server started: {riverside.TreesGrown} riverside trees, {riverside.ShrubsGrown} riverside shrubs, {riverside.GroundTurned} dry columns turned to grass, {coast.GrassPlanted} tufts of dune grass, {coast.HeathPlanted} coast heath, {coast.ShrubsGrown} coast shrubs. Beach columns kept clear of the game's trees: {api.ModLoader.GetModSystem<BeachTreeSystem>().ColumnsKeptClear}.");
             return summary.ToString();
         }
 
