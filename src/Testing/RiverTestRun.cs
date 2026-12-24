@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Text;
 using System.Threading;
 using RealisticRivers.Blocks;
 using RealisticRivers.Commands;
@@ -52,7 +54,7 @@ namespace RealisticRivers.Testing
         }
 
         /// <summary>The kinds of place a test run can look at; see <see cref="Start"/>.</summary>
-        public static readonly string[] Targets = { "river", "delta", "steep", "fall", "large", "edge", "descent", "deltascan", "network", "spot", "corner" };
+        public static readonly string[] Targets = { "river", "delta", "steep", "fall", "large", "edge", "descent", "deltascan", "network", "spot", "corner", "swallow" };
 
         /// <summary>
         /// Rings of tiles around the start that "delta" searches (stopping at the first ring with a delta) and
@@ -75,7 +77,8 @@ namespace RealisticRivers.Testing
         /// crossing an edge of the tile that its neighbour's plan continues worst. Falls back to the nearest river.
         /// "deltascan" generates nothing: it plans <see cref="DeltaSearchTiles"/> rings of tiles and reports every river
         /// mouth in them (see <see cref="DeltaScan"/>). "spot" centres the map exactly on the given position (a place
-        /// a player reported).
+        /// a player reported). "swallow" checks which swallow holes a river ends in, in the nearest tile with any within
+        /// <see cref="DeltaSearchTiles"/> rings, and centres on the one with the largest stream.
         /// </summary>
         public void Start(int nearX, int nearZ, string kind = "river")
         {
@@ -148,6 +151,9 @@ namespace RealisticRivers.Testing
                     case "spot":
                         (edgeX, edgeZ, found) = (nearX, nearZ, "the requested spot");
                         break;
+                    case "swallow":
+                        (edgeX, edgeZ, found) = SwallowHoles(tile);
+                        break;
                     case "descent":
                         point = BestPoint(tile, p => DropAround(tile, p));
                         found = point >= 0 ? $"the biggest descent ({tile.HalfWidth[point] * 2:0.#} blocks wide), water {DropAround(tile, point):0} blocks lower over {2 * DescentReach * planner.World.SampleSpacing} blocks of river" : null;
@@ -175,7 +181,7 @@ namespace RealisticRivers.Testing
                 int z = edgeZ ?? (point >= 0 ? (int)tile.Z[point] : nearZ);
                 centreChunkX = x / ChunkSize;
                 centreChunkZ = z / ChunkSize;
-                string river = point >= 0 ? $"a river {tile.HalfWidth[point] * 2:0.#} blocks wide" : edgeX != null ? (target == "spot" ? "a chosen spot" : "a tile edge") : "no planned river (none in this tile)";
+                string river = point >= 0 ? $"a river {tile.HalfWidth[point] * 2:0.#} blocks wide" : edgeX != null ? (target == "spot" ? "a chosen spot" : target == "swallow" ? "a swallow hole" : "a tile edge") : "no planned river (none in this tile)";
                 if (found != null)
                 {
                     river += ", " + found;
@@ -201,6 +207,69 @@ namespace RealisticRivers.Testing
                     Finish();
                 }
             });
+        }
+
+        /// <summary>How near a swallow hole's middle a river has to end to count as vanishing in it, in blocks.</summary>
+        private const double SwallowEnd = 48;
+
+        /// <summary>
+        /// Compares the swallow holes of the nearest tile that has any with where its planned rivers end. Returns the
+        /// place of the hole with the largest stream, and what was found.
+        /// </summary>
+        private (int? X, int? Z, string Found) SwallowHoles(RiverTile start)
+        {
+            if (planner.Ground is not ISinkingGround sinking)
+            {
+                return (null, null, null);
+            }
+
+            int rings = Math.Max(0, DeltaSearchTiles);
+            for (int ring = 0; ring <= rings; ring++)
+            {
+                for (int dz = -ring; dz <= ring; dz++)
+                {
+                    for (int dx = -ring; dx <= ring; dx++)
+                    {
+                        if (Math.Max(Math.Abs(dx), Math.Abs(dz)) != ring)
+                        {
+                            continue;
+                        }
+
+                        int minX = start.OriginX + dx * start.Size;
+                        int minZ = start.OriginZ + dz * start.Size;
+                        List<SunkenStream> streams = sinking.SunkenStreams(minX, minZ, minX + start.Size, minZ + start.Size);
+                        if (streams.Count > 0)
+                        {
+                            return SwallowHoles(planner.Tiles.GetForBlock(minX + start.Size / 2, minZ + start.Size / 2), streams);
+                        }
+                    }
+                }
+            }
+
+            return (null, null, null);
+        }
+
+        private static (int? X, int? Z, string Found) SwallowHoles(RiverTile tile, List<SunkenStream> streams)
+        {
+            int taken = 0;
+            var list = new StringBuilder();
+            foreach (SunkenStream stream in streams.OrderByDescending(s => s.AreaKm2))
+            {
+                double nearest = double.MaxValue;
+                for (int chain = 0; chain < tile.ChainCount; chain++)
+                {
+                    int end = tile.ChainEnd(chain) - 1;
+                    double toX = tile.X[end] - stream.X;
+                    double toZ = tile.Z[end] - stream.Z;
+                    nearest = Math.Min(nearest, Math.Sqrt(toX * toX + toZ * toZ));
+                }
+
+                taken += nearest <= SwallowEnd ? 1 : 0;
+                list.Append($"\n  x {stream.X:0}, z {stream.Z:0} (stream draining {stream.AreaKm2:0.0} km²): nearest river end {nearest:0} blocks away");
+            }
+
+            SunkenStream largest = streams.MaxBy(s => s.AreaKm2);
+            return ((int)largest.X, (int)largest.Z, $"a river ends in {taken} of the {streams.Count} swallow holes of tile {tile.TileX},{tile.TileZ}:{list}\n");
         }
 
         /// <summary>The point of the tile's own rivers (not delta branches, inside the tile, at or above sea level) with the highest score.</summary>
