@@ -422,7 +422,7 @@ namespace RealisticRivers.Planner
                 forced.Add((cell.X, cell.Z));
             }
 
-            var plates = new Plates(Settings.Seed, Settings.LandformScale);
+            var plates = new Plates(Settings.Seed, Settings.LandformScale, World.RegionalLand);
             Settings.PlateOceans = new Continents(plates, Settings.Seed, Settings.Landcover, Settings.OceanScaleMul, forced, World.DeepWater, World.InlandUplands);
             GenMaps maps = sapi.ModLoader.GetModSystem<GenMaps>();
             if (maps != null)
@@ -468,8 +468,8 @@ namespace RealisticRivers.Planner
                 return new VanillaGround(Sampler, erodible: !World.OwnTerrain);
             }
 
-            var land = new SimulatedLand(Settings, World.LandPace, World.OceanCoasts, World.ValleyFloors, World.PlateRock, World.Fjords, World.TallLand, World.Sediment, World.WaveCoasts, World.WavyCoasts, World.RaisedLakes, World.WidePace, World.DeepWater, World.Volcanoes && World.PlateCoasts ? Landscape.Volcanoes.AmountFor(World.VolcanoAmount, Settings.GeologicActivity) : 0, World.LakeBowls, World.Fjords && World.GlacialLandforms, World.AridLandforms, World.PlateRock && World.Escarpments, World.Fjords && World.GlacialLandforms && World.ConfinedHangs, World.Fjords && World.SpareLowland, World.PlateRock && World.KarstLandforms, World.ValleyFloors && World.WetGround, World.RoundLakes, World.CalmFlats);
-            land.World.Store = LandCache.For(sapi, Config.LandCacheLimitMB, Settings.Seed, Settings.LandformScale, World.LandPace, World.OceanCoasts, Settings.PlateOceans != null, World.PlateRock, World.Fjords, World.Fjords && World.TallLand, World.Sediment, World.RaisedLakes, World.WidePace, World.RaisedLakes && World.DeepWater, World.RaisedLakes && World.LakeBowls, World.Fjords && World.GlacialLandforms, World.AridLandforms, World.PlateRock && World.Escarpments, World.Fjords && World.GlacialLandforms && World.ConfinedHangs, World.Fjords && World.SpareLowland, World.AridLandforms && Settings.LandRain != null, World.RaisedLakes && World.RoundLakes, Settings.PlateOceans != null && World.InlandUplands);
+            var land = new SimulatedLand(Settings, World.LandPace, World.OceanCoasts, World.ValleyFloors, World.PlateRock, World.Fjords, World.TallLand, World.Sediment, World.WaveCoasts, World.WavyCoasts, World.RaisedLakes, World.WidePace, World.DeepWater, World.Volcanoes && World.PlateCoasts ? Landscape.Volcanoes.AmountFor(World.VolcanoAmount, Settings.GeologicActivity) : 0, World.LakeBowls, World.Fjords && World.GlacialLandforms, World.AridLandforms, World.PlateRock && World.Escarpments, World.Fjords && World.GlacialLandforms && World.ConfinedHangs, World.Fjords && World.SpareLowland, World.PlateRock && World.KarstLandforms, World.ValleyFloors && World.WetGround, World.RoundLakes, World.CalmFlats, World.RegionalLand, World.KeenPeaks);
+            land.World.Store = LandCache.For(sapi, Config.LandCacheLimitMB, Settings.Seed, Settings.LandformScale, World.LandPace, World.OceanCoasts, Settings.PlateOceans != null, World.PlateRock, World.Fjords, World.Fjords && World.TallLand, World.Sediment, World.RaisedLakes, World.WidePace, World.RaisedLakes && World.DeepWater, World.RaisedLakes && World.LakeBowls, World.Fjords && World.GlacialLandforms, World.AridLandforms, World.PlateRock && World.Escarpments, World.Fjords && World.GlacialLandforms && World.ConfinedHangs, World.Fjords && World.SpareLowland, World.AridLandforms && Settings.LandRain != null, World.RaisedLakes && World.RoundLakes, Settings.PlateOceans != null && World.InlandUplands, World.RegionalLand);
             UseVolcanicHeat(land);
             return new OwnLandGround(Sampler, land, World.WavyCoasts, Config.EffectiveThreads(), World.RaisedLakes && World.WholeLakes);
         }

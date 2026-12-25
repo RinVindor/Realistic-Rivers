@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.66
+- Rivers, ridges and plains carry on across the joins between the 61 km regions the land is made in. Each region used to be worked out on its own, as if lowland lay all around it, so far from the sea its hills and valleys often did not match its neighbour's. Now all of them start from one coarse map of the land for hundreds of kilometres around.
+- High mountains have peaks and ridges again. The highest land was pressed flat just under the height limit, a tenth of all land in one test area of high ranges. Heights are now eased towards the limit so that summits, ridges and valleys keep their differences; the highest ground is somewhat lower for it.
+- Mountain ranges bend at several sizes instead of running nearly straight for ten kilometres and more, and rock strength varies more from place to place, so valleys and crests bend around harder rock.
+  - Needs a new world; worlds whose river settings were locked before 0.9.66 keep their land (`RegionalLand` and `KeenPeaks`, settings version 68, land cache letter j).
+
 ## 0.9.65
 - The world creation screen has three new choices under World generation: Land shape (realistic land or the game's terrain), Rivers and Volcanoes (none, few, normal or many). Turning on the mod's own land no longer means editing a file. Left alone, each follows the mod's settings file as before.
 - Making the land costs about a third of what it did per chunk column where dry land or wetlands are near (20 ms before, 6 ms now, on the same test world and machine). The land is the same.

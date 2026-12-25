@@ -45,6 +45,7 @@ namespace RealisticRivers.Terrain
         private readonly int mapSizeY;
         private readonly double verticalScale;
         private readonly bool tallLand;
+        private readonly bool keenPeaks;
         private readonly float oceanBlocksPerUnit;
         private readonly ThreadLocal<WorldgenNoiseSet> noiseSets;
         private readonly Continents plateOceans;
@@ -114,8 +115,11 @@ namespace RealisticRivers.Terrain
         /// <param name="spareLowland">With <paramref name="fjords"/>, glaciers leave cold lowland standing (see <see cref="Planner.WorldRiverSettings.SpareLowland"/>).</param>
         /// <param name="roundLakes">With <paramref name="lakes"/>, lakes have rounded shores (see <see cref="Planner.WorldRiverSettings.RoundLakes"/>).</param>
         /// <param name="ridgelessFlats">Flat ground carries no ridge detail (see <see cref="Planner.WorldRiverSettings.CalmFlats"/>).</param>
-        public SimulatedLand(VanillaWorldgenSettings settings, int pace, bool oceanCoasts, bool valleyFloors = false, bool plateRock = false, bool fjords = false, bool tallLand = false, bool sediment = false, bool waveCoasts = false, bool wavyCoasts = false, bool lakes = false, int widePace = 1, bool deepWater = false, double volcanoAmount = 0, bool lakeBowls = false, bool glacialForms = false, bool aridForms = false, bool scarps = false, bool confinedHangs = false, bool spareLowland = false, bool limestone = false, bool wetlands = false, bool roundLakes = false, bool ridgelessFlats = false)
+        /// <param name="regional">The land of neighbouring regions fits together, with bent plate edges and varied rock (see <see cref="Planner.WorldRiverSettings.RegionalLand"/>).</param>
+        /// <param name="keenPeaks">High ranges keep their peaks' shapes under the top of the world (see <see cref="Planner.WorldRiverSettings.KeenPeaks"/>).</param>
+        public SimulatedLand(VanillaWorldgenSettings settings, int pace, bool oceanCoasts, bool valleyFloors = false, bool plateRock = false, bool fjords = false, bool tallLand = false, bool sediment = false, bool waveCoasts = false, bool wavyCoasts = false, bool lakes = false, int widePace = 1, bool deepWater = false, double volcanoAmount = 0, bool lakeBowls = false, bool glacialForms = false, bool aridForms = false, bool scarps = false, bool confinedHangs = false, bool spareLowland = false, bool limestone = false, bool wetlands = false, bool roundLakes = false, bool ridgelessFlats = false, bool regional = false, bool keenPeaks = false)
         {
+            this.keenPeaks = keenPeaks;
             this.wavyCoasts = wavyCoasts;
             this.tallLand = tallLand;
             Seed = settings.Seed;
@@ -128,12 +132,12 @@ namespace RealisticRivers.Terrain
             noiseSets = new ThreadLocal<WorldgenNoiseSet>(() => new WorldgenNoiseSet(settings), false);
             plateOceans = settings.PlateOceans;
             landRain = settings.LandRain;
-            var plates = new Plates(settings.Seed, settings.LandformScale);
-            Bedrock bedrock = plateRock ? new Bedrock(plates, settings.PlateOceans, settings.Seed) : null;
+            var plates = new Plates(settings.Seed, settings.LandformScale, regional);
+            Bedrock bedrock = plateRock ? new Bedrock(plates, settings.PlateOceans, settings.Seed, regional) : null;
             Scarps faces = scarps && bedrock != null ? new Scarps(settings.Seed, plates, settings.PlateOceans, bedrock) : null;
             Glaciers glaciers = fjords ? new Glaciers(SeaLevelTemperature, verticalScale, tallLand, spareLowland) : null;
             Aridity aridity = aridForms ? new Aridity(SeaLevelClimate, bedrock, settings.Seed) : null;
-            World = new LandscapeWorld(settings.Seed, settings.LandformScale, SeaMask, pace, oceanCoasts, valleyFloors, settings.PlateOceans, bedrock, glaciers, sediment, lakes, widePace, deepWater, lakeBowls, glacialForms, aridity, faces, confinedHangs, roundLakes);
+            World = new LandscapeWorld(settings.Seed, settings.LandformScale, SeaMask, pace, oceanCoasts, valleyFloors, settings.PlateOceans, bedrock, glaciers, sediment, lakes, widePace, deepWater, lakeBowls, glacialForms, aridity, faces, confinedHangs, roundLakes, regional);
             if (ridgelessFlats && World.Valleys)
             {
                 calmFlats = new GroundSlope((x, z) => Fit(Math.Max(World.At(x, z).Ground, 0)));
@@ -1007,7 +1011,7 @@ namespace RealisticRivers.Terrain
         /// </summary>
         private double Fit(double height)
         {
-            return Relief.Fit(height, tallLand, mapSizeY, seaLevel);
+            return Relief.Fit(height, tallLand, mapSizeY, seaLevel, keenPeaks);
         }
 
         /// <summary>Share of the ridge detail the ground at a column carries, by its slope: all of it on worlds locked before <see cref="Planner.WorldRiverSettings.CalmFlats"/>.</summary>

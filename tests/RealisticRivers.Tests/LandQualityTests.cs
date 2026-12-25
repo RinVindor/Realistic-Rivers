@@ -29,6 +29,8 @@ namespace RealisticRivers.Tests
             output.WriteLine($"seed {seed} at {temperature} degrees");
             output.WriteLine($"  {land}");
             output.WriteLine($"  neighbouring tiles before blending: median gap {median:0.0} blocks, 99th percentile {worst:0}");
+            (double regionMedian, double regionWorst) = world.RegionGap(8, 8);
+            output.WriteLine($"  neighbouring regions before blending: median gap {regionMedian:0.0} simulated blocks, 90th percentile {regionWorst:0.0}");
             output.WriteLine($"  {rivers}");
 
             Assert.True(land.LandPoints > 50000, "too little land to judge");
@@ -38,6 +40,9 @@ namespace RealisticRivers.Tests
             Assert.InRange(land.Steep, 0.008, 0.15);
             Assert.InRange(median, 0, 6);
             Assert.InRange(worst, 0, 70);
+            Assert.InRange(regionMedian, 0, 3);
+            Assert.InRange(regionWorst, 0, 10);
+            Assert.True(land.AtTheTop < 0.02, "mountains end in flat tops under the top of the world");
             Assert.InRange(rivers.KmPerSquareKm, 0.4, 2.2);
             Assert.True(rivers.WideAreDeep > 0.9, "wide rivers are shallow");
             // Rivers fall as far as the cliffs they cross are high, but not where the land has none.

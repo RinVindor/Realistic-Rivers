@@ -39,6 +39,40 @@ namespace RealisticRivers.Tests
             Assert.Equal(height, Relief.Unstretch(Relief.Stretch(height)), 9);
         }
 
+        [Theory]
+        [InlineData(256, 110)]
+        [InlineData(384, 165)]
+        public void HighRangesKeepTheirPeaks(int mapSizeY, int seaLevel)
+        {
+            double room = mapSizeY - Relief.Headroom - seaLevel;
+            double Keen(double height) => Relief.Fit(height, true, mapSizeY, seaLevel, true);
+
+            // Two summits 20 simulated blocks apart: pressed flat before, clearly different now.
+            Assert.True(Relief.Fit(85, true, mapSizeY, seaLevel) - Relief.Fit(65, true, mapSizeY, seaLevel) < 0.02 * room);
+            Assert.True(Keen(85) - Keen(65) > 0.07 * room);
+
+            // Always rising, without a step or a kink, never over the top, and as before on low ground.
+            for (double h = 0.5; h < 200; h += 0.5)
+            {
+                double rise = Keen(h) - Keen(h - 0.5);
+                Assert.True(rise > 0);
+                Assert.True(Keen(h) < room);
+                Assert.InRange(Keen(h + 0.5) - Keen(h) - rise, -0.35, 0.35);
+            }
+
+            Assert.Equal(Relief.Fit(12, true, mapSizeY, seaLevel), Keen(12), 9);
+        }
+
+        [Fact]
+        public void WorldsLockedEarlierKeepTheirRegionsAndTops()
+        {
+            var old = new RealisticRivers.Planner.WorldRiverSettings { Version = 67 };
+            RealisticRivers.Planner.WorldRiverSettings.Migrate(old);
+            Assert.False(old.RegionalLand);
+            Assert.False(old.KeenPeaks);
+            Assert.True(old.PlungePools);
+        }
+
         [Fact]
         public void StretchedLandPutsTheSnowLineLowerInSimulatedBlocks()
         {

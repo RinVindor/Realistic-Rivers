@@ -19,6 +19,9 @@ namespace RealisticRivers.Tests
     {
         private const int WorldHeight = 384;
         private const int SeaLevel = 165;
+
+        /// <summary>Blocks under the greatest height in which land has no shape left.</summary>
+        private const int TopBlocks = 3;
         private const double Landcover = 0.6;
 
         /// <summary>Ocean blocks per unit of ocean value in a world this high, as the game scales it.</summary>
@@ -44,13 +47,13 @@ namespace RealisticRivers.Tests
         public MeasuredLand(int seed, double temperature)
         {
             this.seed = seed;
-            var plates = new Plates(seed, 1);
+            var plates = new Plates(seed, 1, true);
             continents = new Continents(plates, seed, Landcover, 1, null, true, true);
             rainfall = new Rainfall(plates, continents, seed, Landcover);
-            var bedrock = new Bedrock(plates, continents, seed);
+            var bedrock = new Bedrock(plates, continents, seed, true);
             var glaciers = new Glaciers((x, z) => temperature, WorldHeight / 256.0, true, true);
             var aridity = new Aridity((x, z) => (rainfall.RainAt(x, z), temperature), bedrock, seed);
-            world = new LandscapeWorld(seed, 1, Sea, 6, true, true, continents, bedrock, glaciers, true, true, 6, true, true, true, aridity, new Scarps(seed, plates, continents, bedrock), true, true)
+            world = new LandscapeWorld(seed, 1, Sea, 6, true, true, continents, bedrock, glaciers, true, true, 6, true, true, true, aridity, new Scarps(seed, plates, continents, bedrock), true, true, true)
             {
                 Store = grids,
             };
@@ -69,9 +72,12 @@ namespace RealisticRivers.Tests
             /// <summary>Share of land steeper than 15 degrees over 32 blocks.</summary>
             public double Steep;
 
+            /// <summary>Share of land within <see cref="TopBlocks"/> of the greatest height land can have.</summary>
+            public double AtTheTop;
+
             public override string ToString()
             {
-                return $"land points {LandPoints}, below sea level {BelowSea:P1}, median height {MedianHeight:0}, relief within 1 km {LocalRelief:0} blocks, steeper than 15 degrees {Steep:P1}";
+                return $"land points {LandPoints}, below sea level {BelowSea:P1}, median height {MedianHeight:0}, relief within 1 km {LocalRelief:0} blocks, steeper than 15 degrees {Steep:P1}, flat under the top {AtTheTop:P1}";
             }
         }
 
@@ -105,6 +111,7 @@ namespace RealisticRivers.Tests
             int land = 0;
             int below = 0;
             int steep = 0;
+            int atTheTop = 0;
             foreach ((int tileX, int tileZ) in tiles)
             {
                 double originX = (double)tileX * Tile;
@@ -133,6 +140,7 @@ namespace RealisticRivers.Tests
                         land++;
                         heights.Add(here);
                         below += here < -1 ? 1 : 0;
+                        atTheTop += here > WorldHeight - Relief.Headroom - SeaLevel - TopBlocks ? 1 : 0;
                         double slope = Math.Sqrt(Square(ground[z * points + x + 1] - here) + Square(ground[(z + 1) * points + x] - here)) / Step;
                         steep += slope > Math.Tan(Math.PI / 12) ? 1 : 0;
                     }
@@ -168,6 +176,7 @@ namespace RealisticRivers.Tests
                 MedianHeight = Quantile(heights, 0.5),
                 LocalRelief = Quantile(reliefs, 0.5),
                 Steep = (double)steep / land,
+                AtTheTop = (double)atTheTop / land,
             };
         }
 
@@ -193,6 +202,28 @@ namespace RealisticRivers.Tests
             }
 
             return (Quantile(gaps, 0.5), Quantile(gaps, 0.99));
+        }
+
+        /// <summary>The same where two wide windows meet, through the simulated heights before they are stretched.</summary>
+        public (double Median, double Worst) RegionGap(int windowX, int windowZ)
+        {
+            double span = (double)LandscapeWorld.WideCore * LandscapeWorld.WideCell;
+            Parallel.For(0, 2, east => world.WideAt((windowX + east + 0.5) * span, (windowZ + 0.5) * span));
+            float[] west = grids.Heights($"w{windowX}_{windowZ}");
+            float[] next = grids.Heights($"w{windowX + 1}_{windowZ}");
+            int size = LandscapeWorld.WideCore + 2 * LandscapeWorld.WideHalo;
+            var gaps = new List<double>();
+            for (int z = LandscapeWorld.WideHalo; z < LandscapeWorld.WideHalo + LandscapeWorld.WideCore; z++)
+            {
+                double a = west[z * size + LandscapeWorld.WideHalo + LandscapeWorld.WideCore];
+                double b = next[z * size + LandscapeWorld.WideHalo];
+                if (a > 0 && b > 0)
+                {
+                    gaps.Add(Math.Abs(a - b));
+                }
+            }
+
+            return (Quantile(gaps, 0.5), Quantile(gaps, 0.9));
         }
 
         /// <summary>Plans a tile's rivers, without joining them to its neighbours' (which would build the land of nine tiles), and measures them.</summary>
@@ -304,7 +335,7 @@ namespace RealisticRivers.Tests
 
         private static double Fit(double height)
         {
-            return Relief.Fit(height, true, WorldHeight, SeaLevel);
+            return Relief.Fit(height, true, WorldHeight, SeaLevel, true);
         }
 
         private static double Square(double value)

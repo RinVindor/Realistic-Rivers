@@ -331,7 +331,7 @@ namespace RealisticRivers.Commands
                 double fjord = iced.Land.World.ShapedWithFjords(pos.X, pos.Z).Fjord;
                 report.AppendLine(line >= RealisticRivers.Landscape.Glaciers.NoIce
                     ? $"Ice age: too warm here for glaciers (sea-level temperature {glaciers.SeaLevelTemperatureAt(pos.X, pos.Z):0.#} °C today)."
-                    : $"Ice age: snow line about {(glaciers.Stretched ? RealisticRivers.Landscape.Relief.Stretch(line) : line) * (planner.Settings.MapSizeY / 256.0):0} blocks above sea level (sea-level temperature {glaciers.SeaLevelTemperatureAt(pos.X, pos.Z):0.#} °C today){(fjord > 0.25 ? "; this is a fjord" : string.Empty)}.");
+                    : $"Ice age: snow line about {RealisticRivers.Landscape.Relief.Fit(line, glaciers.Stretched, planner.Settings.MapSizeY, planner.Settings.SeaLevel, planner.World.KeenPeaks):0} blocks above sea level (sea-level temperature {glaciers.SeaLevelTemperatureAt(pos.X, pos.Z):0.#} °C today){(fjord > 0.25 ? "; this is a fjord" : string.Empty)}.");
                 if (iced.Land.World.GlacialForms)
                 {
                     double ice = iced.Land.World.IceAt(pos.X, pos.Z);

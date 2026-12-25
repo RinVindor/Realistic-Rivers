@@ -32,6 +32,24 @@ namespace RealisticRivers.Landscape
         /// <summary>Wide-layer cells over which neighbouring windows' heights blend, centred on the boundary between them.</summary>
         public const int WideBlend = 24;
 
+        /// <summary>
+        /// Side of a cell of the coarse layer under the wide one, in blocks (see <see cref="Regional"/>). Cells half this
+        /// size made neighbouring windows agree no better and took five times as long.
+        /// </summary>
+        public const int RegionCell = 4096;
+
+        /// <summary>Coarse cells each square of the coarse layer owns along a side (262,144 blocks).</summary>
+        public const int RegionCore = 64;
+
+        /// <summary>Extra coarse cells simulated around a square's own area.</summary>
+        public const int RegionHalo = 16;
+
+        /// <summary>Coarse cells over which neighbouring squares' heights blend.</summary>
+        public const int RegionBlend = 8;
+
+        /// <summary>Steps a wide window runs from the coarse layer's land, which is already near its balance.</summary>
+        public const int RegionalSteps = 200;
+
         /// <summary>Side of a tile-layer cell, in blocks.</summary>
         public const int TileCell = 64;
 
@@ -109,6 +127,9 @@ namespace RealisticRivers.Landscape
 
         private const int TileCapacity = 48;
 
+        /// <summary>Squares of the coarse layer kept in memory: those around one place.</summary>
+        private const int RegionCapacity = 9;
+
         private readonly int seed;
         private readonly int pace;
         private readonly int widePace;
@@ -117,6 +138,7 @@ namespace RealisticRivers.Landscape
         private readonly SeaMask seaMask;
         private readonly ConcurrentDictionary<long, Retried<Grid>> windows = new ConcurrentDictionary<long, Retried<Grid>>();
         private readonly ConcurrentDictionary<long, Retried<Grid>> tiles = new ConcurrentDictionary<long, Retried<Grid>>();
+        private readonly ConcurrentDictionary<long, Retried<Grid>> regions = new ConcurrentDictionary<long, Retried<Grid>>();
         private long gridsLoaded;
         private long windowsBuilt;
         private long tilesBuilt;
@@ -207,8 +229,14 @@ namespace RealisticRivers.Landscape
         /// With <paramref name="lakes"/>, lakes and closed basins shallow out towards the edge of the land that drains into
         /// them (see <see cref="Landscape.Lakes.Edge"/>). False gives the land of worlds made before 0.9.62.
         /// </param>
-        public LandscapeWorld(int seed, double landformScale, SeaMask seaMask, int pace = 1, bool dryLand = false, bool valleys = false, Continents continents = null, Bedrock bedrock = null, Glaciers glaciers = null, bool sediment = false, bool lakes = false, int widePace = 1, bool deepLakes = false, bool lakeBowls = false, bool glacialForms = false, Aridity aridity = null, Scarps scarps = null, bool confinedHangs = false, bool roundLakes = false)
+        /// <param name="regional">
+        /// Wide windows start from, and stand at their edges on, a coarse layer simulated over hundreds of kilometres, and
+        /// the plates' boundaries bend at several sizes (see <see cref="Plates"/>). False gives the land of worlds made
+        /// before 0.9.66, whose windows each started from nothing, so rivers and ridges did not match across their joins.
+        /// </param>
+        public LandscapeWorld(int seed, double landformScale, SeaMask seaMask, int pace = 1, bool dryLand = false, bool valleys = false, Continents continents = null, Bedrock bedrock = null, Glaciers glaciers = null, bool sediment = false, bool lakes = false, int widePace = 1, bool deepLakes = false, bool lakeBowls = false, bool glacialForms = false, Aridity aridity = null, Scarps scarps = null, bool confinedHangs = false, bool roundLakes = false, bool regional = false)
         {
+            Regional = regional;
             ConfinedHangs = confinedHangs;
             RoundLakes = lakes && roundLakes;
             Scarps = scarps;
@@ -226,7 +254,7 @@ namespace RealisticRivers.Landscape
             Valleys = valleys;
             this.pace = Math.Max(1, pace);
             DryLand = dryLand;
-            plates = new Plates(seed, landformScale);
+            plates = new Plates(seed, landformScale, regional);
             this.seaMask = seaMask;
         }
 
@@ -259,6 +287,9 @@ namespace RealisticRivers.Landscape
 
         /// <summary>Whether hanging valleys stay inside the ridges around them (see the constructor).</summary>
         public bool ConfinedHangs { get; }
+
+        /// <summary>Whether windows start from one coarse layer of the whole region (see the constructor).</summary>
+        public bool Regional { get; }
 
         /// <summary>Whether lakes shallow out towards open edges (see the constructor).</summary>
         public bool RoundLakes { get; }
@@ -999,13 +1030,17 @@ namespace RealisticRivers.Landscape
         }
 
         /// <summary>A wide window's simulation as it starts: sea, uplift, rock, ice line, starting heights and pinned edges.</summary>
-        private LandscapeSimulation WindowStart(int n, double originX, double originZ)
+        private LandscapeSimulation WindowStart(int n, double originX, double originZ, int cell)
         {
-            var sim = new LandscapeSimulation(n, n, WideCell);
-            bool[] sea = seaMask(originX, originZ, WideCell, n);
+            var sim = new LandscapeSimulation(n, n, cell);
+            bool[] sea = seaMask(originX, originZ, cell, n);
             sim.IceLine = Glaciers == null ? null : new float[n * n];
-            sim.LowestBed = LowestBeds(n, originX, originZ, WideCell);
-            sim.Runoff = Aridity == null ? null : new float[n * n];
+
+            // The coarse layer only has to agree with itself; its windows work the lowland beds and dry land out, which
+            // over its hundreds of kilometres would take longer than the simulation.
+            bool region = cell == RegionCell;
+            sim.LowestBed = region ? null : LowestBeds(n, originX, originZ, cell);
+            sim.Runoff = Aridity == null || region ? null : new float[n * n];
 
             // Every corner's start is its own, so rows are set up side by side.
             BackgroundWork.For(0, n, z =>
@@ -1013,8 +1048,8 @@ namespace RealisticRivers.Landscape
                 for (int x = 0; x < n; x++)
                 {
                     int i = z * n + x;
-                    double bx = originX + x * WideCell;
-                    double bz = originZ + z * WideCell;
+                    double bx = originX + x * cell;
+                    double bz = originZ + z * cell;
                     sim.IsSea[i] = sea[i];
                     sim.Uplift[i] = (float)(UpliftPerStep * UpliftRateAt(bx, bz));
                     sim.Erodibility[i] = Erodibility(bx, bz, false);
@@ -1028,7 +1063,7 @@ namespace RealisticRivers.Landscape
                         sim.Runoff[i] = Aridity.RunoffAt(bx, bz);
                     }
 
-                    double rough = ValueNoise.Sample(seed + 5, bx, bz, WideCell * 4) + 0.5 * ValueNoise.Sample(seed + 8, bx, bz, WideCell * 1.7);
+                    double rough = ValueNoise.Sample(seed + 5, bx, bz, cell * 4) + 0.5 * ValueNoise.Sample(seed + 8, bx, bz, cell * 1.7);
                     // Inland, where the land rises slowly, the start is lower too: the little wear there would leave it standing.
                     sim.Heights[i] = sim.IsSea[i] ? SeaFloor : (float)(2 + 40 * rough * (continents?.UpliftShareAt(bx, bz) ?? 1));
                     if (!sim.IsSea[i] && (x == 0 || z == 0 || x == n - 1 || z == n - 1))
@@ -1036,6 +1071,12 @@ namespace RealisticRivers.Landscape
                         // Water leaves the window at its edges as if a lowland lay beyond; the halo keeps that out of the owned area.
                         sim.Pinned[i] = true;
                         sim.Heights[i] = 5;
+                    }
+
+                    if (Regional && !region && !sim.IsSea[i])
+                    {
+                        float regional = (float)Math.Max(1, RegionAt(bx, bz));
+                        sim.Heights[i] = sim.Pinned[i] ? regional : regional + sim.Heights[i] - 2;
                     }
                 }
             });
@@ -1066,15 +1107,52 @@ namespace RealisticRivers.Landscape
             return beds;
         }
 
+        /// <summary>
+        /// Shifts the coarse layer's squares by half their side, so the middle of the usual world of 1,024,000 blocks,
+        /// where players start, lies well inside one of them.
+        /// </summary>
+        private const double RegionShift = RegionCell * RegionCore / 2.0;
+
+        /// <summary>
+        /// The ground height the coarse layer gives a block position: what neighbouring windows both start from and stand
+        /// on at their edges, so they agree about the rivers and ridges that cross from one into the other.
+        /// </summary>
+        private double RegionAt(double x, double z)
+        {
+            return BlendAll(x + RegionShift, z + RegionShift, RegionCell, RegionCore, RegionBlend, RegionGridAt, (gx, gz) => Ready(regions, gx, gz), false).Ground;
+        }
+
+        private Grid RegionGridAt(int rx, int rz)
+        {
+            return regions.TryGetValue(CellKey.Of(rx, rz), out Retried<Grid> entry) ? entry.Value : MakeRegion(rx, rz);
+        }
+
+        /// <summary>Apart from <see cref="RegionGridAt"/>, for the same reason as <see cref="MakeWindow"/>.</summary>
+        private Grid MakeRegion(int rx, int rz)
+        {
+            return Get(regions, rx, rz, RegionCapacity, () => BackgroundWork.Low(() => BuildRegion(rx, rz)));
+        }
+
+        /// <summary>One square of the coarse layer: the wide layer's simulation on far larger cells.</summary>
+        private Grid BuildRegion(int rx, int rz)
+        {
+            int n = RegionCore + 2 * RegionHalo;
+            double originX = ((double)rx * RegionCore - RegionHalo) * RegionCell;
+            double originZ = ((double)rz * RegionCore - RegionHalo) * RegionCell;
+            LandscapeSimulation sim = WindowStart(n, originX - RegionShift, originZ - RegionShift, RegionCell);
+            Run(sim, WideSteps, WideDiffusion, 0.05, widePace);
+            return new Grid(n, originX, originZ, sim.Heights, null, seed);
+        }
+
         private Grid BuildWindow(int wx, int wz)
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
             int n = WideCore + 2 * WideHalo;
             double originX = ((double)wx * WideCore - WideHalo) * WideCell;
             double originZ = ((double)wz * WideCore - WideHalo) * WideCell;
-            LandscapeSimulation sim = WindowStart(n, originX, originZ);
+            LandscapeSimulation sim = WindowStart(n, originX, originZ, WideCell);
             float[] uplift = (float[])sim.Uplift.Clone();
-            Run(sim, WideSteps, WideDiffusion, 0.05, widePace);
+            Run(sim, Regional ? RegionalSteps : WideSteps, WideDiffusion, 0.05, widePace);
             float[] fjords = null;
             if (Glaciers != null)
             {

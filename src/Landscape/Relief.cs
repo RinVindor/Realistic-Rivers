@@ -44,14 +44,41 @@ namespace RealisticRivers.Landscape
         /// <summary>Share of the room above sea level that land keeps its simulated height in; higher land is eased down to fit.</summary>
         private const double KneeShare = 0.6;
 
+        /// <summary>The same where peaks keep their shapes: easing starts lower, which leaves them room to differ in height.</summary>
+        private const double KeenKneeShare = 0.4;
+
         /// <summary>
         /// Simulated height above sea level to world blocks above sea level: stretched on worlds with taller land, scaled
         /// to the world's height, peaks eased under the top.
         /// </summary>
-        public static double Fit(double height, bool tallLand, int mapSizeY, int seaLevel)
+        /// <param name="height">Simulated height above sea level.</param>
+        /// <param name="tallLand">Whether higher ground is stretched (see <see cref="Stretch"/>).</param>
+        /// <param name="mapSizeY">The world's height in blocks.</param>
+        /// <param name="seaLevel">The world's sea level in blocks.</param>
+        /// <param name="keenPeaks">
+        /// With <paramref name="tallLand"/>, high ground is eased by its simulated height instead of its stretched one.
+        /// The stretch grows with the square of the height, so easing it afterwards pressed everything above about 45
+        /// simulated blocks against the top of the world, as flat table land; this way ridges, peaks and the valleys
+        /// between them keep their shapes. False gives the land of worlds made before 0.9.66.
+        /// </param>
+        public static double Fit(double height, bool tallLand, int mapSizeY, int seaLevel, bool keenPeaks = false)
         {
-            double h = (tallLand ? Stretch(height) : height) * (mapSizeY / 256.0);
+            double scale = mapSizeY / 256.0;
             double room = mapSizeY - Headroom - seaLevel;
+            if (tallLand && keenPeaks)
+            {
+                double easedFrom = KeenKneeShare * room;
+                double start = Unstretch(easedFrom / scale);
+                if (height > start)
+                {
+                    // Carries on at the stretch's own steepness there, then ever more gently towards the top.
+                    double steepness = scale * (1 + 2 * start / DoublingHeight);
+                    double rest = room - easedFrom;
+                    return easedFrom + rest * (1 - Math.Exp(-steepness * (height - start) / rest));
+                }
+            }
+
+            double h = (tallLand ? Stretch(height) : height) * scale;
             double knee = KneeShare * room;
             return h <= knee ? h : knee + (room - knee) * Math.Tanh((h - knee) / (room - knee));
         }
