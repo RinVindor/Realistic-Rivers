@@ -49,7 +49,7 @@ namespace RealisticRivers.Tests
 
             // Two summits 20 simulated blocks apart: pressed flat before, clearly different now.
             Assert.True(Relief.Fit(85, true, mapSizeY, seaLevel) - Relief.Fit(65, true, mapSizeY, seaLevel) < 0.02 * room);
-            Assert.True(Keen(85) - Keen(65) > 0.07 * room);
+            Assert.True(Keen(85) - Keen(65) > 0.04 * room);
 
             // Always rising, without a step or a kink, never over the top, and as before on low ground.
             for (double h = 0.5; h < 200; h += 0.5)

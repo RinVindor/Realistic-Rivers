@@ -148,23 +148,7 @@ namespace RealisticRivers.Landscape
         /// <param name="seed">World seed.</param>
         /// <param name="landformScale">The world's landform scale setting: plates and ranges grow wider with it.</param>
         /// <param name="seaMask">Where the open sea is; must be safe to call from several threads.</param>
-        /// <param name="dryLand">
-        /// Tiles keep land the tile's own (finer) sea map calls land at least <see cref="DryLandFloor"/> above sea level,
-        /// where the wide layer's coarser sea map put sea there: without this, such places stay below sea level and come
-        /// out as shallow water with straight edges. False gives the land of worlds made before 0.9.8.
-        /// </param>
-        /// <param name="pace">
-        /// Simulated time per tile step, as a multiple of the original step: tiles run this many times fewer steps, each
-        /// this many times longer. The implicit stream power update is stable at any step length and has the same balance
-        /// of rising and wearing, and tiles only add detail finer than about 1 km to the wide layer, so the land stays
-        /// within a few blocks of the step-by-step result. The wide layer has its own pace (<paramref name="widePace"/>):
-        /// its larger valleys are still growing when it stops, so longer steps there leave them a little shallower. 1
-        /// gives the land of worlds made before 0.9.8.
-        /// </param>
-        /// <param name="valleys">
-        /// Tile land gets valley floors and side slopes shaped by distance to its streams (see <see cref="ValleyNetwork"/>).
-        /// False gives the land of worlds made before 0.9.14.
-        /// </param>
+        /// <param name="options">What the land is made of, or null for the oldest worlds' land.</param>
         /// <param name="continents">
         /// The sea from the plates, on worlds that use it (see <see cref="Continents"/>): the land then rises at its
         /// rate, slower deep inside continents (<see cref="Continents.UpliftShareAt"/>). Null gives the plates' rate everywhere, as on worlds made before 0.9.21.
@@ -178,42 +162,11 @@ namespace RealisticRivers.Landscape
         /// mountains, and below sea level where they reach the sea, which floods those valleys as fjords. Null gives the
         /// land of worlds made before 0.9.23: no glaciers.
         /// </param>
-        /// <param name="sediment">
-        /// Rivers lay down the sediment they carry out of the mountains (see <see cref="Landscape.Sediment"/>): alluvial
-        /// fans where streams leave their ranges, valley floors filled flat with alluvium in the lowlands, and terraces
-        /// where rivers have cut back down into their fill. False gives the land of worlds made before 0.9.25.
-        /// </param>
-        /// <param name="lakes">
-        /// Tiles keep lakes above sea level (see <see cref="Landscape.Lakes"/>): basins behind sills in the valleys, many
-        /// and deep where the ice-age glaciers were, a few in lake districts elsewhere, and a lake's surface is level to
-        /// its shores. False gives the land of worlds made before 0.9.27: every hollow silted up.
-        /// </param>
-        /// <param name="widePace">
-        /// As <paramref name="pace"/>, for the wide windows: they run this many times fewer, longer steps. Their ranges,
-        /// valleys and rivers stay where they were, and the land stays within a few blocks of the step-by-step result
-        /// (offline previews over 60 km: 1.5 to 2.5 blocks apart on average, the middle of the land and the peaks a
-        /// block or two higher, as the larger valleys are still a little shallower when the run stops); a window builds
-        /// in about a quarter of the time at 6. 1 gives the land of worlds made before 0.9.28.
-        /// </param>
-        /// <param name="deepLakes">
-        /// With <paramref name="lakes"/>, basins are dug deeper (see <see cref="Landscape.Lakes.DeepGain"/>), so lakes stand
-        /// deep in their middles instead of a few blocks.
-        /// </param>
-        /// <param name="glacialForms">
-        /// With <paramref name="glaciers"/>, tiles get the smaller landforms the glaciers left (see
-        /// <see cref="GlacialLandforms"/>): cirques with tarns, hanging valleys and moraines; and they keep the ice's
-        /// thickness (<see cref="IceAt"/>) for the drumlins and eskers laid on top (see <see cref="GlacialDeposits"/>).
-        /// False gives the land of worlds made before 0.9.35.
-        /// </param>
-        /// <param name="lakeBowls">
-        /// With <paramref name="lakes"/>, basins too deep for the room above the sea keep a sloping bed (see
-        /// <see cref="Landscape.Lakes.BowlKnee"/>) instead of a flat floor just above sea level.
-        /// </param>
         /// <param name="aridity">
         /// How dry the land is (see <see cref="Landscape.Aridity"/>), or null for land shaped as if moist everywhere, as on
         /// worlds made before 0.9.42. On dry land less of the rain reaches the streams, so they wear the land more slowly
         /// and plateaus and escarpments stand; its rivers lay steeper, thicker fans; its valleys are narrow and steep-sided
-        /// (canyons rather than floodplains); lakes that fill and spill are rare; and with <paramref name="lakes"/>, its
+        /// (canyons rather than floodplains); lakes that fill and spill are rare; and with <see cref="LandOptions.Lakes"/>, its
         /// basins close (see <see cref="Basins"/>): their rivers end in salt lakes or on dry playas.
         /// </param>
         /// <param name="scarps">
@@ -221,41 +174,29 @@ namespace RealisticRivers.Landscape
         /// streams settle and drawn into steep faces as positions are read. Null gives the land of worlds made before
         /// 0.9.48: none.
         /// </param>
-        /// <param name="confinedHangs">
-        /// With <paramref name="glacialForms"/>, hanging valleys stay inside the ridges around them (see
-        /// <see cref="GlacialLandforms.Shape"/>). False gives the land of worlds made before 0.9.49.
-        /// </param>
-        /// <param name="roundLakes">
-        /// With <paramref name="lakes"/>, lakes and closed basins shallow out towards the edge of the land that drains into
-        /// them (see <see cref="Landscape.Lakes.Edge"/>). False gives the land of worlds made before 0.9.62.
-        /// </param>
-        /// <param name="regional">
-        /// Wide windows start from, and stand at their edges on, a coarse layer simulated over hundreds of kilometres, and
-        /// the plates' boundaries bend at several sizes (see <see cref="Plates"/>). False gives the land of worlds made
-        /// before 0.9.66, whose windows each started from nothing, so rivers and ridges did not match across their joins.
-        /// </param>
-        public LandscapeWorld(int seed, double landformScale, SeaMask seaMask, int pace = 1, bool dryLand = false, bool valleys = false, Continents continents = null, Bedrock bedrock = null, Glaciers glaciers = null, bool sediment = false, bool lakes = false, int widePace = 1, bool deepLakes = false, bool lakeBowls = false, bool glacialForms = false, Aridity aridity = null, Scarps scarps = null, bool confinedHangs = false, bool roundLakes = false, bool regional = false)
+        public LandscapeWorld(int seed, double landformScale, SeaMask seaMask, LandOptions options = null, Continents continents = null, Bedrock bedrock = null, Glaciers glaciers = null, Aridity aridity = null, Scarps scarps = null)
         {
-            Regional = regional;
-            ConfinedHangs = confinedHangs;
-            RoundLakes = lakes && roundLakes;
-            Scarps = scarps;
-            Aridity = aridity;
-            GlacialForms = glaciers != null && glacialForms;
-            Lakes = lakes;
-            DeepLakes = lakes && deepLakes;
-            LakeBowls = lakes && lakeBowls;
-            this.widePace = Math.Max(1, widePace);
-            Sediment = sediment;
-            Glaciers = glaciers;
+            options ??= new LandOptions();
+            this.seed = seed;
+            this.seaMask = seaMask;
             this.continents = continents;
             Bedrock = bedrock;
-            this.seed = seed;
-            Valleys = valleys;
-            this.pace = Math.Max(1, pace);
-            DryLand = dryLand;
-            plates = new Plates(seed, landformScale, regional);
-            this.seaMask = seaMask;
+            Glaciers = glaciers;
+            Aridity = aridity;
+            Scarps = scarps;
+            pace = Math.Max(1, options.Pace);
+            widePace = Math.Max(1, options.WidePace);
+            DryLand = options.OceanCoasts;
+            Valleys = options.ValleyFloors;
+            Sediment = options.Sediment;
+            GlacialForms = glaciers != null && options.GlacialForms;
+            ConfinedHangs = options.ConfinedHangs;
+            Lakes = options.Lakes;
+            DeepLakes = Lakes && options.DeepWater;
+            LakeBowls = Lakes && options.LakeBowls;
+            RoundLakes = Lakes && options.RoundLakes;
+            Regional = options.Regional;
+            plates = new Plates(seed, landformScale, options.Regional);
         }
 
         /// <summary>
@@ -306,7 +247,7 @@ namespace RealisticRivers.Landscape
         /// <summary>Whether lake basins are dug deeper (see the constructor).</summary>
         public bool DeepLakes { get; }
 
-        /// <summary>Whether deep basins keep a sloping bed (see the constructor's lakeBowls).</summary>
+        /// <summary>Whether deep basins keep a sloping bed (see <see cref="LandOptions.LakeBowls"/>).</summary>
         public bool LakeBowls { get; }
 
         /// <summary>Whether tiles keep lakes above sea level (see the constructor).</summary>

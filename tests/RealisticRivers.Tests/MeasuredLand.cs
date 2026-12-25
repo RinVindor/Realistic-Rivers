@@ -53,7 +53,8 @@ namespace RealisticRivers.Tests
             var bedrock = new Bedrock(plates, continents, seed, true);
             var glaciers = new Glaciers((x, z) => temperature, WorldHeight / 256.0, true, true);
             var aridity = new Aridity((x, z) => (rainfall.RainAt(x, z), temperature), bedrock, seed);
-            world = new LandscapeWorld(seed, 1, Sea, 6, true, true, continents, bedrock, glaciers, true, true, 6, true, true, true, aridity, new Scarps(seed, plates, continents, bedrock), true, true, true)
+            LandOptions options = new WorldRiverSettings().LandOptions(true, true, 1);
+            world = new LandscapeWorld(seed, 1, Sea, options, continents, bedrock, glaciers, aridity, new Scarps(seed, plates, continents, bedrock))
             {
                 Store = grids,
             };

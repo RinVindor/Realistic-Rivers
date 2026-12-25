@@ -1,0 +1,30 @@
+using RealisticRivers.Landscape;
+using RealisticRivers.Planner;
+using Xunit;
+
+namespace RealisticRivers.Tests
+{
+    /// <summary>The land a world's settings ask for, and the name its files are kept under.</summary>
+    public class LandOptionsTests
+    {
+        [Fact]
+        public void LandIsKeptUnderTheNamesItAlwaysHad()
+        {
+            // As written by 0.9.65 for new worlds and for worlds locked in 0.9.31: another name would build all their land again.
+            var world = new WorldRiverSettings { RegionalLand = false };
+            Assert.Equal("6dcrgtslebmafhioupw6", world.LandOptions(true, true, 1).Signature());
+            var old = new WorldRiverSettings { Version = 42 };
+            WorldRiverSettings.Migrate(old);
+            Assert.Equal("6dcrgtslw6", old.LandOptions(true, false, 1).Signature());
+            Assert.Equal("1", new LandOptions().Signature());
+        }
+
+        [Fact]
+        public void OptionsThatNeedAnotherAreOffWithoutIt()
+        {
+            LandOptions flat = new WorldRiverSettings { Fjords = false, PlateRock = false, ValleyFloors = false }.LandOptions(true, true, 1);
+            Assert.False(flat.GlacialForms || flat.ConfinedHangs || flat.SpareLowland || flat.Scarps || flat.Limestone || flat.Wetlands);
+            Assert.Equal(0, new WorldRiverSettings { PlateCoasts = false }.LandOptions(false, false, 1).VolcanoAmount);
+        }
+    }
+}

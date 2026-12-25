@@ -3,12 +3,22 @@ using System;
 namespace RealisticRivers.Core
 {
     /// <summary>River size from drainage area, 1 block = 1 metre.</summary>
+    /// <remarks>
+    /// Channels are sized as full (bankfull) channels, not for the water of an average day. What counts is that width and
+    /// depth fit measured channels of the same basin; the flow in between is only a step on the way. Checked against 55
+    /// gauged streams in Pennsylvania and Maryland (Chaplin (2005), USGS Scientific Investigations Report 2005-5147:
+    /// bankfull width 14.65 A^0.449 and mean depth 0.875 A^0.330, in feet, for A in square miles). At 10, 100 and 500 km²
+    /// they are 8, 23 and 47 m wide and 0.4, 0.9 and 1.5 m deep on average; here 10, 22 and 39 m and 0.6, 1.1 and 1.7 m.
+    /// </remarks>
     public static class RiverHydraulics
     {
         /// <summary>
-        /// Mean discharge in m³/s from drainage area in km².
+        /// The flow in m³/s a channel is sized by, from drainage area in km².
         /// Source: Génevaux, Galin, Guérin, Peytavie and Beneš (2013), "Terrain Generation Using Procedural Models
-        /// Based on Hydrology", ACM Transactions on Graphics 32(4): Q = 0.42 A^0.69.
+        /// Based on Hydrology", ACM Transactions on Graphics 32(4): Q = 0.42 A^0.69. They call it the mean flow, but for the
+        /// small basins of a game world it lies between a real river's mean flow and its bankfull flow: 10 m³/s at 100 km²,
+        /// where a rainy country's streams carry 1 to 2 on average and about 29 when full (Chaplin (2005), see the class).
+        /// <see cref="Width"/>'s own coefficient makes up for the difference.
         /// </summary>
         public static double Discharge(double drainageAreaKm2)
         {
@@ -37,8 +47,8 @@ namespace RealisticRivers.Core
 
         /// <summary>
         /// How many times <see cref="Depth"/> the deepest point of a full channel lies below the water, in worlds with
-        /// deep water. <see cref="Depth"/> is the mean depth at the mean flow, but a channel is cut to hold its bankfull
-        /// flow, which is a few times the mean (about 3 times gives 3^0.4, about 1.55 times the depth, by the same
+        /// deep water. <see cref="Depth"/> is the mean depth at <see cref="Discharge"/>, but a channel is cut to hold its
+        /// bankfull flow, about 3 times that at 100 km² (which gives 3^0.4, about 1.55 times the depth, by the same
         /// exponent), and the half-ellipse the channel is carved as (<see cref="ChannelShape.BedTop"/>) has a mean depth of
         /// pi/4 of its deepest point. 1.55 x 4/pi is about 2. Checked against regional bankfull curves: about 1.1 m mean
         /// bankfull depth at 100 km² (Dunne and Leopold (1978), "Water in Environmental Planning", fig. 16-18), where this
@@ -47,7 +57,7 @@ namespace RealisticRivers.Core
         public const double BankfullDepthGain = 2;
 
         /// <summary>
-        /// Deepest point of a channel below its water, in whole blocks, at least 1: the mean depth at the mean flow, or,
+        /// Deepest point of a channel below its water, in whole blocks, at least 1: the mean depth at <see cref="Discharge"/>, or,
         /// in worlds with deep water, the full channel's (see <see cref="BankfullDepthGain"/>).
         /// </summary>
         /// <param name="scale">The world's depth multiplier (see <c>WorldRiverSettings.DepthScale</c>), 1 for real-world depths.</param>

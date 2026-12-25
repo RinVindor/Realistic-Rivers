@@ -44,13 +44,11 @@ namespace RealisticRivers.Terrain
         private readonly int seaLevel;
         private readonly int mapSizeY;
         private readonly double verticalScale;
-        private readonly bool tallLand;
-        private readonly bool keenPeaks;
+        private readonly LandOptions options;
         private readonly float oceanBlocksPerUnit;
         private readonly ThreadLocal<WorldgenNoiseSet> noiseSets;
         private readonly Continents plateOceans;
         private readonly Rainfall landRain;
-        private readonly bool wavyCoasts;
         private readonly GroundSlope calmFlats;
         private readonly System.Collections.Concurrent.ConcurrentDictionary<long, int> craterLevels = new System.Collections.Concurrent.ConcurrentDictionary<long, int>();
         private readonly System.Collections.Concurrent.ConcurrentDictionary<long, double> volcanoFloors = new System.Collections.Concurrent.ConcurrentDictionary<long, double>();
@@ -68,60 +66,10 @@ namespace RealisticRivers.Terrain
         private const double VolcanoKneeShare = 0.92;
 
         /// <param name="settings">The game's world generation settings, read by the river planner.</param>
-        /// <param name="pace">Simulated time per tile step (see <see cref="Planner.WorldRiverSettings.LandPace"/>).</param>
-        /// <param name="oceanCoasts">Coasts and sea depth from the ocean map alone (see <see cref="Planner.WorldRiverSettings.OceanCoasts"/>).</param>
-        /// <param name="valleyFloors">Valleys shaped with floors (see <see cref="Planner.WorldRiverSettings.ValleyFloors"/>).</param>
-        /// <param name="plateRock">Rock hardness from the plates (see <see cref="Planner.WorldRiverSettings.PlateRock"/>).</param>
-        /// <param name="fjords">Ice-age glaciers and fjords (see <see cref="Planner.WorldRiverSettings.Fjords"/>).</param>
-        /// <param name="tallLand">Higher ground stretched taller (see <see cref="Planner.WorldRiverSettings.TallLand"/>).</param>
-        /// <param name="sediment">Rivers lay down sediment (see <see cref="Planner.WorldRiverSettings.Sediment"/>).</param>
-        /// <param name="waveCoasts">
-        /// Coasts shaped by the waves (see <see cref="Planner.WorldRiverSettings.WaveCoasts"/>); only on worlds whose sea
-        /// comes from the plates.
-        /// </param>
-        /// <param name="wavyCoasts">The ocean map is read through <see cref="OceanWarp"/> (see <see cref="Planner.WorldRiverSettings.WavyCoasts"/>).</param>
-        /// <param name="lakes">Lakes above sea level (see <see cref="Planner.WorldRiverSettings.RaisedLakes"/>).</param>
-        /// <param name="widePace">Simulated time per wide window step (see <see cref="Planner.WorldRiverSettings.WidePace"/>).</param>
-        /// <param name="deepWater">Lakes are dug deeper (see <see cref="Planner.WorldRiverSettings.DeepWater"/>; the sea's depth comes from <see cref="Continents"/>).</param>
-        /// <param name="volcanoAmount">
-        /// How many volcanoes stand on the land (see <see cref="Planner.WorldRiverSettings.Volcanoes"/>), 1 by default; 0
-        /// for none. Only on worlds whose sea comes from the plates.
-        /// </param>
-        /// <param name="glacialForms">
-        /// With <paramref name="fjords"/>, the smaller landforms the glaciers left: cirques, hanging valleys and moraines in
-        /// the tiles, drumlins and eskers laid on top (see <see cref="Planner.WorldRiverSettings.GlacialLandforms"/>).
-        /// </param>
-        /// <param name="lakeBowls">Deep lake basins keep a sloping bed (see <see cref="Planner.WorldRiverSettings.LakeBowls"/>).</param>
-        /// <param name="aridForms">
-        /// Dry land wears into its own landforms (see <see cref="Planner.WorldRiverSettings.AridLandforms"/>): the land
-        /// simulation's streams carry less water there (see <see cref="LandscapeWorld"/>'s aridity), flat-lying rock is
-        /// stepped into mesas, buttes and cliff-and-bench canyon walls (<see cref="Landscape.Mesas"/>), sand seas carry
-        /// dunes (<see cref="Landscape.Dunes"/>), and with <paramref name="lakes"/> basins close around salt lakes and
-        /// playas (<see cref="Basins"/>).
-        /// </param>
-        /// <param name="scarps">
-        /// With <paramref name="plateRock"/>, fault scarps, cuestas and escarpments stand in the land (see
-        /// <see cref="Planner.WorldRiverSettings.Escarpments"/>).
-        /// </param>
-        /// <param name="confinedHangs">Hanging valleys stay inside their ridges (see <see cref="Planner.WorldRiverSettings.ConfinedHangs"/>).</param>
-        /// <param name="limestone">
-        /// With <paramref name="plateRock"/>, limestone country has sinkholes, towers and streams that vanish underground
-        /// (see <see cref="Planner.WorldRiverSettings.KarstLandforms"/>).
-        /// </param>
-        /// <param name="wetlands">
-        /// Swamps, marshes, fens and bogs lie on flat wet land and salt marshes or mangroves on sheltered coasts (see
-        /// <see cref="Planner.WorldRiverSettings.WetGround"/>). Only with <paramref name="valleyFloors"/>.
-        /// </param>
-        /// <param name="spareLowland">With <paramref name="fjords"/>, glaciers leave cold lowland standing (see <see cref="Planner.WorldRiverSettings.SpareLowland"/>).</param>
-        /// <param name="roundLakes">With <paramref name="lakes"/>, lakes have rounded shores (see <see cref="Planner.WorldRiverSettings.RoundLakes"/>).</param>
-        /// <param name="ridgelessFlats">Flat ground carries no ridge detail (see <see cref="Planner.WorldRiverSettings.CalmFlats"/>).</param>
-        /// <param name="regional">The land of neighbouring regions fits together, with bent plate edges and varied rock (see <see cref="Planner.WorldRiverSettings.RegionalLand"/>).</param>
-        /// <param name="keenPeaks">High ranges keep their peaks' shapes under the top of the world (see <see cref="Planner.WorldRiverSettings.KeenPeaks"/>).</param>
-        public SimulatedLand(VanillaWorldgenSettings settings, int pace, bool oceanCoasts, bool valleyFloors = false, bool plateRock = false, bool fjords = false, bool tallLand = false, bool sediment = false, bool waveCoasts = false, bool wavyCoasts = false, bool lakes = false, int widePace = 1, bool deepWater = false, double volcanoAmount = 0, bool lakeBowls = false, bool glacialForms = false, bool aridForms = false, bool scarps = false, bool confinedHangs = false, bool spareLowland = false, bool limestone = false, bool wetlands = false, bool roundLakes = false, bool ridgelessFlats = false, bool regional = false, bool keenPeaks = false)
+        /// <param name="options">What the land is made of (see <see cref="Planner.WorldRiverSettings.LandOptions"/>).</param>
+        public SimulatedLand(VanillaWorldgenSettings settings, LandOptions options)
         {
-            this.keenPeaks = keenPeaks;
-            this.wavyCoasts = wavyCoasts;
-            this.tallLand = tallLand;
+            this.options = options;
             Seed = settings.Seed;
             seaLevel = settings.SeaLevel;
             mapSizeY = settings.MapSizeY;
@@ -132,13 +80,13 @@ namespace RealisticRivers.Terrain
             noiseSets = new ThreadLocal<WorldgenNoiseSet>(() => new WorldgenNoiseSet(settings), false);
             plateOceans = settings.PlateOceans;
             landRain = settings.LandRain;
-            var plates = new Plates(settings.Seed, settings.LandformScale, regional);
-            Bedrock bedrock = plateRock ? new Bedrock(plates, settings.PlateOceans, settings.Seed, regional) : null;
-            Scarps faces = scarps && bedrock != null ? new Scarps(settings.Seed, plates, settings.PlateOceans, bedrock) : null;
-            Glaciers glaciers = fjords ? new Glaciers(SeaLevelTemperature, verticalScale, tallLand, spareLowland) : null;
-            Aridity aridity = aridForms ? new Aridity(SeaLevelClimate, bedrock, settings.Seed) : null;
-            World = new LandscapeWorld(settings.Seed, settings.LandformScale, SeaMask, pace, oceanCoasts, valleyFloors, settings.PlateOceans, bedrock, glaciers, sediment, lakes, widePace, deepWater, lakeBowls, glacialForms, aridity, faces, confinedHangs, roundLakes, regional);
-            if (ridgelessFlats && World.Valleys)
+            var plates = new Plates(settings.Seed, settings.LandformScale, options.Regional);
+            Bedrock bedrock = options.PlateRock ? new Bedrock(plates, settings.PlateOceans, settings.Seed, options.Regional) : null;
+            Scarps faces = options.Scarps && bedrock != null ? new Scarps(settings.Seed, plates, settings.PlateOceans, bedrock) : null;
+            Glaciers glaciers = options.Fjords ? new Glaciers(SeaLevelTemperature, verticalScale, options.TallLand, options.SpareLowland) : null;
+            Aridity aridity = options.AridForms ? new Aridity(SeaLevelClimate, bedrock, settings.Seed) : null;
+            World = new LandscapeWorld(settings.Seed, settings.LandformScale, SeaMask, options, settings.PlateOceans, bedrock, glaciers, aridity, faces);
+            if (options.RidgelessFlats && World.Valleys)
             {
                 calmFlats = new GroundSlope((x, z) => Fit(Math.Max(World.At(x, z).Ground, 0)));
             }
@@ -153,24 +101,24 @@ namespace RealisticRivers.Terrain
                 Deposits = new GlacialDeposits(settings.Seed, (x, z) => (world.IceAt(x, z), world.Shaped(x, z).Ground), verticalScale);
             }
 
-            Pace = pace;
-            if (waveCoasts && plateOceans != null)
+            Pace = options.Pace;
+            if (options.WaveCoasts && plateOceans != null)
             {
                 Continents continents = plateOceans;
-                Shores = new Shores(settings.Seed, ShoreGrid, (x, z) => continents.SeaValueAt(x, z), valleyFloors ? World.StreamAt : null);
+                Shores = new Shores(settings.Seed, ShoreGrid, (x, z) => continents.SeaValueAt(x, z), options.ValleyFloors ? World.StreamAt : null);
             }
 
-            if (volcanoAmount > 0 && plateOceans != null)
+            if (options.VolcanoAmount > 0 && plateOceans != null)
             {
-                Volcanoes = new Volcanoes(settings.Seed, plateOceans, verticalScale, volcanoAmount, VolcanoSiteAllowed);
+                Volcanoes = new Volcanoes(settings.Seed, plateOceans, verticalScale, options.VolcanoAmount, VolcanoSiteAllowed);
             }
 
-            if (limestone && bedrock != null && World.Valleys)
+            if (options.Limestone && bedrock != null && World.Valleys)
             {
                 Karst = new Karst(settings.Seed, bedrock, aridity, SeaLevelTemperature, verticalScale, this);
             }
 
-            if (wetlands && World.Valleys)
+            if (options.Wetlands && World.Valleys)
             {
                 Wetlands = new Wetlands(settings.Seed, verticalScale, this);
             }
@@ -633,7 +581,7 @@ namespace RealisticRivers.Terrain
             double ocean = 0;
             if (plateOceans != null)
             {
-                (double sx, double sz) = wavyCoasts ? OceanWarp.Shifted(x, z, Seed) : (x, z);
+                (double sx, double sz) = options.WavyCoasts ? OceanWarp.Shifted(x, z, Seed) : (x, z);
                 ocean = plateOceans.OceanValueAt(sx, sz) * oceanBlocksPerUnit;
             }
 
@@ -936,7 +884,7 @@ namespace RealisticRivers.Terrain
         {
             // The ocean map's cells over the square and the farthest the coasts' shift reaches, in one pass.
             int cell = Continents.OceanCell;
-            double reach = wavyCoasts ? OceanWarp.MaxShift : 0;
+            double reach = options.WavyCoasts ? OceanWarp.MaxShift : 0;
             int startX = (int)Math.Floor((originX - reach) / cell);
             int startZ = (int)Math.Floor((originZ - reach) / cell);
             int cells = (int)Math.Ceiling(((size - 1.0) * step + 2 * reach) / cell) + 3;
@@ -948,7 +896,7 @@ namespace RealisticRivers.Terrain
                 {
                     double bx = originX + (double)x * step;
                     double bz = originZ + (double)z * step;
-                    (double sx, double sz) = wavyCoasts ? OceanWarp.Shifted(bx, bz, Seed) : (bx, bz);
+                    (double sx, double sz) = options.WavyCoasts ? OceanWarp.Shifted(bx, bz, Seed) : (bx, bz);
                     double fx = Math.Clamp(sx / cell - startX, 0, cells - 1.001);
                     double fz = Math.Clamp(sz / cell - startZ, 0, cells - 1.001);
                     int x0 = (int)fx;
@@ -1011,7 +959,7 @@ namespace RealisticRivers.Terrain
         /// </summary>
         private double Fit(double height)
         {
-            return Relief.Fit(height, tallLand, mapSizeY, seaLevel, keenPeaks);
+            return Relief.Fit(height, options.TallLand, mapSizeY, seaLevel, options.KeenPeaks);
         }
 
         /// <summary>Share of the ridge detail the ground at a column carries, by its slope: all of it on worlds locked before <see cref="Planner.WorldRiverSettings.CalmFlats"/>.</summary>

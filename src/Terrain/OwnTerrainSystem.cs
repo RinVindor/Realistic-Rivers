@@ -258,6 +258,7 @@ namespace RealisticRivers.Terrain
             storyShores = world.StoryShores;
             terrainPass[index] = OnChunkColumnGen;
             Active = true;
+            planner.Compatibility?.CheckTerrainSteps(terrainPass);
             InactiveReason = null;
 
             // Start building the land around spawn while the server is still starting, so the first chunks rarely wait.
@@ -312,6 +313,8 @@ namespace RealisticRivers.Terrain
 
             try
             {
+                // Shown on the loading screen: the wait is several seconds, and the game says nothing meanwhile.
+                sapi.Logger.StoryEvent("The mountains rise, and the first rivers look for the sea...");
                 var watch = System.Diagnostics.Stopwatch.StartNew();
                 int reach = SpawnFinder.SearchRadius + SpawnFinder.SlopeReach;
                 ground.Prepare(spawnX - reach, spawnZ - reach, spawnX + reach, spawnZ + reach);

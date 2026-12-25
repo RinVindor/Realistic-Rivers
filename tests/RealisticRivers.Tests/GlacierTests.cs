@@ -103,7 +103,7 @@ namespace RealisticRivers.Tests
                     return sea;
                 }
 
-                return new LandscapeWorld(seed, 1, Sea, 6, true, true, continents, null, new Glaciers((x, z) => 0, 1.5, true, spare), widePace: 6);
+                return new LandscapeWorld(seed, 1, Sea, new LandOptions { Pace = 6, WidePace = 6, OceanCoasts = true, ValleyFloors = true }, continents, glaciers: new Glaciers((x, z) => 0, 1.5, true, spare));
             }
 
             double Drowned(LandscapeWorld world)
@@ -185,8 +185,8 @@ namespace RealisticRivers.Tests
                 return sea;
             }
 
-            var cold = new LandscapeWorld(4242, 1, SeaWest, pace: 3, dryLand: true, valleys: true, glaciers: new Glaciers((x, z) => 2));
-            var warm = new LandscapeWorld(4242, 1, SeaWest, pace: 3, dryLand: true, valleys: true, glaciers: new Glaciers((x, z) => 40));
+            var cold = new LandscapeWorld(4242, 1, SeaWest, new LandOptions { Pace = 3, OceanCoasts = true, ValleyFloors = true }, glaciers: new Glaciers((x, z) => 2));
+            var warm = new LandscapeWorld(4242, 1, SeaWest, new LandOptions { Pace = 3, OceanCoasts = true, ValleyFloors = true }, glaciers: new Glaciers((x, z) => 40));
             int coldFjords = 0;
             int warmFjords = 0;
             for (int z = 0; z < 60; z++)

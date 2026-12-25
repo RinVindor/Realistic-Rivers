@@ -5,6 +5,8 @@
 - High mountains have peaks and ridges again. The highest land was pressed flat just under the height limit, a tenth of all land in one test area of high ranges. Heights are now eased towards the limit so that summits, ridges and valleys keep their differences; the highest ground is somewhat lower for it.
 - Mountain ranges bend at several sizes instead of running nearly straight for ten kilometres and more, and rock strength varies more from place to place, so valleys and crests bend around harder rock.
   - Needs a new world; worlds whose river settings were locked before 0.9.66 keep their land (`RegionalLand` and `KeenPeaks`, settings version 68, land cache letter j).
+- The loading screen says that the land is being made while a new world looks for its spawn, instead of standing still for several seconds.
+- If another mod also shapes the land in a world with the mod's own land, the server log and `/realisticrivers status` name it.
 
 ## 0.9.65
 - The world creation screen has three new choices under World generation: Land shape (realistic land or the game's terrain), Rivers and Volcanoes (none, few, normal or many). Turning on the mod's own land no longer means editing a file. Left alone, each follows the mod's settings file as before.

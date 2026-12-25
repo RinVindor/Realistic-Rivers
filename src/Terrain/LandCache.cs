@@ -29,7 +29,7 @@ namespace RealisticRivers.Terrain
         public string Folder => files.Folder;
 
         /// <summary>The cache for this world's land, or null if its folder cannot be made.</summary>
-        public static LandCache For(ICoreServerAPI sapi, int limitMegabytes, int seed, double landformScale, int pace, bool dryLand, bool plateCoasts, bool plateRock = false, bool glaciers = false, bool stretchedIce = false, bool sediment = false, bool lakes = false, int widePace = 1, bool deepLakes = false, bool lakeBowls = false, bool glacialForms = false, bool arid = false, bool scarps = false, bool confinedHangs = false, bool spareLowland = false, bool landRain = false, bool roundLakes = false, bool uplands = false, bool regional = false)
+        public static LandCache For(ICoreServerAPI sapi, int limitMegabytes, int seed, double landformScale, LandOptions options)
         {
             try
             {
@@ -39,7 +39,7 @@ namespace RealisticRivers.Terrain
                     world = world.Replace(bad, '_');
                 }
 
-                string signature = $"{seed}_{landformScale:0.###}_{pace}{(dryLand ? "d" : string.Empty)}{(plateCoasts ? "c" : string.Empty)}{(plateRock ? "r" : string.Empty)}{(glaciers ? "g" : string.Empty)}{(stretchedIce ? "t" : string.Empty)}{(sediment ? "s" : string.Empty)}{(lakes ? "l" : string.Empty)}{(deepLakes ? "e" : string.Empty)}{(lakeBowls ? "b" : string.Empty)}{(glacialForms ? "m" : string.Empty)}{(arid ? "a" : string.Empty)}{(scarps ? "f" : string.Empty)}{(confinedHangs ? "h" : string.Empty)}{(spareLowland ? "i" : string.Empty)}{(landRain ? "o" : string.Empty)}{(roundLakes ? "u" : string.Empty)}{(uplands ? "p" : string.Empty)}{(regional ? "j" : string.Empty)}{(widePace > 1 ? $"w{widePace}" : string.Empty)}_v{LandFiles.LandVersion}".Replace(',', '.');
+                string signature = $"{seed}_{landformScale:0.###}_{options.Signature()}_v{LandFiles.LandVersion}".Replace(',', '.');
                 string root = Path.Combine(sapi.GetOrCreateDataPath(Commands.RiversCommands.DataFolder), "Land");
                 var cache = new LandCache(sapi, Path.Combine(root, world + "_" + signature));
                 cache.CleanUp(root, limitMegabytes);

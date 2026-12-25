@@ -142,7 +142,7 @@ namespace RealisticRivers.Tests
 
                 return result;
             };
-            LandscapeWorld Build(Scarps scarps) => new LandscapeWorld(seed, 1, sea, 6, true, true, continents, bedrock, null, true, true, 6, true, true, false, null, scarps);
+            LandscapeWorld Build(Scarps scarps) => new LandscapeWorld(seed, 1, sea, new LandOptions { Pace = 6, WidePace = 6, OceanCoasts = true, ValleyFloors = true, Sediment = true, Lakes = true, DeepWater = true, LakeBowls = true }, continents, bedrock, scarps: scarps);
 
             LandscapeWorld world = Build(new Scarps(seed, plates, continents, bedrock));
             LandscapeWorld plain = Build(null);

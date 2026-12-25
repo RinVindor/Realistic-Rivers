@@ -19,7 +19,7 @@ namespace RealisticRivers.Planner
         /// <summary>Steepest valley a river braids in; steeper ones are held in rock.</summary>
         private const double MaxSlope = 0.035;
 
-        /// <summary>Bankfull over mean discharge, as for the depth of a full channel (<see cref="RiverHydraulics.BankfullDepthGain"/>).</summary>
+        /// <summary>Bankfull flow over <see cref="RiverHydraulics.Discharge"/>, as for the depth of a full channel (<see cref="RiverHydraulics.BankfullDepthGain"/>).</summary>
         private const double BankfullShare = 3;
 
         /// <summary>Points either way over which the valley's slope is measured.</summary>

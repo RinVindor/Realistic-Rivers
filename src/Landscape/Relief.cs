@@ -45,7 +45,7 @@ namespace RealisticRivers.Landscape
         private const double KneeShare = 0.6;
 
         /// <summary>The same where peaks keep their shapes: easing starts lower, which leaves them room to differ in height.</summary>
-        private const double KeenKneeShare = 0.4;
+        private const double KeenKneeShare = 0.5;
 
         /// <summary>
         /// Simulated height above sea level to world blocks above sea level: stretched on worlds with taller land, scaled

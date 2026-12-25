@@ -93,10 +93,10 @@ namespace RealisticRivers.Tests
             static bool[] NoSea(double originX, double originZ, int step, int size) => new bool[size * size];
 
             var points = Enumerable.Range(0, 40).Select(i => (X: 1000.0 + i * 397 % 9000, Z: -2000.0 + i * 613 % 9000)).ToArray();
-            var inOrder = new LandscapeWorld(99, 1, NoSea, pace: 3, dryLand: true, valleys: true);
+            var inOrder = new LandscapeWorld(99, 1, NoSea, new LandOptions { Pace = 3, OceanCoasts = true, ValleyFloors = true });
             var expected = points.Select(p => inOrder.Shaped(p.X, p.Z)).ToArray();
 
-            var shuffled = new LandscapeWorld(99, 1, NoSea, pace: 3, dryLand: true, valleys: true);
+            var shuffled = new LandscapeWorld(99, 1, NoSea, new LandOptions { Pace = 3, OceanCoasts = true, ValleyFloors = true });
             var actual = new (double Ground, double Lake, double Relief)[points.Length];
             Parallel.For(0, points.Length, new ParallelOptions { MaxDegreeOfParallelism = 4 }, k =>
             {
