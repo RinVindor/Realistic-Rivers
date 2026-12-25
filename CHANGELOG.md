@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.61
+- The land kept on disk no longer grows without end. When a world is opened, the land of the worlds not opened for longest is cleared until all of it takes at most 500 MB (new setting `LandCacheLimitMB`). It is only a cache: a cleared world's land is built again, the same, when it is opened.
+- The mod now states that it needs game version 1.22.7 or newer; before, it said any version would do. Older versions of the game refuse it with a clear message.
+- The README describes what the mod does today, with every command and setting.
+- The code is under the MIT licence.
+- Existing worlds and new land are unchanged.
+
 ## 0.9.58
 - Deeper rivers. At real-world depths nearly every river was one block deep, however wide. Now depth follows the width too: 2 blocks from about 6 blocks wide, 3 from about 15, 4 from about 30, and about a block more in bends. Narrow streams stay 1 deep, with pools of 2 in their bends; braided side channels stay 1 deep. On one test tile of 16 km with large rivers, the share of river length only 1 block deep went from 85% to 28%, and the share of river surface with 2 or more blocks of water from 33% to 83%.
   - Only the beds are cut deeper: courses, widths and water levels are the same. `RiverDepthScale` still multiplies the depths.

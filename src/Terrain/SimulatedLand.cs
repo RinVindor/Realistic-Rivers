@@ -19,12 +19,6 @@ namespace RealisticRivers.Terrain
         /// <summary>Share of a fjord (see <see cref="LandscapeWorld.ShapedWithFjords"/>) from which a column below sea level is fjord water.</summary>
         private const double FjordShare = 0.25;
 
-        /// <summary>Blocks kept free between the highest peak and the top of the world.</summary>
-        private const int Headroom = 16;
-
-        /// <summary>Share of the room above sea level that land keeps its simulated height in; higher land is eased down to fit.</summary>
-        private const double KneeShare = 0.6;
-
         /// <summary>Deepest sea floor, as a share of the sea level's height above the world's floor.</summary>
         private const double DeepestFloorShare = 0.4;
 
@@ -300,7 +294,7 @@ namespace RealisticRivers.Terrain
                 floor = seaLevel + 1 - oceanBlocks;
             }
 
-            return (int)Math.Clamp(Math.Round(floor), seaLevel * DeepestFloorShare, mapSizeY - Headroom);
+            return (int)Math.Clamp(Math.Round(floor), seaLevel * DeepestFloorShare, mapSizeY - Relief.Headroom);
         }
 
         /// <summary>
@@ -526,7 +520,7 @@ namespace RealisticRivers.Terrain
                 }
             }
 
-            int groundY = (int)Math.Clamp(Math.Round(floor), seaLevel * DeepestFloorShare, mapSizeY - Headroom);
+            int groundY = (int)Math.Clamp(Math.Round(floor), seaLevel * DeepestFloorShare, mapSizeY - Relief.Headroom);
             int lakeTop = groundY;
             if (World.Lakes ? lake > ground && lake > 0 && !seaWater : lake > ground + 0.75 && ground > 0)
             {
@@ -741,7 +735,7 @@ namespace RealisticRivers.Terrain
         /// </summary>
         private double EaseUnderTop(double y)
         {
-            double room = mapSizeY - Headroom - seaLevel;
+            double room = mapSizeY - Relief.Headroom - seaLevel;
             double knee = VolcanoKneeShare * room;
             double h = y - seaLevel;
             if (h <= knee)
@@ -850,7 +844,7 @@ namespace RealisticRivers.Terrain
             // A volcano needs room under the top of the world: on high land it stands lower, and where even half of it
             // would not fit it is left out.
             double baseHeight = Fit(Math.Max(ground, 0)) - plateOceans.OceanValueAt(volcano.X, volcano.Z) * oceanBlocksPerUnit;
-            double room = VolcanoKneeShare * (mapSizeY - Headroom - seaLevel) - baseHeight;
+            double room = VolcanoKneeShare * (mapSizeY - Relief.Headroom - seaLevel) - baseHeight;
             if (!Landscape.Volcanoes.FitUnder(volcano, room))
             {
                 return false;
@@ -966,15 +960,7 @@ namespace RealisticRivers.Terrain
         /// </summary>
         private double Fit(double height)
         {
-            double h = (tallLand ? Relief.Stretch(height) : height) * verticalScale;
-            double room = mapSizeY - Headroom - seaLevel;
-            double knee = KneeShare * room;
-            if (h <= knee)
-            {
-                return h;
-            }
-
-            return knee + (room - knee) * Math.Tanh((h - knee) / (room - knee));
+            return Relief.Fit(height, tallLand, mapSizeY, seaLevel);
         }
 
         private bool[] SeaMask(double originX, double originZ, int step, int size)

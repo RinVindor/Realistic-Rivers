@@ -37,5 +37,23 @@ namespace RealisticRivers.Landscape
             double h = DoublingHeight;
             return (Math.Sqrt(h * h + 4 * h * stretched) - h) / 2;
         }
+
+        /// <summary>Blocks kept free between the highest peak and the top of the world.</summary>
+        public const int Headroom = 16;
+
+        /// <summary>Share of the room above sea level that land keeps its simulated height in; higher land is eased down to fit.</summary>
+        private const double KneeShare = 0.6;
+
+        /// <summary>
+        /// Simulated height above sea level to world blocks above sea level: stretched on worlds with taller land, scaled
+        /// to the world's height, peaks eased under the top.
+        /// </summary>
+        public static double Fit(double height, bool tallLand, int mapSizeY, int seaLevel)
+        {
+            double h = (tallLand ? Stretch(height) : height) * (mapSizeY / 256.0);
+            double room = mapSizeY - Headroom - seaLevel;
+            double knee = KneeShare * room;
+            return h <= knee ? h : knee + (room - knee) * Math.Tanh((h - knee) / (room - knee));
+        }
     }
 }

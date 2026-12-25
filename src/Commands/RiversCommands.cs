@@ -537,7 +537,7 @@ namespace RealisticRivers.Commands
         /// </summary>
         private TextCommandResult GotoLake(TextCommandCallingArgs args, IServerPlayer player)
         {
-            if (!(planner.Ground is RealisticRivers.Terrain.OwnLandGround own) || !own.Land.World.Lakes)
+            if (planner.Ground is not RealisticRivers.Terrain.OwnLandGround own || !own.Land.World.Lakes)
             {
                 return TextCommandResult.Error("This world's land has no lakes above sea level: they come with the mod's own terrain, on worlds whose river settings were locked from 0.9.27 on.");
             }
@@ -709,7 +709,7 @@ namespace RealisticRivers.Commands
         /// </summary>
         private TextCommandResult GotoShore(TextCommandCallingArgs args, IServerPlayer player, string kindName, RealisticRivers.Landscape.Shores.Feature wanted)
         {
-            if (!(planner.Ground is RealisticRivers.Terrain.OwnLandGround own) || own.Land.Shores == null)
+            if (planner.Ground is not RealisticRivers.Terrain.OwnLandGround own || own.Land.Shores == null)
             {
                 return TextCommandResult.Error("This world's coasts are not shaped by the waves: that needs the mod's own terrain with continents from the plates, on worlds whose river settings were locked from 0.9.26 on.");
             }
@@ -842,7 +842,7 @@ namespace RealisticRivers.Commands
         /// </summary>
         private TextCommandResult GotoGlacial(TextCommandCallingArgs args, IServerPlayer player, string kindName, int wanted)
         {
-            if (!(planner.Ground is RealisticRivers.Terrain.OwnLandGround own) || !own.Land.World.GlacialForms)
+            if (planner.Ground is not RealisticRivers.Terrain.OwnLandGround own || !own.Land.World.GlacialForms)
             {
                 return TextCommandResult.Error("This world's land has no glacial landforms: they need the mod's own terrain with ice-age glaciers, on worlds whose river settings were locked from 0.9.35 on.");
             }
@@ -1248,7 +1248,7 @@ namespace RealisticRivers.Commands
         /// </summary>
         private TextCommandResult GotoArid(TextCommandCallingArgs args, IServerPlayer player, string kindName)
         {
-            if (!(planner.Ground is RealisticRivers.Terrain.OwnLandGround own) || own.Land.Dry == null)
+            if (planner.Ground is not RealisticRivers.Terrain.OwnLandGround own || own.Land.Dry == null)
             {
                 return TextCommandResult.Error("This world's land has no dry landforms: they need the mod's own terrain on worlds whose river settings were locked from 0.9.42 on, with Arid landforms on.");
             }
@@ -1640,7 +1640,7 @@ namespace RealisticRivers.Commands
             }
 
             var kind = (LandformSearch.Kind)Array.IndexOf(LandformSearch.Names, kindName);
-            if (kind == LandformSearch.Kind.Fjord && !(planner.Ground is RealisticRivers.Terrain.OwnLandGround own && own.Land.World.Glaciers != null))
+            if (kind == LandformSearch.Kind.Fjord && planner.Ground is not RealisticRivers.Terrain.OwnLandGround { Land.World.Glaciers: not null })
             {
                 return TextCommandResult.Error("This world's land has no fjords: they are made by the ice-age glaciers of the mod's own terrain, on worlds whose river settings were locked from 0.9.23 on. Try mountain, plateau or valley.");
             }
