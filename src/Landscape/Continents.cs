@@ -303,8 +303,14 @@ namespace RealisticRivers.Landscape
         {
             int chunkX = (int)Math.Floor((double)cellX / InlandChunk);
             int chunkZ = (int)Math.Floor((double)cellZ / InlandChunk);
-            Retried<float[]> entry = inland.GetOrAdd(BucketKey(chunkX, chunkZ), _ => new Retried<float[]>(() => BuildInland(chunkX, chunkZ)));
+            Retried<float[]> entry = inland.GetOrAdd(BucketKey(chunkX, chunkZ), static (_, at) => at.Self.InlandEntry(at.X, at.Z), (Self: this, X: chunkX, Z: chunkZ));
             return entry.Value[(cellZ - chunkZ * InlandChunk) * InlandChunk + (cellX - chunkX * InlandChunk)];
+        }
+
+        /// <summary>A square of distances to build when first read; apart from the look-up, which makes nothing when the square is there.</summary>
+        private Retried<float[]> InlandEntry(int chunkX, int chunkZ)
+        {
+            return new Retried<float[]>(() => BuildInland(chunkX, chunkZ));
         }
 
         /// <summary>
@@ -645,7 +651,7 @@ namespace RealisticRivers.Landscape
 
         private static long BucketKey(int bx, int bz)
         {
-            return ((long)bx << 32) | (uint)bz;
+            return CellKey.Of(bx, bz);
         }
     }
 }

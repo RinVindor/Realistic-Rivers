@@ -463,24 +463,30 @@ namespace RealisticRivers.Landscape
             }
         }
 
+        /// <summary>A square's volcano to build when first asked for; apart from the look-ups, which make nothing when it is there.</summary>
+        private static Retried<Volcano> Later(Func<int, int, Volcano> build, int cx, int cz)
+        {
+            return new Retried<Volcano>(() => build(cx, cz));
+        }
+
         private Volcano PlacedSmall(int cx, int cz)
         {
-            return placedSmall.GetOrAdd(Key(cx, cz), k => new Retried<Volcano>(() => PlaceSmall(cx, cz))).Value;
+            return placedSmall.GetOrAdd(Key(cx, cz), static (_, at) => Later(at.Self.PlaceSmall, at.X, at.Z), (Self: this, X: cx, Z: cz)).Value;
         }
 
         private Volcano PlacedBig(int cx, int cz)
         {
-            return placedBig.GetOrAdd(Key(cx, cz), k => new Retried<Volcano>(() => PlaceBig(cx, cz))).Value;
+            return placedBig.GetOrAdd(Key(cx, cz), static (_, at) => Later(at.Self.PlaceBig, at.X, at.Z), (Self: this, X: cx, Z: cz)).Value;
         }
 
         private Volcano RawSmall(int cx, int cz)
         {
-            return rawSmall.GetOrAdd(Key(cx, cz), k => new Retried<Volcano>(() => CandidateSmall(cx, cz))).Value;
+            return rawSmall.GetOrAdd(Key(cx, cz), static (_, at) => Later(at.Self.CandidateSmall, at.X, at.Z), (Self: this, X: cx, Z: cz)).Value;
         }
 
         private Volcano RawBig(int cx, int cz)
         {
-            return rawBig.GetOrAdd(Key(cx, cz), k => new Retried<Volcano>(() => CandidateBig(cx, cz))).Value;
+            return rawBig.GetOrAdd(Key(cx, cz), static (_, at) => Later(at.Self.CandidateBig, at.X, at.Z), (Self: this, X: cx, Z: cz)).Value;
         }
 
         /// <summary>
@@ -983,7 +989,7 @@ namespace RealisticRivers.Landscape
 
         private static long Key(int x, int z)
         {
-            return ((long)x << 32) | (uint)z;
+            return CellKey.Of(x, z);
         }
 
         /// <summary>A short run of hashed numbers for one cell, 0 to 1.</summary>

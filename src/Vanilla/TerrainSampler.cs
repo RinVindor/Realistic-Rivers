@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Concurrent;
+using RealisticRivers.Core;
 using Vintagestory.API.Datastructures;
 using Vintagestory.API.MathTools;
 using Vintagestory.ServerMods;
@@ -37,7 +38,7 @@ namespace RealisticRivers.Vanilla
 
         public RegionMaps GetRegion(WorldgenNoiseSet noise, int regionX, int regionZ)
         {
-            long key = ((long)regionX << 32) | (uint)regionZ;
+            long key = CellKey.Of(regionX, regionZ);
             if (regions.TryGetValue(key, out RegionMaps maps))
             {
                 return maps;

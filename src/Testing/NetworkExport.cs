@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
+using RealisticRivers.Core;
 using RealisticRivers.Planner;
 
 namespace RealisticRivers.Testing
@@ -104,7 +105,7 @@ namespace RealisticRivers.Testing
 
         private static long Key(int x, int z)
         {
-            return ((long)x << 32) | (uint)z;
+            return CellKey.Of(x, z);
         }
 
         /// <summary>

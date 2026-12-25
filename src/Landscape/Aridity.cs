@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Concurrent;
+using RealisticRivers.Core;
 
 namespace RealisticRivers.Landscape
 {
@@ -128,7 +129,7 @@ namespace RealisticRivers.Landscape
 
         private Point At(int cx, int cz)
         {
-            long key = ((long)cx << 32) | (uint)cz;
+            long key = CellKey.Of(cx, cz);
             if (lattice.TryGetValue(key, out Point point))
             {
                 return point;

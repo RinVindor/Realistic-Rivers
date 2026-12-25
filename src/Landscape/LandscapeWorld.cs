@@ -856,15 +856,27 @@ namespace RealisticRivers.Landscape
 
         private static bool Ready(ConcurrentDictionary<long, Retried<Grid>> cache, int gx, int gz)
         {
-            return cache.TryGetValue(((long)gx << 32) | (uint)gz, out Retried<Grid> entry) && entry.IsReady;
+            return cache.TryGetValue(CellKey.Of(gx, gz), out Retried<Grid> entry) && entry.IsReady;
         }
 
         private Grid WindowAt(int wx, int wz)
+        {
+            return windows.TryGetValue(CellKey.Of(wx, wz), out Retried<Grid> entry) ? entry.Value : MakeWindow(wx, wz);
+        }
+
+        /// <summary>Apart from <see cref="WindowAt"/>, which runs millions of times and makes nothing when the window is there.</summary>
+        private Grid MakeWindow(int wx, int wz)
         {
             return Get(windows, wx, wz, WindowCapacity, () => LoadOrBuild("w", wx, wz, WideCore + 2 * WideHalo, () => BuildWindow(wx, wz)));
         }
 
         private Grid TileAt(int tx, int tz)
+        {
+            return tiles.TryGetValue(CellKey.Of(tx, tz), out Retried<Grid> entry) ? entry.Value : MakeTile(tx, tz);
+        }
+
+        /// <summary>Apart from <see cref="TileAt"/>, for the same reason as <see cref="MakeWindow"/>.</summary>
+        private Grid MakeTile(int tx, int tz)
         {
             return Get(tiles, tx, tz, TileCapacity, () => LoadOrBuild("t", tx, tz, TileCore + 2 * TileHalo, () => BuildTile(tx, tz)));
         }
@@ -960,7 +972,7 @@ namespace RealisticRivers.Landscape
 
         private static Grid Get(ConcurrentDictionary<long, Retried<Grid>> cache, int gx, int gz, int capacity, Func<Grid> build)
         {
-            long key = ((long)gx << 32) | (uint)gz;
+            long key = CellKey.Of(gx, gz);
             if (!cache.TryGetValue(key, out Retried<Grid> entry))
             {
                 if (cache.Count >= capacity)
@@ -980,7 +992,7 @@ namespace RealisticRivers.Landscape
                     }
                 }
 
-                entry = cache.GetOrAdd(key, _ => new Retried<Grid>(build));
+                entry = cache.GetOrAdd(key, new Retried<Grid>(build));
             }
 
             return entry.Value;

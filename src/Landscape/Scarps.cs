@@ -437,14 +437,20 @@ namespace RealisticRivers.Landscape
             return found == null ? Array.Empty<Scarp>() : found.ToArray();
         }
 
+        /// <summary>A square's scarps to build when first asked for; apart from the look-ups, which make nothing when they are there.</summary>
+        private static Retried<Scarp[]> Later(Func<int, int, Scarp[]> build, int cx, int cz)
+        {
+            return new Retried<Scarp[]>(() => build(cx, cz));
+        }
+
         private Scarp[] PlacedIn(int cx, int cz)
         {
-            return placed.GetOrAdd(Key(cx, cz), _ => new Retried<Scarp[]>(() => Thin(cx, cz))).Value;
+            return placed.GetOrAdd(Key(cx, cz), static (_, at) => Later(at.Self.Thin, at.X, at.Z), (Self: this, X: cx, Z: cz)).Value;
         }
 
         private Scarp[] CandidatesIn(int cx, int cz)
         {
-            return candidates.GetOrAdd(Key(cx, cz), _ => new Retried<Scarp[]>(() => Propose(cx, cz))).Value;
+            return candidates.GetOrAdd(Key(cx, cz), static (_, at) => Later(at.Self.Propose, at.X, at.Z), (Self: this, X: cx, Z: cz)).Value;
         }
 
         /// <summary>
@@ -672,7 +678,7 @@ namespace RealisticRivers.Landscape
 
         private static long Key(int x, int z)
         {
-            return ((long)x << 32) | (uint)z;
+            return CellKey.Of(x, z);
         }
 
         /// <summary>Smoothstep of a value clamped to 0..1.</summary>

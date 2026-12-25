@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.65
+- The world creation screen has three new choices under World generation: Land shape (realistic land or the game's terrain), Rivers and Volcanoes (none, few, normal or many). Turning on the mod's own land no longer means editing a file. Left alone, each follows the mod's settings file as before.
+- Making the land costs about a third of what it did per chunk column where dry land or wetlands are near (20 ms before, 6 ms now, on the same test world and machine). The land is the same.
+  - Look-ups in the mod's caches searched long lists, because neighbouring places shared the same few hash values.
+  - Chunk columns that may hold wetlands were read twice.
+- Fewer pauses while memory is cleaned up: making land hands the game about a third of the short-lived memory it did (4.9 GB instead of 14.9 GB for 625 chunk columns and the land around them).
+
 ## 0.9.64
 - No more long lighting stalls over cave lava. The game worked out the light around each lava block again for every lava block near it, so a lava floor could hold up all chunk generation for seconds. The mod now lights each chunk column's lava in one pass, with the same result. This helps every world, with or without the mod's own terrain, and can be turned off (`FastLavaLight`).
 - Waterfalls over cliffs have a plunge pool at their foot, 2 to 7 blocks deep and a little wider than the river. `/realisticrivers goto waterfall` takes you to the nearest.

@@ -7,7 +7,7 @@ namespace RealisticRivers.Tests
     /// Whether the finished land is good, not only the formulas behind it: new worlds from fixed seeds are built and
     /// measured, and must stay inside wide limits. The limits hold what 0.9.61 gives with some room, so they catch land
     /// that drowns, goes flat or tears apart, not small changes of taste; narrow them when the land gets better.
-    /// The figures are printed for every land, to compare before and after a change. Takes about six minutes, so it has
+    /// The figures are printed for every land, to compare before and after a change. Takes about ten minutes, so it has
     /// its own category (see README, "Unit tests").
     /// </summary>
     public abstract class LandQuality

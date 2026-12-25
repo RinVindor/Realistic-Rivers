@@ -274,7 +274,7 @@ namespace RealisticRivers.Gen
 
         private static long Key(int x, int z)
         {
-            return ((long)x << 32) | (uint)z;
+            return CellKey.Of(x, z);
         }
 
         /// <summary>All columns of the pond around a start column, by its surface level; lake if too big or cut off by the search area.</summary>

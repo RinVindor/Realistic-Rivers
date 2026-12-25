@@ -585,11 +585,14 @@ namespace RealisticRivers.Landscape
 
         private Weather WeatherPoint(int cx, int cz)
         {
-            return climate.GetOrAdd(Key(cx, cz), _ =>
+            long key = Key(cx, cz);
+            if (climate.TryGetValue(key, out Weather known))
             {
-                (double rain, double temperature) = ground.Climate((double)cx * ClimateCell, (double)cz * ClimateCell);
-                return new Weather((float)rain, (float)temperature);
-            });
+                return known;
+            }
+
+            (double rain, double temperature) = ground.Climate((double)cx * ClimateCell, (double)cz * ClimateCell);
+            return climate.GetOrAdd(key, new Weather((float)rain, (float)temperature));
         }
 
         private static int Floor(double value, int cell)
@@ -599,7 +602,7 @@ namespace RealisticRivers.Landscape
 
         private static long Key(int cx, int cz)
         {
-            return ((long)cx << 32) | (uint)cz;
+            return CellKey.Of(cx, cz);
         }
 
         private static double Smooth(double t)

@@ -382,6 +382,7 @@ namespace RealisticRivers.Planner
             }
 
             settings = WorldRiverSettings.FromConfig(config);
+            WorldCreationChoices.Apply(settings, code => api.WorldManager.SaveGame.WorldConfiguration.GetString(code));
             settings.Validate();
             if (settings.OwnTerrain && state == WorldSettingsStore.State.None)
             {
@@ -391,7 +392,7 @@ namespace RealisticRivers.Planner
                 if (explored || OwnTerrainSystem.TerrainStepIndex(api, out _) < 0)
                 {
                     settings.OwnTerrain = false;
-                    api.Logger.Warning("[realisticrivers] {0} is on, but {1}, so this world keeps the game's terrain.", nameof(RiversConfig.OwnTerrain), explored ? "this world was started without it" : "the game's terrain step was not found (another mod may replace it)");
+                    api.Logger.Warning("[realisticrivers] The mod's own land was asked for, but {0}, so this world keeps the game's terrain.", explored ? "this world was started without it" : "the game's terrain step was not found (another mod may replace it)");
                 }
             }
 

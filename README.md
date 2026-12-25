@@ -53,7 +53,7 @@ All need the `controlserver` privilege.
 | `/realisticrivers verify [radius]` | Compares predicted ground height (after erosion) and top rock with the loaded chunks within `radius` chunks (default 3). |
 
 ## Config
-`ModConfig/realisticrivers.json`, created on first start. The river and erosion settings are copied into a world the first time the mod runs in it and stay fixed for that world, so rivers always line up across old and new chunks. Change them before creating a new world.
+`ModConfig/realisticrivers.json`, created on first start. The river and erosion settings are copied into a world the first time the mod runs in it and stay fixed for that world, so rivers always line up across old and new chunks. Change them before creating a new world. The most used ones can also be picked for one world on the world creation screen (Customize, World generation): Land shape, Rivers and Volcanoes.
 
 | Setting | Default | Meaning |
 |---|---|---|

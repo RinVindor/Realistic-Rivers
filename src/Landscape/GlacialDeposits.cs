@@ -177,7 +177,7 @@ namespace RealisticRivers.Landscape
 
         private static long Key(int px, int pz)
         {
-            return ((long)px << 32) | (uint)pz;
+            return CellKey.Of(px, pz);
         }
 
         private Drumlin[] DrumlinsIn(int px, int pz)
@@ -193,7 +193,7 @@ namespace RealisticRivers.Landscape
                 drumlins.Clear();
             }
 
-            return drumlins.GetOrAdd(key, _ => PlaceDrumlins(px, pz));
+            return drumlins.GetOrAdd(key, PlaceDrumlins(px, pz));
         }
 
         private Esker EskerIn(int px, int pz)
@@ -209,7 +209,7 @@ namespace RealisticRivers.Landscape
                 eskers.Clear();
             }
 
-            return eskers.GetOrAdd(key, _ => TraceEsker(px, pz));
+            return eskers.GetOrAdd(key, TraceEsker(px, pz));
         }
 
         /// <summary>

@@ -87,6 +87,14 @@ namespace RealisticRivers.Terrain
         /// </summary>
         private readonly System.Collections.Concurrent.ConcurrentDictionary<long, ushort[]> sandDepths = new System.Collections.Concurrent.ConcurrentDictionary<long, ushort[]>();
 
+        /// <summary>
+        /// The columns of chunk columns filled this session that may hold wetlands, until <see cref="ReadWetlands"/> takes
+        /// them; an empty array where there turned out to be none. About 100 KB each, so only so many are kept.
+        /// </summary>
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<long, SimulatedLand.Built[]> wetColumns = new System.Collections.Concurrent.ConcurrentDictionary<long, SimulatedLand.Built[]>();
+
+        private const int MostWetColumns = 1000;
+
         /// <summary>Whether the game's terrain step has been replaced in this world.</summary>
         public bool Active { get; private set; }
 
@@ -428,8 +436,8 @@ namespace RealisticRivers.Terrain
 
         /// <summary>
         /// The columns of a chunk column as the land has them (indexed z * 32 + x), for steps after the terrain step that lay
-        /// wetlands on it, or null where the mod's own land is not active or has none there. Read again rather than kept
-        /// from <see cref="Fill"/>: a chunk column may be finished in a later session than it was filled in.
+        /// wetlands on it, or null where the mod's own land is not active or has none there. Kept from <see cref="Fill"/>, or
+        /// read again where a chunk column was filled in an earlier session.
         /// </summary>
         public SimulatedLand.Built[] ReadWetlands(IMapChunk mapChunk, int chunkX, int chunkZ)
         {
@@ -437,6 +445,11 @@ namespace RealisticRivers.Terrain
             if (here?.Wetlands == null || !here.MayHoldWetlands(chunkX * ChunkSize, chunkZ * ChunkSize, ChunkSize))
             {
                 return null;
+            }
+
+            if (wetColumns.TryRemove(CellKey.Of(chunkX, chunkZ), out SimulatedLand.Built[] kept))
+            {
+                return kept.Length > 0 ? kept : null;
             }
 
             IMapRegion region = mapChunk.MapRegion;
@@ -452,15 +465,20 @@ namespace RealisticRivers.Terrain
                 }
             });
 
-            foreach (SimulatedLand.Built column in columns)
+            return AnyWetland(columns) ? columns : null;
+        }
+
+        private static bool AnyWetland(ReadOnlySpan<SimulatedLand.Built> columns)
+        {
+            foreach (ref readonly SimulatedLand.Built column in columns)
             {
                 if (column.Wetland.Kind != Landscape.Wetlands.Kind.None)
                 {
-                    return columns;
+                    return true;
                 }
             }
 
-            return null;
+            return false;
         }
 
         /// <summary>The ocean map's depth at a column, in blocks as the game scales it by world height (integer division included).</summary>
@@ -497,6 +515,7 @@ namespace RealisticRivers.Terrain
             var shoreAll = new Landscape.Shores.Material[Columns];
             var rockAll = new ushort[Columns];
             var missing = new bool[Columns];
+            SimulatedLand.Built[] wet = land.Wetlands != null && land.MayHoldWetlands(chunkX * ChunkSize, chunkZ * ChunkSize, ChunkSize) ? System.Buffers.ArrayPool<SimulatedLand.Built>.Shared.Rent(Columns) : null;
             Exception readError = null;
             (int X, int Z, int Radius)[] storyAreas = story.Current();
 
@@ -512,6 +531,11 @@ namespace RealisticRivers.Terrain
                 int z = chunkZ * ChunkSize + localZ;
                 float oceanBlocks = OceanBlocksAt(region, ocean, chunkX, chunkZ, localX, localZ);
                 SimulatedLand.Built column = land.Read(x, z, oceanBlocks);
+                if (wet != null)
+                {
+                    wet[i] = column;
+                }
+
                 heights[i] = column.Ground;
                 lakeTops[i] = column.LakeTop;
                 bool seaWater = column.SeaWater;
@@ -702,6 +726,23 @@ namespace RealisticRivers.Terrain
             }
 
             mapChunk.YMax = (ushort)top;
+            if (wet != null && readError == null)
+            {
+                if (wetColumns.Count > MostWetColumns)
+                {
+                    wetColumns.Clear();
+                }
+
+                Span<SimulatedLand.Built> read = wet.AsSpan(0, Columns);
+                wetColumns[CellKey.Of(chunkX, chunkZ)] = AnyWetland(read) ? read.ToArray() : Array.Empty<SimulatedLand.Built>();
+            }
+
+            if (wet != null)
+            {
+                // Large enough for the memory only a full clean-up frees, so not made anew for every chunk column.
+                System.Buffers.ArrayPool<SimulatedLand.Built>.Shared.Return(wet);
+            }
+
             if (shore != null)
             {
                 if (shoreMaterials.Count > 20000)
@@ -710,7 +751,7 @@ namespace RealisticRivers.Terrain
                     shoreMaterials.Clear();
                 }
 
-                shoreMaterials[((long)chunkX << 32) | (uint)chunkZ] = shore;
+                shoreMaterials[CellKey.Of(chunkX, chunkZ)] = shore;
             }
 
             if (rock != null)
@@ -720,7 +761,7 @@ namespace RealisticRivers.Terrain
                     volcanicRock.Clear();
                 }
 
-                volcanicRock[((long)chunkX << 32) | (uint)chunkZ] = rock;
+                volcanicRock[CellKey.Of(chunkX, chunkZ)] = rock;
             }
 
             if (sand != null && shore != null)
@@ -730,7 +771,7 @@ namespace RealisticRivers.Terrain
                     sandDepths.Clear();
                 }
 
-                sandDepths[((long)chunkX << 32) | (uint)chunkZ] = sand;
+                sandDepths[CellKey.Of(chunkX, chunkZ)] = sand;
             }
 
             if (strata != null)
@@ -740,7 +781,7 @@ namespace RealisticRivers.Terrain
                     layeredRock.Clear();
                 }
 
-                layeredRock[((long)chunkX << 32) | (uint)chunkZ] = strata;
+                layeredRock[CellKey.Of(chunkX, chunkZ)] = strata;
             }
         }
 
@@ -750,7 +791,7 @@ namespace RealisticRivers.Terrain
         /// </summary>
         public ushort[] TakeSandDepths(int chunkX, int chunkZ)
         {
-            return sandDepths.TryRemove(((long)chunkX << 32) | (uint)chunkZ, out ushort[] depths) ? depths : null;
+            return sandDepths.TryRemove(CellKey.Of(chunkX, chunkZ), out ushort[] depths) ? depths : null;
         }
 
         /// <summary>Set in a column's depth of laid rock where that rock is limestone throughout (see <see cref="Landscape.Karst"/>).</summary>
@@ -762,7 +803,7 @@ namespace RealisticRivers.Terrain
         /// </summary>
         public ushort[] TakeLayeredRock(int chunkX, int chunkZ)
         {
-            return layeredRock.TryRemove(((long)chunkX << 32) | (uint)chunkZ, out ushort[] depths) ? depths : null;
+            return layeredRock.TryRemove(CellKey.Of(chunkX, chunkZ), out ushort[] depths) ? depths : null;
         }
 
         /// <summary>
@@ -771,7 +812,7 @@ namespace RealisticRivers.Terrain
         /// </summary>
         public ushort[] TakeVolcanicRock(int chunkX, int chunkZ)
         {
-            return volcanicRock.TryRemove(((long)chunkX << 32) | (uint)chunkZ, out ushort[] rock) ? rock : null;
+            return volcanicRock.TryRemove(CellKey.Of(chunkX, chunkZ), out ushort[] rock) ? rock : null;
         }
 
         /// <summary>
@@ -780,7 +821,7 @@ namespace RealisticRivers.Terrain
         /// </summary>
         public Landscape.Shores.Material[] TakeShoreMaterials(int chunkX, int chunkZ)
         {
-            return shoreMaterials.TryRemove(((long)chunkX << 32) | (uint)chunkZ, out Landscape.Shores.Material[] materials) ? materials : null;
+            return shoreMaterials.TryRemove(CellKey.Of(chunkX, chunkZ), out Landscape.Shores.Material[] materials) ? materials : null;
         }
 
         private static int ChunkIndex3d(int columnIndex, int y)

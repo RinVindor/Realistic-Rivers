@@ -216,7 +216,7 @@ namespace RealisticRivers.Landscape
 
         private float SandPoint(int cx, int cz)
         {
-            long key = ((long)cx << 32) | (uint)cz;
+            long key = CellKey.Of(cx, cz);
             if (sandPoints.TryGetValue(key, out float value))
             {
                 return value;

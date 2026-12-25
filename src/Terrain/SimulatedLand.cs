@@ -13,6 +13,9 @@ namespace RealisticRivers.Terrain
     /// </summary>
     public sealed class SimulatedLand : IDisposable, Karst.IKarstGround, Wetlands.IWetlandGround
     {
+        /// <summary>Climate map cells kept before starting afresh; about 10 MB.</summary>
+        private const int MostClimateCells = 200000;
+
         /// <summary>Ocean depth, in blocks as the game scales its ocean map, above which the simulation treats a place as open sea.</summary>
         public const double SeaDepthBlocks = 6;
 
@@ -39,6 +42,9 @@ namespace RealisticRivers.Terrain
         private readonly bool wavyCoasts;
         private readonly System.Collections.Concurrent.ConcurrentDictionary<long, int> craterLevels = new System.Collections.Concurrent.ConcurrentDictionary<long, int>();
         private readonly System.Collections.Concurrent.ConcurrentDictionary<long, double> volcanoFloors = new System.Collections.Concurrent.ConcurrentDictionary<long, double>();
+
+        /// <summary>The game's climate map cells read so far: the glaciers, dry land, karst and wetlands ask for the same ones, and each read makes tens of kilobytes of passing arrays.</summary>
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<long, int> climateCells = new System.Collections.Concurrent.ConcurrentDictionary<long, int>();
 
         /// <summary>How far beyond a layered scarp's face, in blocks, its rock is laid in layers.</summary>
         private const double FaceRockMargin = 16;
@@ -753,23 +759,26 @@ namespace RealisticRivers.Terrain
         /// </summary>
         private double VolcanoFloor(Volcanoes.Volcano volcano)
         {
-            return volcanoFloors.GetOrAdd(volcano.Id, key =>
-            {
-                double sum = 0;
-                int count = 0;
-                for (int k = 0; k < 25; k++)
-                {
-                    double angle = 2 * Math.PI * (k % 8) / 8 + 0.4 * (k / 8);
-                    double r = k == 24 ? 0 : volcano.CraterRadius * (0.25 + 0.25 * (k / 8));
-                    double px = volcano.X + Math.Cos(angle) * r;
-                    double pz = volcano.Z + Math.Sin(angle) * r;
-                    (double ground, _, _, _) = World.ShapedWithFjords(px, pz);
-                    sum += seaLevel + Fit(World.DryLand ? Math.Max(ground, 0) : ground) - plateOceans.OceanValueAt(px, pz) * oceanBlocksPerUnit;
-                    count++;
-                }
+            return volcanoFloors.TryGetValue(volcano.Id, out double known) ? known : volcanoFloors.GetOrAdd(volcano.Id, MeasureFloor(volcano));
+        }
 
-                return sum / count;
-            });
+        /// <summary>The mean of <see cref="VolcanoFloor"/>, read at 25 points.</summary>
+        private double MeasureFloor(Volcanoes.Volcano volcano)
+        {
+            double sum = 0;
+            int count = 0;
+            for (int k = 0; k < 25; k++)
+            {
+                double angle = 2 * Math.PI * (k % 8) / 8 + 0.4 * (k / 8);
+                double r = k == 24 ? 0 : volcano.CraterRadius * (0.25 + 0.25 * (k / 8));
+                double px = volcano.X + Math.Cos(angle) * r;
+                double pz = volcano.Z + Math.Sin(angle) * r;
+                (double ground, _, _, _) = World.ShapedWithFjords(px, pz);
+                sum += seaLevel + Fit(World.DryLand ? Math.Max(ground, 0) : ground) - plateOceans.OceanValueAt(px, pz) * oceanBlocksPerUnit;
+                count++;
+            }
+
+            return sum / count;
         }
 
         /// <summary>
@@ -784,50 +793,53 @@ namespace RealisticRivers.Terrain
                 return NoLake;
             }
 
-            return craterLevels.GetOrAdd(volcano.Id, key =>
+            return craterLevels.TryGetValue(volcano.Id, out int known) ? known : craterLevels.GetOrAdd(volcano.Id, MeasureCraterLevel(volcano));
+        }
+
+        /// <summary>The level of <see cref="CraterLevel"/>, read from the crater's floor and rim.</summary>
+        private int MeasureCraterLevel(Volcanoes.Volcano volcano)
+        {
+            const int rays = 32;
+            const int steps = 14;
+            double rimRadius = volcano.CraterRadius;
+            double rimLow = double.MaxValue;
+            for (int k = 0; k < rays; k++)
             {
-                const int rays = 32;
-                const int steps = 14;
-                double rimRadius = volcano.CraterRadius;
-                double rimLow = double.MaxValue;
-                for (int k = 0; k < rays; k++)
+                double angle = 2 * Math.PI * k / rays;
+                double rayHigh = double.MinValue;
+                for (int s = 0; s <= steps; s++)
                 {
-                    double angle = 2 * Math.PI * k / rays;
-                    double rayHigh = double.MinValue;
-                    for (int s = 0; s <= steps; s++)
-                    {
-                        double r = rimRadius * (0.75 + 0.6 * s / steps);
-                        int px = (int)Math.Round(volcano.X + Math.Cos(angle) * r);
-                        int pz = (int)Math.Round(volcano.Z + Math.Sin(angle) * r);
-                        if (plateOceans.OceanValueAt(px, pz) > 0)
-                        {
-                            return NoLake;
-                        }
-
-                        rayHigh = Math.Max(rayHigh, Build(px, pz, 0, false, false).Ground);
-                    }
-
-                    rimLow = Math.Min(rimLow, rayHigh);
-                }
-
-                double floorLow = double.MaxValue;
-                for (int k = 0; k < 25; k++)
-                {
-                    double angle = 2 * Math.PI * (k % 8) / 8 + 0.3 * (k / 8);
-                    double r = k == 24 ? 0 : rimRadius * (0.2 + 0.25 * (k / 8));
+                    double r = rimRadius * (0.75 + 0.6 * s / steps);
                     int px = (int)Math.Round(volcano.X + Math.Cos(angle) * r);
                     int pz = (int)Math.Round(volcano.Z + Math.Sin(angle) * r);
-                    floorLow = Math.Min(floorLow, Build(px, pz, 0, false, false).Ground);
+                    if (plateOceans.OceanValueAt(px, pz) > 0)
+                    {
+                        return NoLake;
+                    }
+
+                    rayHigh = Math.Max(rayHigh, Build(px, pz, 0, false, false).Ground);
                 }
 
-                if (rimLow < seaLevel + 3 || rimLow - floorLow < 4)
-                {
-                    return NoLake;
-                }
+                rimLow = Math.Min(rimLow, rayHigh);
+            }
 
-                double level = floorLow + volcano.LakeFill * (rimLow - floorLow);
-                return (int)Math.Floor(Math.Min(level, rimLow - 2));
-            });
+            double floorLow = double.MaxValue;
+            for (int k = 0; k < 25; k++)
+            {
+                double angle = 2 * Math.PI * (k % 8) / 8 + 0.3 * (k / 8);
+                double r = k == 24 ? 0 : rimRadius * (0.2 + 0.25 * (k / 8));
+                int px = (int)Math.Round(volcano.X + Math.Cos(angle) * r);
+                int pz = (int)Math.Round(volcano.Z + Math.Sin(angle) * r);
+                floorLow = Math.Min(floorLow, Build(px, pz, 0, false, false).Ground);
+            }
+
+            if (rimLow < seaLevel + 3 || rimLow - floorLow < 4)
+            {
+                return NoLake;
+            }
+
+            double level = floorLow + volcano.LakeFill * (rimLow - floorLow);
+            return (int)Math.Floor(Math.Min(level, rimLow - 2));
         }
 
         /// <summary>
@@ -949,9 +961,21 @@ namespace RealisticRivers.Terrain
             int scale = TerraGenConfig.climateMapScale;
             int cx = (int)Math.Floor(x / scale);
             int cz = (int)Math.Floor(z / scale);
-            int[] values = noiseSets.Value.ClimateGen.GenLayer(cx - 2, cz - 2, 5, 5);
-            int temperature = (values[12] >> 16) & 0xFF;
-            double rain = landRain != null ? landRain.RainAt(x, z) : (values[12] >> 8) & 0xFF;
+            long key = CellKey.Of(cx, cz);
+            if (!climateCells.TryGetValue(key, out int climate))
+            {
+                if (climateCells.Count > MostClimateCells)
+                {
+                    climateCells.Clear();
+                }
+
+                // The middle of the square read: index 2, 2 of 5 by 5.
+                climate = noiseSets.Value.ClimateGen.GenLayer(cx - 2, cz - 2, 5, 5)[12];
+                climateCells[key] = climate;
+            }
+
+            int temperature = (climate >> 16) & 0xFF;
+            double rain = landRain != null ? landRain.RainAt(x, z) : (climate >> 8) & 0xFF;
             return (rain, Vintagestory.API.Common.Climate.GetScaledAdjustedTemperatureFloat(temperature, 0));
         }
 

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Concurrent;
+using RealisticRivers.Core;
 
 namespace RealisticRivers.Landscape
 {
@@ -143,8 +144,8 @@ namespace RealisticRivers.Landscape
 
         private float Point(int cx, int cz)
         {
-            long key = ((long)cx << 32) | (uint)cz;
-            return lattice.GetOrAdd(key, _ => (float)seaLevelTemperature((double)cx * ClimateCell, (double)cz * ClimateCell));
+            long key = CellKey.Of(cx, cz);
+            return lattice.TryGetValue(key, out float known) ? known : lattice.GetOrAdd(key, (float)seaLevelTemperature((double)cx * ClimateCell, (double)cz * ClimateCell));
         }
     }
 }

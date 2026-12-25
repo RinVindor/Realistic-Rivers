@@ -86,7 +86,7 @@ namespace RealisticRivers.Tests
             /// <summary>Largest drop of the water between neighbouring points, in blocks, away from falls laid out as gorges.</summary>
             public int LargestDrop;
 
-            /// <summary>Largest part of such a drop that no cliff or slope of the land explains, from two points above it to two below.</summary>
+            /// <summary>Largest part of such a drop that no cliff or slope of the land explains, from two points above it to two below, leaving out side streams where they fall into a gorge, by design.</summary>
             public int LargestBareDrop;
 
             public int WidePoints;
@@ -223,7 +223,19 @@ namespace RealisticRivers.Tests
                             largestDrop = Math.Max(largestDrop, drop);
                             int above = Math.Max(tile.ChainStart[chain], p - 2);
                             int below = Math.Min(tile.ChainEnd(chain) - 1, p + 3);
-                            largestBareDrop = Math.Max(largestBareDrop, drop - Math.Max(0, tile.GroundY[above] - tile.GroundY[below]));
+
+                            // The lowest ground just below the fall: a stream may wind back beside the bank it fell over.
+                            int foot = tile.GroundY[p + 1];
+                            for (int q = p + 2; q <= below; q++)
+                            {
+                                foot = Math.Min(foot, tile.GroundY[q]);
+                            }
+
+                            int bare = drop - Math.Max(0, tile.GroundY[above] - foot);
+                            if (bare > largestBareDrop && !FallsIntoGorge(tile, chain, p + 1))
+                            {
+                                largestBareDrop = bare;
+                            }
                         }
                     }
 
@@ -243,6 +255,24 @@ namespace RealisticRivers.Tests
                 LargestDrop = largestDrop,
                 LargestBareDrop = largestBareDrop,
             };
+        }
+
+        /// <summary>Whether a river's point lies in the gorge of another river, where it takes that river's level (see <c>RiverGorges.HangTributaries</c>).</summary>
+        private static bool FallsIntoGorge(RiverTile tile, int chain, int point)
+        {
+            for (int other = 0; other < tile.ChainCount; other++)
+            {
+                for (int p = tile.ChainStart[other]; other != chain && p < tile.ChainEnd(other); p++)
+                {
+                    // The planner's own reach, 2 blocks past the channel's edge.
+                    if (tile.Gorge[p] && Square(tile.X[p] - tile.X[point]) + Square(tile.Z[p] - tile.Z[point]) <= Square(tile.HalfWidth[p] + 2))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
         }
 
         /// <summary>Height above sea level in blocks, or not a number in the open sea.</summary>
