@@ -1,5 +1,55 @@
 # Changelog
 
+## 0.9.66
+- Rivers, ridges and plains carry on across the joins between the 61 km regions the land is made in. Each region used to be worked out on its own, as if lowland lay all around it, so far from the sea its hills and valleys often did not match its neighbour's. Now all of them start from one coarse map of the land for hundreds of kilometres around.
+- High mountains have peaks and ridges again. The highest land was pressed flat just under the height limit, a tenth of all land in one test area of high ranges. Heights are now eased towards the limit so that summits, ridges and valleys keep their differences; the highest ground is somewhat lower for it.
+- Mountain ranges bend at several sizes instead of running nearly straight for ten kilometres and more, and rock strength varies more from place to place, so valleys and crests bend around harder rock.
+  - Needs a new world; worlds whose river settings were locked before 0.9.66 keep their land (`RegionalLand` and `KeenPeaks`, settings version 68, land cache letter j).
+- The loading screen says that the land is being made while a new world looks for its spawn, instead of standing still for several seconds.
+- If another mod also shapes the land in a world with the mod's own land, the server log and `/realisticrivers status` name it.
+
+## 0.9.65
+- The world creation screen has three new choices under World generation: Land shape (realistic land or the game's terrain), Rivers and Volcanoes (none, few, normal or many). Turning on the mod's own land no longer means editing a file. Left alone, each follows the mod's settings file as before.
+- Making the land costs about a third of what it did per chunk column where dry land or wetlands are near (20 ms before, 6 ms now, on the same test world and machine). The land is the same.
+  - Look-ups in the mod's caches searched long lists, because neighbouring places shared the same few hash values.
+  - Chunk columns that may hold wetlands were read twice.
+- Fewer pauses while memory is cleaned up: making land hands the game about a third of the short-lived memory it did (4.9 GB instead of 14.9 GB for 625 chunk columns and the land around them).
+
+## 0.9.64
+- No more long lighting stalls over cave lava. The game worked out the light around each lava block again for every lava block near it, so a lava floor could hold up all chunk generation for seconds. The mod now lights each chunk column's lava in one pass, with the same result. This helps every world, with or without the mod's own terrain, and can be turned off (`FastLavaLight`).
+- Waterfalls over cliffs have a plunge pool at their foot, 2 to 7 blocks deep and a little wider than the river. `/realisticrivers goto waterfall` takes you to the nearest.
+  - Needs a new world; worlds whose river settings were locked before 0.9.64 keep their river beds (`PlungePools`, settings version 67; built land is unchanged).
+
+## 0.9.63
+- Hill country far inland. On large continents most land more than about 10 km from the sea was plain, so how hilly a world felt depended on where its seed put you. Now broad uplands stand between the plains, about 13 km apart, as old hill country does inside real continents. Plains stay between them, and land near the coast does not change.
+  - Needs a new world; worlds whose river settings were locked before 0.9.63 keep their plains (`InlandUplands`, settings version 66, land cache letter p).
+
+## 0.9.62
+- Lakes above sea level have rounded shores with bays and headlands. On flat land they used to end where the land draining into them ended, which gave straight shores at 45 degrees, sharp corners and thin straight walls between neighbouring lakes. Now their beds shallow out towards that edge. Where hills hold the water the shore still follows the land. Salt lakes and dry lake beds change the same way.
+  - Lakes on flat land are somewhat smaller, and streams near them can take other ways.
+  - Needs a new world; worlds whose river settings were locked before 0.9.62 keep their lakes (`RoundLakes`, settings version 65, land cache letter u).
+
+## 0.9.61
+- The land kept on disk no longer grows without end. When a world is opened, the land of the worlds not opened for longest is cleared until all of it takes at most 500 MB (new setting `LandCacheLimitMB`). It is only a cache: a cleared world's land is built again, the same, when it is opened.
+- The mod now states that it needs game version 1.22.7 or newer; before, it said any version would do. Older versions of the game refuse it with a clear message.
+- The README describes what the mod does today, with every command and setting.
+- The code is under the MIT licence.
+- Existing worlds and new land are unchanged.
+
+## 0.9.60
+- `/realisticrivers worldmap` also maps the trees that really stand in the saved land. Nothing about where trees grow changes, and no new world is needed.
+  - `..._trees.csv` lists every tree: position, ground height, height, crown width, trunk size, wood, leaves, the ground and water it stands in, and the temperature, rainfall, forest density and fertility there. `..._trees.png` draws each crown, coloured by height.
+  - The report counts trees by wood, and gives trees per chunk and their median height by temperature, rainfall, forest density and height above sea. The CSV of every 16 blocks gains `trees`, `tallest_tree` and `forest_density`.
+  - Trees are told apart by following each trunk up from the ground into its branches and leaves, so crowns that touch are still counted as separate trees. Logs placed by players do not count; every bamboo stalk does. Trees of the same wood can only be told apart by their leaves.
+- Fixed: the world map failed with an error, writing only its pictures, in worlds on the game's own terrain.
+
+## 0.9.59
+- Three fixes for new worlds; worlds whose river settings were locked before 0.9.59 keep their land, rivers and plants (settings version 64; built land is unchanged, so no land cache letter).
+  - Less standing water on flat plains (`CalmFlats`). The land's small ridges, up to 3 blocks high, also stood on flat ground, where they closed off shallow hollows that filled with water. They now stand on slopes only, growing in between a slope of 4 and 12 in 100. In test squares of 1 km on flat land, closed hollows went from as much as 20% of the ground to at most 6%, and none is deeper than 1 block (3 before).
+  - Fewer dry swallow holes in limestone country (`WideSwallows`). On gentle land the river plan often missed the shallow valley that leads to a hole, or ran a larger river past it, so nothing fell in. The plan now leads each of these streams down its own valley to its hole, and a larger river that passes a hole (up to 24 km²) vanishes in it too and comes back up at its spring. In a test world with 21 of these holes in one 16 km tile, 18 take a river (11 before); holes where a river larger than that passes can still stay dry.
+  - Open beaches without trees (`BareBeaches`). The game's own trees and shrubs no longer grow on beaches and barrier islands; dunes and the land behind keep theirs, and shells, driftwood and other small plants stay on the beach.
+- Test runs have a `swallow` target, which checks which swallow holes a river ends in, and the plant report counts trees on beaches.
+
 ## 0.9.58
 - Deeper rivers. At real-world depths nearly every river was one block deep, however wide. Now depth follows the width too: 2 blocks from about 6 blocks wide, 3 from about 15, 4 from about 30, and about a block more in bends. Narrow streams stay 1 deep, with pools of 2 in their bends; braided side channels stay 1 deep. On one test tile of 16 km with large rivers, the share of river length only 1 block deep went from 85% to 28%, and the share of river surface with 2 or more blocks of water from 33% to 83%.
   - Only the beds are cut deeper: courses, widths and water levels are the same. `RiverDepthScale` still multiplies the depths.

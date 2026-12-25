@@ -1,0 +1,21 @@
+{
+  "worldattribute-realisticRiversLand": "Land shape",
+  "worldattribute-realisticRiversLand-desc": "Realistic land is made by Realistic Rivers: plates raise mountain ranges, rivers carve valleys, and ice, wind, waves and volcanoes shape the rest. New areas take a few seconds to make. The game's terrain keeps its usual shape, with rivers added.",
+  "worldconfig-realisticRiversLand-file": "As in the mod's settings file",
+  "worldconfig-realisticRiversLand-own": "Realistic land",
+  "worldconfig-realisticRiversLand-game": "The game's terrain",
+  "worldattribute-realisticRiversAmount": "Rivers",
+  "worldattribute-realisticRiversAmount-desc": "How many streams and rivers there are. Fewer means only larger rivers; many adds small streams.",
+  "worldconfig-realisticRiversAmount-file": "As in the mod's settings file",
+  "worldconfig-realisticRiversAmount-none": "None",
+  "worldconfig-realisticRiversAmount-few": "Few",
+  "worldconfig-realisticRiversAmount-normal": "Normal",
+  "worldconfig-realisticRiversAmount-many": "Many",
+  "worldattribute-realisticRiversVolcanoes": "Volcanoes",
+  "worldattribute-realisticRiversVolcanoes-desc": "How many volcanoes stand on realistic land. The game's own terrain has none.",
+  "worldconfig-realisticRiversVolcanoes-file": "As in the mod's settings file",
+  "worldconfig-realisticRiversVolcanoes-none": "None",
+  "worldconfig-realisticRiversVolcanoes-few": "Few",
+  "worldconfig-realisticRiversVolcanoes-normal": "Normal",
+  "worldconfig-realisticRiversVolcanoes-many": "Many"
+}

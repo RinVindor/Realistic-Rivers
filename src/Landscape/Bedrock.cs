@@ -54,15 +54,21 @@ namespace RealisticRivers.Landscape
         /// </summary>
         private const double MeanShift = 0.10;
 
+        /// <summary>Strength of the variety within one kind of rock, as a range of the logarithm of the erodibility. Tuned on previews: valleys on plains bend, and the land keeps its height.</summary>
+        private const double Variety = 1.2;
+
         private readonly Plates plates;
         private readonly Continents continents;
         private readonly int seed;
+        private readonly bool varied;
 
         /// <param name="plates">The world's plates.</param>
         /// <param name="continents">The world's continents, or null if the plates do not make them (all crust counts as continental, with no coast).</param>
         /// <param name="seed">World seed.</param>
-        public Bedrock(Plates plates, Continents continents, int seed)
+        /// <param name="varied">Rock strength also varies within each kind of rock at several sizes (see <see cref="Variety"/>). False gives the rock of worlds made before 0.9.66.</param>
+        public Bedrock(Plates plates, Continents continents, int seed, bool varied = false)
         {
+            this.varied = varied;
             this.plates = plates;
             this.continents = continents;
             this.seed = seed;
@@ -144,6 +150,13 @@ namespace RealisticRivers.Landscape
 
             // Local variety within each kind of rock.
             log += 0.35 * (ValueNoise.Sample(seed + 509, x, z, 3000) - 0.5);
+            if (varied)
+            {
+                // Harder and softer bodies of several sizes, which valleys and crests bend around.
+                log += Variety * ((ValueNoise.Sample(seed + 511, x, z, 5200) - 0.5)
+                    + 0.8 * (ValueNoise.Sample(seed + 512, x, z, 2100) - 0.5)
+                    + 0.6 * (ValueNoise.Sample(seed + 513, x, z, 900) - 0.5));
+            }
 
             return (float)Math.Clamp(Math.Exp(log), Hardest, Softest);
         }

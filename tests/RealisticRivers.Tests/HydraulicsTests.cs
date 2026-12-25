@@ -1,3 +1,4 @@
+using System;
 using RealisticRivers.Core;
 using RealisticRivers.Planner;
 using Xunit;
@@ -127,6 +128,24 @@ namespace RealisticRivers.Tests
             double discharge = RiverHydraulics.Discharge(100);
             Assert.Equal(1, RiverHydraulics.ChannelDepth(discharge, true));
             Assert.Equal(2, RiverHydraulics.ChannelDepth(discharge, true, RiverHydraulics.BendDepthFactor(3)));
+        }
+
+        /// <summary>Against the bankfull channels of 55 gauged streams (Chaplin (2005), USGS SIR 2005-5147; feet, square miles).</summary>
+        [Theory]
+        [InlineData(10)]
+        [InlineData(100)]
+        [InlineData(500)]
+        public void ChannelsAreAboutAsLargeAsMeasuredOnes(double areaKm2)
+        {
+            const double Foot = 0.3048;
+            double squareMiles = areaKm2 / 2.58999;
+            double width = 14.65 * Math.Pow(squareMiles, 0.449) * Foot;
+            double meanDepth = 0.875 * Math.Pow(squareMiles, 0.330) * Foot;
+            double flow = RiverHydraulics.Discharge(areaKm2);
+            Assert.InRange(RiverHydraulics.Width(flow) / width, 0.75, 1.3);
+
+            // A half-ellipse's mean depth is pi/4 of its deepest point.
+            Assert.InRange(RiverHydraulics.Depth(flow) * RiverHydraulics.BankfullDepthGain * Math.PI / 4 / meanDepth, 0.9, 1.4);
         }
     }
 }

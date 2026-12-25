@@ -8,7 +8,6 @@ using RealisticRivers.Core;
 using RealisticRivers.Gen;
 using RealisticRivers.Planner;
 using RealisticRivers.Terrain;
-using RealisticRivers.Vanilla;
 using Vintagestory.API.Server;
 
 namespace RealisticRivers.Testing

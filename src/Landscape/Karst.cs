@@ -68,6 +68,8 @@ namespace RealisticRivers.Landscape
 
         private const int MaxSites = 200000;
         private const int BucketBlocks = 256;
+
+        /// <summary>Share by which a sinkhole's outline swings in and out of its circle.</summary>
         private const double RimWobble = 0.3;
 
         private readonly int seed;
@@ -170,6 +172,9 @@ namespace RealisticRivers.Landscape
 
             /// <summary>Basin of the stream at the hole, in km².</summary>
             public double AreaKm2 { get; init; }
+
+            /// <summary>The stream's valley as points in order, from its upper end down through the hole to the spring.</summary>
+            public IReadOnlyList<(double X, double Z)> Valley { get; init; }
 
             /// <summary>
             /// How deep the hole is at a block position, in blocks: a bowl whose wall is steep across the end of the
@@ -431,7 +436,7 @@ namespace RealisticRivers.Landscape
 
         private Site SiteAt(int cx, int cz, int cell, ConcurrentDictionary<long, Site> sites, bool isWide)
         {
-            long key = ((long)cx << 32) | (uint)cz;
+            long key = CellKey.Of(cx, cz);
             if (sites.TryGetValue(key, out Site site))
             {
                 return site;
@@ -568,18 +573,24 @@ namespace RealisticRivers.Landscape
 
         private static long Bucket(double x, double z)
         {
-            return ((long)Math.Floor(x / BucketBlocks) << 32) | (uint)(int)Math.Floor(z / BucketBlocks);
+            return CellKey.Of((int)Math.Floor(x / BucketBlocks), (int)Math.Floor(z / BucketBlocks));
         }
 
         private TileStreams TileAt(int tileX, int tileZ)
         {
-            long key = ((long)tileX << 32) | (uint)tileZ;
+            long key = CellKey.Of(tileX, tileZ);
             if (streams.TryGetValue(key, out Retried<TileStreams> entry))
             {
                 return entry.Value;
             }
 
-            return streams.GetOrAdd(key, _ => new Retried<TileStreams>(() =>
+            return streams.GetOrAdd(key, NewStreams(tileX, tileZ)).Value;
+        }
+
+        /// <summary>Apart from the look-up, which makes nothing when the tile is there.</summary>
+        private Retried<TileStreams> NewStreams(int tileX, int tileZ)
+        {
+            return new Retried<TileStreams>(() =>
             {
                 var tile = new TileStreams { All = ground.SwallowsIn(tileX, tileZ, this), Near = new Dictionary<long, List<Swallow>>() };
                 foreach (Swallow swallow in tile.All)
@@ -601,7 +612,7 @@ namespace RealisticRivers.Landscape
                 }
 
                 return tile;
-            })).Value;
+            });
         }
 
         private Rock Read(double x, double z)
@@ -626,7 +637,7 @@ namespace RealisticRivers.Landscape
 
         private Rock RockAt(int cx, int cz)
         {
-            long key = ((long)cx << 32) | (uint)cz;
+            long key = CellKey.Of(cx, cz);
             if (rocks.TryGetValue(key, out Rock rock))
             {
                 return rock;

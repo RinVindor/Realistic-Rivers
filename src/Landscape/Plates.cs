@@ -27,6 +27,12 @@ namespace RealisticRivers.Landscape
         /// <summary>How far plate boundaries wander from straight lines, in blocks, at landform scale 1.</summary>
         public const double BoundaryWander = 4000;
 
+        /// <summary>Size of the middle bends on plate boundaries, as a share of <see cref="BoundaryWander"/>. Tuned on previews.</summary>
+        private const double SpurWander = 0.35;
+
+        /// <summary>The same for the smallest bends.</summary>
+        private const double NotchWander = 0.14;
+
         /// <summary>Highest relative uplift rate, reached where belts meet. Not in a source.</summary>
         public const double MaxRate = 1.4;
 
@@ -34,9 +40,17 @@ namespace RealisticRivers.Landscape
         private readonly double spacing;
         private readonly double beltWidth;
         private readonly double wander;
+        private readonly bool rugged;
 
-        public Plates(int seed, double landformScale)
+        /// <param name="seed">World seed.</param>
+        /// <param name="landformScale">The world's landform scale: plates, belts and bends grow with it.</param>
+        /// <param name="rugged">
+        /// Boundaries also bend at smaller sizes (see <see cref="SpurWander"/>). False gives the plates of worlds made
+        /// before 0.9.66, whose ranges run nearly straight for ten kilometres and more.
+        /// </param>
+        public Plates(int seed, double landformScale, bool rugged = false)
         {
+            this.rugged = rugged;
             this.seed = seed;
             double scale = Math.Clamp(landformScale, 0.2, 5);
             spacing = PlateSpacing * scale;
@@ -134,6 +148,15 @@ namespace RealisticRivers.Landscape
             // Bend the boundaries so ranges curve and branch instead of running dead straight.
             double wx = x + (ValueNoise.Sample(seed + 11, x, z, wander * 2.5) - 0.5) * 2 * wander;
             double wz = z + (ValueNoise.Sample(seed + 13, x, z, wander * 2.5) - 0.5) * 2 * wander;
+            if (rugged)
+            {
+                // Smaller bends on the large ones, so ranges have spurs and embayments at several sizes, as coasts do.
+                double bend = 2 * SpurWander * wander;
+                double notch = 2 * NotchWander * wander;
+                wx += bend * (ValueNoise.Sample(seed + 111, x, z, wander * 1.1) - 0.5) + notch * (ValueNoise.Sample(seed + 112, x, z, wander * 0.45) - 0.5);
+                wz += bend * (ValueNoise.Sample(seed + 113, x, z, wander * 1.1) - 0.5) + notch * (ValueNoise.Sample(seed + 114, x, z, wander * 0.45) - 0.5);
+            }
+
             cellX = (int)Math.Floor(wx / spacing);
             cellZ = (int)Math.Floor(wz / spacing);
             best = double.MaxValue;

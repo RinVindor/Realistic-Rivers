@@ -61,10 +61,17 @@ namespace RealisticRivers.Landscape
         /// <summary>Least distance, in blocks, between the open sea and any part of a scarp's face.</summary>
         public const double SeaClearance = 1500;
 
+        /// <summary>Side of the squares for which the scarps in reach are looked up together, in blocks.</summary>
         private const int Patch = 512;
         private const int MaxPatches = 200000;
+
+        /// <summary>Half the greatest length of a scarp, in blocks: how far from its middle one may reach.</summary>
         private const double LongestHalf = 7500;
+
+        /// <summary>Greatest distance behind a scarp's face at which it still changes the ground, in blocks.</summary>
         private const double DeepestBack = 6500;
+
+        /// <summary>Distance between the rows of scarps of one cuesta country, in blocks.</summary>
         private const double RowSpacing = 1700;
 
         private readonly int seed;
@@ -437,14 +444,20 @@ namespace RealisticRivers.Landscape
             return found == null ? Array.Empty<Scarp>() : found.ToArray();
         }
 
+        /// <summary>A square's scarps to build when first asked for; apart from the look-ups, which make nothing when they are there.</summary>
+        private static Retried<Scarp[]> Later(Func<int, int, Scarp[]> build, int cx, int cz)
+        {
+            return new Retried<Scarp[]>(() => build(cx, cz));
+        }
+
         private Scarp[] PlacedIn(int cx, int cz)
         {
-            return placed.GetOrAdd(Key(cx, cz), _ => new Retried<Scarp[]>(() => Thin(cx, cz))).Value;
+            return placed.GetOrAdd(Key(cx, cz), static (_, at) => Later(at.Self.Thin, at.X, at.Z), (Self: this, X: cx, Z: cz)).Value;
         }
 
         private Scarp[] CandidatesIn(int cx, int cz)
         {
-            return candidates.GetOrAdd(Key(cx, cz), _ => new Retried<Scarp[]>(() => Propose(cx, cz))).Value;
+            return candidates.GetOrAdd(Key(cx, cz), static (_, at) => Later(at.Self.Propose, at.X, at.Z), (Self: this, X: cx, Z: cz)).Value;
         }
 
         /// <summary>
@@ -672,7 +685,7 @@ namespace RealisticRivers.Landscape
 
         private static long Key(int x, int z)
         {
-            return ((long)x << 32) | (uint)z;
+            return CellKey.Of(x, z);
         }
 
         /// <summary>Smoothstep of a value clamped to 0..1.</summary>

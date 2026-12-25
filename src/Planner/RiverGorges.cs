@@ -22,6 +22,7 @@ namespace RealisticRivers.Planner
         /// <summary>Least and greatest fall, in blocks, gathered into a gorge.</summary>
         private const int MinFall = 8;
 
+        /// <summary>Greatest fall gathered into a gorge, in blocks.</summary>
         private const int MaxFall = 40;
 
         /// <summary>Share of the fast falls that have a gorge; the rest stay runs of rapids.</summary>
@@ -30,6 +31,7 @@ namespace RealisticRivers.Planner
         /// <summary>Least and greatest distance, in points, the fall has worn back past the top of the steep reach.</summary>
         private const int MinRetreat = 16;
 
+        /// <summary>Greatest distance the fall has worn back, in points.</summary>
         private const int MaxRetreat = 64;
 
         /// <summary>Shortest gorge, in points.</summary>
@@ -56,6 +58,7 @@ namespace RealisticRivers.Planner
         /// <summary>Falls at least this high may come in two steps, <see cref="StepPoints"/> apart.</summary>
         private const int TwoStepFall = 12;
 
+        /// <summary>Points between the two steps of a high fall.</summary>
         private const int StepPoints = 4;
 
         /// <summary>Walls lower than this get the ordinary walkable bank.</summary>

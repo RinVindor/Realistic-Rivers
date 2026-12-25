@@ -1,0 +1,32 @@
+{
+  "playStyles": [],
+  "worldConfigAttributes": [
+    {
+      "category": "worldgen",
+      "code": "realisticRiversLand",
+      "dataType": "dropdown",
+      "values": ["file", "own", "game"],
+      "names": ["file", "own", "game"],
+      "default": "file",
+      "onlyDuringWorldCreate": true
+    },
+    {
+      "category": "worldgen",
+      "code": "realisticRiversAmount",
+      "dataType": "dropdown",
+      "values": ["file", "none", "few", "normal", "many"],
+      "names": ["file", "none", "few", "normal", "many"],
+      "default": "file",
+      "onlyDuringWorldCreate": true
+    },
+    {
+      "category": "worldgen",
+      "code": "realisticRiversVolcanoes",
+      "dataType": "dropdown",
+      "values": ["file", "none", "few", "normal", "many"],
+      "names": ["file", "none", "few", "normal", "many"],
+      "default": "file",
+      "onlyDuringWorldCreate": true
+    }
+  ]
+}

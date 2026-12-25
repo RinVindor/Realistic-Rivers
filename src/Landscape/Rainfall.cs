@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Concurrent;
-using System.Threading;
 using RealisticRivers.Core;
 
 namespace RealisticRivers.Landscape
@@ -116,6 +115,11 @@ namespace RealisticRivers.Landscape
         private readonly ConcurrentDictionary<long, Retried<Ground[]>> grounds = new ConcurrentDictionary<long, Retried<Ground[]>>();
         private readonly ConcurrentDictionary<long, Retried<float[]>> rains = new ConcurrentDictionary<long, Retried<float[]>>();
 
+        /// <summary><see cref="BuildGround"/> and <see cref="BuildRain"/>, made once: naming the method makes a new object each time.</summary>
+        private readonly Func<int, int, Ground> buildGround;
+
+        private readonly Func<int, int, float> buildRain;
+
         /// <param name="plates">The world's plates, for where the ranges stand.</param>
         /// <param name="continents">The land and sea made from them.</param>
         /// <param name="seed">World seed: sets the prevailing wind.</param>
@@ -127,6 +131,8 @@ namespace RealisticRivers.Landscape
             this.continents = continents ?? throw new ArgumentNullException(nameof(continents));
             this.seed = seed;
             this.rainScale = Math.Max(0, rainScale);
+            buildGround = BuildGround;
+            buildRain = BuildRain;
             double dryWorld = Math.Clamp((landcover - PlentyOfSea) / (1 - PlentyOfSea), 0, 1);
             inlandMoisture = InlandMoisture + (AllLandMoisture - InlandMoisture) * dryWorld;
             seaStep = 1 - Math.Exp(-Cell / SeaRecharge);
@@ -201,12 +207,12 @@ namespace RealisticRivers.Landscape
 
         private float RainPoint(int cellX, int cellZ)
         {
-            return Lookup(rains, cellX, cellZ, BuildRain);
+            return Lookup(rains, cellX, cellZ, buildRain);
         }
 
         private Ground GroundPoint(int cellX, int cellZ)
         {
-            return Lookup(grounds, cellX, cellZ, BuildGround);
+            return Lookup(grounds, cellX, cellZ, buildGround);
         }
 
         /// <summary>One point of a lattice kept in squares of <see cref="ChunkSide"/> points, each square built once when first read.</summary>
@@ -214,23 +220,28 @@ namespace RealisticRivers.Landscape
         {
             int squareX = cellX >> 4;
             int squareZ = cellZ >> 4;
-            long key = ((long)squareX << 32) | (uint)squareZ;
+            long key = CellKey.Of(squareX, squareZ);
             if (!squares.TryGetValue(key, out Retried<T[]> square))
             {
-                square = squares.GetOrAdd(key, _ => new Retried<T[]>(
-                    () =>
-                    {
-                        var points = new T[ChunkSide * ChunkSide];
-                        for (int i = 0; i < points.Length; i++)
-                        {
-                            points[i] = build(squareX * ChunkSide + i % ChunkSide, squareZ * ChunkSide + i / ChunkSide);
-                        }
-
-                        return points;
-                    }));
+                square = squares.GetOrAdd(key, NewSquare(squareX, squareZ, build));
             }
 
             return square.Value[(cellZ - squareZ * ChunkSide) * ChunkSide + (cellX - squareX * ChunkSide)];
+        }
+
+        /// <summary>Apart from <see cref="Lookup"/>, which runs millions of times and makes nothing when the square is there.</summary>
+        private static Retried<T[]> NewSquare<T>(int squareX, int squareZ, Func<int, int, T> build)
+        {
+            return new Retried<T[]>(() =>
+            {
+                var points = new T[ChunkSide * ChunkSide];
+                for (int i = 0; i < points.Length; i++)
+                {
+                    points[i] = build(squareX * ChunkSide + i % ChunkSide, squareZ * ChunkSide + i / ChunkSide);
+                }
+
+                return points;
+            });
         }
 
         private Ground BuildGround(int cellX, int cellZ)

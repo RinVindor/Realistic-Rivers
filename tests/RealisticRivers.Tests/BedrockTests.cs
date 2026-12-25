@@ -124,7 +124,7 @@ namespace RealisticRivers.Tests
         {
             // Values from 0.9.21's land, before rock hardness came from the plates: older own-land worlds must keep it.
             static bool[] NoSea(double originX, double originZ, int step, int size) => new bool[size * size];
-            var world = new LandscapeWorld(99, 1, NoSea, pace: 3, dryLand: true, valleys: true);
+            var world = new LandscapeWorld(99, 1, NoSea, new LandOptions { Pace = 3, OceanCoasts = true, ValleyFloors = true });
             Assert.Equal(Golden0, world.Shaped(1000, -2000).Ground);
             Assert.Equal(Golden1, world.Shaped(5210.5, 3077.25).Ground);
         }

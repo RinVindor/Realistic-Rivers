@@ -74,6 +74,18 @@ namespace RealisticRivers
         /// </summary>
         public bool OpenMismatchedWorlds { get; set; }
 
+        /// <summary>
+        /// Most disk space, in megabytes, the simulated land kept for all worlds together may take. When a world is opened,
+        /// the land of the worlds not opened for longest is cleared beyond it; it is built again if they are opened.
+        /// </summary>
+        public int LandCacheLimitMB { get; set; } = 500;
+
+        /// <summary>
+        /// Lights the lava on cave floors in one pass for each chunk column, where the game takes up to seconds (see
+        /// <see cref="Gen.CaveLavaLightSystem"/>). For worlds with and without the mod's own terrain; not locked into the world.
+        /// </summary>
+        public bool FastLavaLight { get; set; } = true;
+
         /// <summary>Planned 16 km tiles kept in memory.</summary>
         public int TileCacheSize { get; set; } = 12;
 
@@ -135,6 +147,7 @@ namespace RealisticRivers
             ErosionStrength = System.Math.Clamp(ErosionStrength, 0, 5);
             ErosionMaxCutDepth = System.Math.Clamp(ErosionMaxCutDepth, 0, 200);
             PlannerThreads = System.Math.Clamp(PlannerThreads, 0, 64);
+            LandCacheLimitMB = System.Math.Clamp(LandCacheLimitMB, 0, 1000000);
             TileCacheSize = System.Math.Clamp(TileCacheSize, 4, 400);
             MapMinRiverKm2 = System.Math.Clamp(MapMinRiverKm2, 0.01, 10000);
             DetailMapSizeKm = System.Math.Clamp(DetailMapSizeKm, 1, 32);

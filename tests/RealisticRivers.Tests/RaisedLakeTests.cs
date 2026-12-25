@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using RealisticRivers.Core;
 using RealisticRivers.Landscape;
@@ -100,6 +101,53 @@ namespace RealisticRivers.Tests
             Assert.Equal(heights, again);
         }
     
+        [Fact]
+        public void RoundLakesKeepTheirMiddleAndLoseTheirCorners()
+        {
+            const int n = 64;
+            const int side = 24;
+            const int first = 20;
+            var basin = new List<int>();
+            var inBasin = new int[n * n];
+            for (int z = first; z < first + side; z++)
+            {
+                for (int x = first; x < first + side; x++)
+                {
+                    basin.Add(z * n + x);
+                    inBasin[z * n + x] = 1;
+                }
+            }
+
+            // On open ground the corners are left standing and the middle is dug in full, whatever the noise does.
+            var heights = new float[n * n];
+            var edge = new Lakes.Edge(4242, 0, 0);
+            float[] share = edge.Shallows(n, basin, heights, 10, inBasin, 1);
+            foreach (int corner in new[] { 0, side - 1, side * (side - 1), side * side - 1 })
+            {
+                Assert.InRange(share[corner], 0, 0.35);
+            }
+
+            Assert.Equal(1, share[side / 2 * side + side / 2], 3);
+
+            // Between banks that hold the water the shore follows the land, so everything is dug.
+            for (int i = 0; i < heights.Length; i++)
+            {
+                heights[i] = inBasin[i] == 1 ? 0 : 20;
+            }
+
+            Assert.All(edge.Shallows(n, basin, heights, 10, inBasin, 1), s => Assert.Equal(1, s, 3));
+        }
+
+        [Fact]
+        public void WorldsLockedEarlierKeepTheirLakes()
+        {
+            var old = new RealisticRivers.Planner.WorldRiverSettings { Version = 64 };
+            RealisticRivers.Planner.WorldRiverSettings.Migrate(old);
+            Assert.False(old.RoundLakes);
+            Assert.True(old.FullerRivers);
+            Assert.True(new RealisticRivers.Planner.WorldRiverSettings().RoundLakes);
+        }
+
         [Fact]
         public void DeepLakesAreDeeperForAboutTheSameShore()
         {

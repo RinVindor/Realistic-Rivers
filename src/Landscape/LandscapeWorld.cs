@@ -18,7 +18,7 @@ namespace RealisticRivers.Landscape
     /// procedural modeling", Computer Graphics Forum 35(2). All numbers here are tuned on offline previews, not taken
     /// from a source.
     /// </remarks>
-    public sealed class LandscapeWorld
+    public sealed partial class LandscapeWorld
     {
         /// <summary>Side of a wide-layer cell, in blocks.</summary>
         public const int WideCell = 384;
@@ -31,6 +31,24 @@ namespace RealisticRivers.Landscape
 
         /// <summary>Wide-layer cells over which neighbouring windows' heights blend, centred on the boundary between them.</summary>
         public const int WideBlend = 24;
+
+        /// <summary>
+        /// Side of a cell of the coarse layer under the wide one, in blocks (see <see cref="Regional"/>). Cells half this
+        /// size made neighbouring windows agree no better and took five times as long.
+        /// </summary>
+        public const int RegionCell = 4096;
+
+        /// <summary>Coarse cells each square of the coarse layer owns along a side (262,144 blocks).</summary>
+        public const int RegionCore = 64;
+
+        /// <summary>Extra coarse cells simulated around a square's own area.</summary>
+        public const int RegionHalo = 16;
+
+        /// <summary>Coarse cells over which neighbouring squares' heights blend.</summary>
+        public const int RegionBlend = 8;
+
+        /// <summary>Steps a wide window runs from the coarse layer's land, which is already near its balance.</summary>
+        public const int RegionalSteps = 200;
 
         /// <summary>Side of a tile-layer cell, in blocks.</summary>
         public const int TileCell = 64;
@@ -109,6 +127,9 @@ namespace RealisticRivers.Landscape
 
         private const int TileCapacity = 48;
 
+        /// <summary>Squares of the coarse layer kept in memory: those around one place.</summary>
+        private const int RegionCapacity = 9;
+
         private readonly int seed;
         private readonly int pace;
         private readonly int widePace;
@@ -117,6 +138,7 @@ namespace RealisticRivers.Landscape
         private readonly SeaMask seaMask;
         private readonly ConcurrentDictionary<long, Retried<Grid>> windows = new ConcurrentDictionary<long, Retried<Grid>>();
         private readonly ConcurrentDictionary<long, Retried<Grid>> tiles = new ConcurrentDictionary<long, Retried<Grid>>();
+        private readonly ConcurrentDictionary<long, Retried<Grid>> regions = new ConcurrentDictionary<long, Retried<Grid>>();
         private long gridsLoaded;
         private long windowsBuilt;
         private long tilesBuilt;
@@ -126,23 +148,7 @@ namespace RealisticRivers.Landscape
         /// <param name="seed">World seed.</param>
         /// <param name="landformScale">The world's landform scale setting: plates and ranges grow wider with it.</param>
         /// <param name="seaMask">Where the open sea is; must be safe to call from several threads.</param>
-        /// <param name="dryLand">
-        /// Tiles keep land the tile's own (finer) sea map calls land at least <see cref="DryLandFloor"/> above sea level,
-        /// where the wide layer's coarser sea map put sea there: without this, such places stay below sea level and come
-        /// out as shallow water with straight edges. False gives the land of worlds made before 0.9.8.
-        /// </param>
-        /// <param name="pace">
-        /// Simulated time per tile step, as a multiple of the original step: tiles run this many times fewer steps, each
-        /// this many times longer. The implicit stream power update is stable at any step length and has the same balance
-        /// of rising and wearing, and tiles only add detail finer than about 1 km to the wide layer, so the land stays
-        /// within a few blocks of the step-by-step result. The wide layer has its own pace (<paramref name="widePace"/>):
-        /// its larger valleys are still growing when it stops, so longer steps there leave them a little shallower. 1
-        /// gives the land of worlds made before 0.9.8.
-        /// </param>
-        /// <param name="valleys">
-        /// Tile land gets valley floors and side slopes shaped by distance to its streams (see <see cref="ValleyNetwork"/>).
-        /// False gives the land of worlds made before 0.9.14.
-        /// </param>
+        /// <param name="options">What the land is made of, or null for the oldest worlds' land.</param>
         /// <param name="continents">
         /// The sea from the plates, on worlds that use it (see <see cref="Continents"/>): the land then rises at its
         /// rate, slower deep inside continents (<see cref="Continents.UpliftShareAt"/>). Null gives the plates' rate everywhere, as on worlds made before 0.9.21.
@@ -156,42 +162,11 @@ namespace RealisticRivers.Landscape
         /// mountains, and below sea level where they reach the sea, which floods those valleys as fjords. Null gives the
         /// land of worlds made before 0.9.23: no glaciers.
         /// </param>
-        /// <param name="sediment">
-        /// Rivers lay down the sediment they carry out of the mountains (see <see cref="Landscape.Sediment"/>): alluvial
-        /// fans where streams leave their ranges, valley floors filled flat with alluvium in the lowlands, and terraces
-        /// where rivers have cut back down into their fill. False gives the land of worlds made before 0.9.25.
-        /// </param>
-        /// <param name="lakes">
-        /// Tiles keep lakes above sea level (see <see cref="Landscape.Lakes"/>): basins behind sills in the valleys, many
-        /// and deep where the ice-age glaciers were, a few in lake districts elsewhere, and a lake's surface is level to
-        /// its shores. False gives the land of worlds made before 0.9.27: every hollow silted up.
-        /// </param>
-        /// <param name="widePace">
-        /// As <paramref name="pace"/>, for the wide windows: they run this many times fewer, longer steps. Their ranges,
-        /// valleys and rivers stay where they were, and the land stays within a few blocks of the step-by-step result
-        /// (offline previews over 60 km: 1.5 to 2.5 blocks apart on average, the middle of the land and the peaks a
-        /// block or two higher, as the larger valleys are still a little shallower when the run stops); a window builds
-        /// in about a quarter of the time at 6. 1 gives the land of worlds made before 0.9.28.
-        /// </param>
-        /// <param name="deepLakes">
-        /// With <paramref name="lakes"/>, basins are dug deeper (see <see cref="Landscape.Lakes.DeepGain"/>), so lakes stand
-        /// deep in their middles instead of a few blocks.
-        /// </param>
-        /// <param name="glacialForms">
-        /// With <paramref name="glaciers"/>, tiles get the smaller landforms the glaciers left (see
-        /// <see cref="GlacialLandforms"/>): cirques with tarns, hanging valleys and moraines; and they keep the ice's
-        /// thickness (<see cref="IceAt"/>) for the drumlins and eskers laid on top (see <see cref="GlacialDeposits"/>).
-        /// False gives the land of worlds made before 0.9.35.
-        /// </param>
-        /// <param name="lakeBowls">
-        /// With <paramref name="lakes"/>, basins too deep for the room above the sea keep a sloping bed (see
-        /// <see cref="Landscape.Lakes.BowlKnee"/>) instead of a flat floor just above sea level.
-        /// </param>
         /// <param name="aridity">
         /// How dry the land is (see <see cref="Landscape.Aridity"/>), or null for land shaped as if moist everywhere, as on
         /// worlds made before 0.9.42. On dry land less of the rain reaches the streams, so they wear the land more slowly
         /// and plateaus and escarpments stand; its rivers lay steeper, thicker fans; its valleys are narrow and steep-sided
-        /// (canyons rather than floodplains); lakes that fill and spill are rare; and with <paramref name="lakes"/>, its
+        /// (canyons rather than floodplains); lakes that fill and spill are rare; and with <see cref="LandOptions.Lakes"/>, its
         /// basins close (see <see cref="Basins"/>): their rivers end in salt lakes or on dry playas.
         /// </param>
         /// <param name="scarps">
@@ -199,30 +174,29 @@ namespace RealisticRivers.Landscape
         /// streams settle and drawn into steep faces as positions are read. Null gives the land of worlds made before
         /// 0.9.48: none.
         /// </param>
-        /// <param name="confinedHangs">
-        /// With <paramref name="glacialForms"/>, hanging valleys stay inside the ridges around them (see
-        /// <see cref="GlacialLandforms.Shape"/>). False gives the land of worlds made before 0.9.49.
-        /// </param>
-        public LandscapeWorld(int seed, double landformScale, SeaMask seaMask, int pace = 1, bool dryLand = false, bool valleys = false, Continents continents = null, Bedrock bedrock = null, Glaciers glaciers = null, bool sediment = false, bool lakes = false, int widePace = 1, bool deepLakes = false, bool lakeBowls = false, bool glacialForms = false, Aridity aridity = null, Scarps scarps = null, bool confinedHangs = false)
+        public LandscapeWorld(int seed, double landformScale, SeaMask seaMask, LandOptions options = null, Continents continents = null, Bedrock bedrock = null, Glaciers glaciers = null, Aridity aridity = null, Scarps scarps = null)
         {
-            ConfinedHangs = confinedHangs;
-            Scarps = scarps;
-            Aridity = aridity;
-            GlacialForms = glaciers != null && glacialForms;
-            Lakes = lakes;
-            DeepLakes = lakes && deepLakes;
-            LakeBowls = lakes && lakeBowls;
-            this.widePace = Math.Max(1, widePace);
-            Sediment = sediment;
-            Glaciers = glaciers;
+            options ??= new LandOptions();
+            this.seed = seed;
+            this.seaMask = seaMask;
             this.continents = continents;
             Bedrock = bedrock;
-            this.seed = seed;
-            Valleys = valleys;
-            this.pace = Math.Max(1, pace);
-            DryLand = dryLand;
-            plates = new Plates(seed, landformScale);
-            this.seaMask = seaMask;
+            Glaciers = glaciers;
+            Aridity = aridity;
+            Scarps = scarps;
+            pace = Math.Max(1, options.Pace);
+            widePace = Math.Max(1, options.WidePace);
+            DryLand = options.OceanCoasts;
+            Valleys = options.ValleyFloors;
+            Sediment = options.Sediment;
+            GlacialForms = glaciers != null && options.GlacialForms;
+            ConfinedHangs = options.ConfinedHangs;
+            Lakes = options.Lakes;
+            DeepLakes = Lakes && options.DeepWater;
+            LakeBowls = Lakes && options.LakeBowls;
+            RoundLakes = Lakes && options.RoundLakes;
+            Regional = options.Regional;
+            plates = new Plates(seed, landformScale, options.Regional);
         }
 
         /// <summary>
@@ -255,6 +229,12 @@ namespace RealisticRivers.Landscape
         /// <summary>Whether hanging valleys stay inside the ridges around them (see the constructor).</summary>
         public bool ConfinedHangs { get; }
 
+        /// <summary>Whether windows start from one coarse layer of the whole region (see the constructor).</summary>
+        public bool Regional { get; }
+
+        /// <summary>Whether lakes shallow out towards open edges (see the constructor).</summary>
+        public bool RoundLakes { get; }
+
         /// <summary>How dry the land is, or null where it is shaped as if moist everywhere (see the constructor).</summary>
         public Aridity Aridity { get; }
 
@@ -267,7 +247,7 @@ namespace RealisticRivers.Landscape
         /// <summary>Whether lake basins are dug deeper (see the constructor).</summary>
         public bool DeepLakes { get; }
 
-        /// <summary>Whether deep basins keep a sloping bed (see the constructor's lakeBowls).</summary>
+        /// <summary>Whether deep basins keep a sloping bed (see <see cref="LandOptions.LakeBowls"/>).</summary>
         public bool LakeBowls { get; }
 
         /// <summary>Whether tiles keep lakes above sea level (see the constructor).</summary>
@@ -848,15 +828,27 @@ namespace RealisticRivers.Landscape
 
         private static bool Ready(ConcurrentDictionary<long, Retried<Grid>> cache, int gx, int gz)
         {
-            return cache.TryGetValue(((long)gx << 32) | (uint)gz, out Retried<Grid> entry) && entry.IsReady;
+            return cache.TryGetValue(CellKey.Of(gx, gz), out Retried<Grid> entry) && entry.IsReady;
         }
 
         private Grid WindowAt(int wx, int wz)
+        {
+            return windows.TryGetValue(CellKey.Of(wx, wz), out Retried<Grid> entry) ? entry.Value : MakeWindow(wx, wz);
+        }
+
+        /// <summary>Apart from <see cref="WindowAt"/>, which runs millions of times and makes nothing when the window is there.</summary>
+        private Grid MakeWindow(int wx, int wz)
         {
             return Get(windows, wx, wz, WindowCapacity, () => LoadOrBuild("w", wx, wz, WideCore + 2 * WideHalo, () => BuildWindow(wx, wz)));
         }
 
         private Grid TileAt(int tx, int tz)
+        {
+            return tiles.TryGetValue(CellKey.Of(tx, tz), out Retried<Grid> entry) ? entry.Value : MakeTile(tx, tz);
+        }
+
+        /// <summary>Apart from <see cref="TileAt"/>, for the same reason as <see cref="MakeWindow"/>.</summary>
+        private Grid MakeTile(int tx, int tz)
         {
             return Get(tiles, tx, tz, TileCapacity, () => LoadOrBuild("t", tx, tz, TileCore + 2 * TileHalo, () => BuildTile(tx, tz)));
         }
@@ -952,7 +944,7 @@ namespace RealisticRivers.Landscape
 
         private static Grid Get(ConcurrentDictionary<long, Retried<Grid>> cache, int gx, int gz, int capacity, Func<Grid> build)
         {
-            long key = ((long)gx << 32) | (uint)gz;
+            long key = CellKey.Of(gx, gz);
             if (!cache.TryGetValue(key, out Retried<Grid> entry))
             {
                 if (cache.Count >= capacity)
@@ -972,469 +964,10 @@ namespace RealisticRivers.Landscape
                     }
                 }
 
-                entry = cache.GetOrAdd(key, _ => new Retried<Grid>(build));
+                entry = cache.GetOrAdd(key, new Retried<Grid>(build));
             }
 
             return entry.Value;
-        }
-
-        /// <summary>A wide window's simulation as it starts: sea, uplift, rock, ice line, starting heights and pinned edges.</summary>
-        private LandscapeSimulation WindowStart(int n, double originX, double originZ)
-        {
-            var sim = new LandscapeSimulation(n, n, WideCell);
-            bool[] sea = seaMask(originX, originZ, WideCell, n);
-            sim.IceLine = Glaciers == null ? null : new float[n * n];
-            sim.LowestBed = LowestBeds(n, originX, originZ, WideCell);
-            sim.Runoff = Aridity == null ? null : new float[n * n];
-
-            // Every corner's start is its own, so rows are set up side by side.
-            BackgroundWork.For(0, n, z =>
-            {
-                for (int x = 0; x < n; x++)
-                {
-                    int i = z * n + x;
-                    double bx = originX + x * WideCell;
-                    double bz = originZ + z * WideCell;
-                    sim.IsSea[i] = sea[i];
-                    sim.Uplift[i] = (float)(UpliftPerStep * plates.UpliftAt(bx, bz) * (continents?.UpliftShareAt(bx, bz) ?? 1));
-                    sim.Erodibility[i] = Erodibility(bx, bz, false);
-                    if (sim.IceLine != null)
-                    {
-                        sim.IceLine[i] = Glaciers.IceLineAt(bx, bz);
-                    }
-
-                    if (sim.Runoff != null)
-                    {
-                        sim.Runoff[i] = Aridity.RunoffAt(bx, bz);
-                    }
-
-                    double rough = ValueNoise.Sample(seed + 5, bx, bz, WideCell * 4) + 0.5 * ValueNoise.Sample(seed + 8, bx, bz, WideCell * 1.7);
-                    // Inland, where the land rises slowly, the start is lower too: the little wear there would leave it standing.
-                    sim.Heights[i] = sim.IsSea[i] ? SeaFloor : (float)(2 + 40 * rough * (continents?.UpliftShareAt(bx, bz) ?? 1));
-                    if (!sim.IsSea[i] && (x == 0 || z == 0 || x == n - 1 || z == n - 1))
-                    {
-                        // Water leaves the window at its edges as if a lowland lay beyond; the halo keeps that out of the owned area.
-                        sim.Pinned[i] = true;
-                        sim.Heights[i] = 5;
-                    }
-                }
-            });
-
-            return sim;
-        }
-
-        /// <summary>
-        /// The lowest beds glaciers may cut on a grid's corners (see <see cref="Landscape.Glaciers.LowestBedAt"/>), or null
-        /// where they may cut to the sea floor everywhere.
-        /// </summary>
-        private float[] LowestBeds(int n, double originX, double originZ, int cell)
-        {
-            if (Glaciers == null || !Glaciers.SpareLowland || continents == null)
-            {
-                return null;
-            }
-
-            var beds = new float[n * n];
-            BackgroundWork.For(0, n, z =>
-            {
-                for (int x = 0; x < n; x++)
-                {
-                    beds[z * n + x] = Landscape.Glaciers.LowestBedAt(continents.InlandDistanceAt(originX + x * cell, originZ + z * cell));
-                }
-            });
-
-            return beds;
-        }
-
-        private Grid BuildWindow(int wx, int wz)
-        {
-            var clock = System.Diagnostics.Stopwatch.StartNew();
-            int n = WideCore + 2 * WideHalo;
-            double originX = ((double)wx * WideCore - WideHalo) * WideCell;
-            double originZ = ((double)wz * WideCore - WideHalo) * WideCell;
-            LandscapeSimulation sim = WindowStart(n, originX, originZ);
-            float[] uplift = (float[])sim.Uplift.Clone();
-            Run(sim, WideSteps, WideDiffusion, 0.05, widePace);
-            float[] fjords = null;
-            if (Glaciers != null)
-            {
-                fjords = new float[n * n];
-                for (int i = 0; i < fjords.Length; i++)
-                {
-                    fjords[i] = !sim.IsSea[i] && sim.Heights[i] < -FjordDepth ? 1 : 0;
-                }
-            }
-
-            float[] alluvium = null;
-            if (Sediment)
-            {
-                // Rivers grade to the sea's surface in fjords as at the sea.
-                var water = new bool[n * n];
-                for (int i = 0; i < water.Length; i++)
-                {
-                    water[i] = sim.IsSea[i] || (fjords != null && fjords[i] > 0);
-                }
-
-                alluvium = Landscape.Sediment.Deposit(n, n, WideCell, sim.Heights, uplift, water, sim.Pinned, Incision, Aridity == null ? null : DrynessGrid(n, originX, originZ, WideCell));
-            }
-
-            Interlocked.Increment(ref windowsBuilt);
-            Interlocked.Add(ref windowMilliseconds, clock.ElapsedMilliseconds);
-            return new Grid(n, originX, originZ, sim.Heights, null, seed, fjords, alluvium);
-        }
-
-        private Grid BuildTile(int tx, int tz)
-        {
-            var clock = System.Diagnostics.Stopwatch.StartNew();
-            int n = TileCore + 2 * TileHalo;
-            double originX = ((double)tx * TileCore - TileHalo) * TileCell;
-            double originZ = ((double)tz * TileCore - TileHalo) * TileCell;
-            var wide = new float[n * n];
-            var fjord = new bool[n * n];
-            float[] alluvium = Sediment ? new float[n * n] : null;
-            var sim = new LandscapeSimulation(n, n, TileCell);
-            bool[] sea = seaMask(originX, originZ, TileCell, n);
-            sim.IceLine = Glaciers == null ? null : new float[n * n];
-            sim.LowestBed = LowestBeds(n, originX, originZ, TileCell);
-            float[] dryness = Aridity == null ? null : DrynessGrid(n, originX, originZ, TileCell);
-            if (dryness != null)
-            {
-                sim.Runoff = new float[n * n];
-                for (int i = 0; i < dryness.Length; i++)
-                {
-                    sim.Runoff[i] = Landscape.Aridity.RunoffShare(dryness[i]);
-                }
-            }
-
-            // Each corner reads only its own place, so rows are read side by side (here and below).
-            BackgroundWork.For(0, n, z =>
-            {
-                for (int x = 0; x < n; x++)
-                {
-                    int i = z * n + x;
-                    double bx = originX + x * TileCell;
-                    double bz = originZ + z * TileCell;
-                    wide[i] = (float)WideAt(bx, bz);
-                    if (alluvium != null && !sea[i])
-                    {
-                        alluvium[i] = (float)WideAlluviumAt(bx, bz);
-                    }
-                    // The wide layer's glaciers carved this below sea level: the tile keeps the fjord's floor as the wide
-                    // layer made it, and streams run into it as into the sea.
-                    double fjordShare = Glaciers == null || sea[i] ? 0 : WideFjordAt(bx, bz);
-                    fjord[i] = wide[i] < 0 && fjordShare > 0;
-                    sim.IsSea[i] = sea[i];
-                    sim.Uplift[i] = (float)(UpliftPerStep * plates.UpliftAt(bx, bz) * (continents?.UpliftShareAt(bx, bz) ?? 1));
-                    sim.Erodibility[i] = Erodibility(bx, bz, true);
-                    if (sim.IceLine != null)
-                    {
-                        sim.IceLine[i] = Glaciers.IceLineAt(bx, bz);
-                    }
-                    if (DryLand && !sea[i] && !fjord[i])
-                    {
-                        wide[i] = Math.Max(wide[i], DryLandFloor);
-                    }
-                }
-            });
-
-            BackgroundWork.For(0, n, z =>
-            {
-                for (int x = 0; x < n; x++)
-                {
-                    int i = z * n + x;
-                    double bx = originX + x * TileCell;
-                    double bz = originZ + z * TileCell;
-
-                    // Rough the start more on steep wide-layer slopes, so faces break into gullies instead of staying smooth planes.
-                    double gx = wide[z * n + Math.Min(n - 1, x + 1)] - wide[z * n + Math.Max(0, x - 1)];
-                    double gz = wide[Math.Min(n - 1, z + 1) * n + x] - wide[Math.Max(0, z - 1) * n + x];
-                    double slope = Math.Sqrt(gx * gx + gz * gz) * WideCell / (2.0 * TileCell);
-                    double rough = 25 * (0.3 + Math.Min(3, slope / 10));
-                    double noise = ValueNoise.Sample(seed + 6, bx, bz, 512) - 0.5 + 0.5 * (ValueNoise.Sample(seed + 7, bx, bz, 192) - 0.5);
-                    sim.Heights[i] = sim.IsSea[i] ? SeaFloor : (float)(wide[i] + rough * noise);
-                    if (fjord[i])
-                    {
-                        sim.Pinned[i] = true;
-                        sim.Heights[i] = wide[i];
-                    }
-                    else if (!sim.IsSea[i] && (x == 0 || z == 0 || x == n - 1 || z == n - 1))
-                    {
-                        sim.Pinned[i] = true;
-                        sim.Heights[i] = wide[i];
-                    }
-                }
-            });
-
-            Run(sim, TileSteps, TileDiffusion, 0.05, pace);
-            float[] ice = sim.Ice;
-
-            // The tile's own glaciers carve too: valleys they filled with ice may end below sea level (see below).
-            bool[] iced = Glaciers == null ? null : new bool[n * n];
-            for (int i = 0; iced != null && i < n * n; i++)
-            {
-                iced[i] = sim.Ice[i] > 0;
-            }
-
-            // Keep the wide layer's shape and take only the finer detail from the tile run, so tiles agree with each other.
-            float[] coarse = BoxBlur(sim.Heights, n, DetailCells);
-            for (int i = 0; i < n * n; i++)
-            {
-                if (!sim.IsSea[i] && !fjord[i])
-                {
-                    // Sediment lies smooth: fans and filled valley floors keep little of the hills' detail.
-                    float detail = sim.Heights[i] - coarse[i];
-                    if (alluvium != null && alluvium[i] > 0)
-                    {
-                        detail *= (float)(1 - SedimentSmoothing * Math.Min(1, alluvium[i] / SmoothDepth));
-                    }
-
-                    sim.Heights[i] = wide[i] + detail;
-                }
-            }
-
-            // Scarps rise before the settling steps, so the tile's streams cut down through them.
-            bool[] scarped = null;
-            if (Scarps != null)
-            {
-                var water = new bool[n * n];
-                var outlet = new bool[n * n];
-                for (int i = 0; i < water.Length; i++)
-                {
-                    water[i] = sim.IsSea[i] || fjord[i];
-                    outlet[i] = sim.IsSea[i] || sim.Pinned[i];
-                }
-
-                scarped = Scarps.Raise(n, originX, originZ, TileCell, sim.Heights, outlet, water, sim.Erodibility);
-            }
-
-            Array.Clear(sim.Uplift);
-            float[] iceLine = sim.IceLine;
-            sim.IceLine = null;
-
-            // Fjords are held through the settling steps, or they would silt up like lakes to their lowest rim.
-            float[] fjords = Glaciers == null ? null : Drown(sim, n, fjord, iced);
-            Run(sim, SettleSteps, TileDiffusion, 0.3, pace);
-            for (int i = 0; fjords != null && i < n * n; i++)
-            {
-                if (!sim.IsSea[i])
-                {
-                    sim.Heights[i] = fjords[i] > 0 ? Math.Max(sim.Heights[i], SeaFloor) : Math.Max(sim.Heights[i], 0);
-                }
-            }
-
-            float[] filled = sim.Filled;
-            float[] forms = null;
-            float[] basins = null;
-            float[] basinFloors = null;
-            if (GlacialForms)
-            {
-                // Cirques, hanging valleys and moraines, only where no neighbouring tile blends in, so each is whole.
-                var outlet = new bool[n * n];
-                for (int i = 0; i < outlet.Length; i++)
-                {
-                    outlet[i] = sim.IsSea[i] || sim.Pinned[i];
-                }
-
-                int margin = TileBlend / 2;
-                forms = GlacialLandforms.Shape(n, originX, originZ, TileCell, sim.Heights, outlet, iceLine, ice, seed, TileHalo + margin, TileHalo + TileCore - margin, scarped, ConfinedHangs);
-                FlowRouting.Route(n, n, sim.Heights, outlet, false, null, out filled, out _, out _);
-            }
-
-            if (Lakes)
-            {
-                // Basins dug behind sills hold lakes; only where no neighbouring tile blends in, so each lake is whole.
-                var outlet = new bool[n * n];
-                for (int i = 0; i < outlet.Length; i++)
-                {
-                    outlet[i] = sim.IsSea[i] || sim.Pinned[i];
-                }
-
-                int margin = TileBlend / 2;
-                Landscape.Lakes.Dig(n, originX, originZ, TileCell, sim.Heights, outlet, Glaciers != null ? ice : null, seed, TileHalo + margin, TileHalo + TileCore - margin, DeepLakes ? Landscape.Lakes.DeepGain : 1, LakeBowls, dryness, scarped);
-                float[] levels = null;
-                if (ClosedBasins)
-                {
-                    // Dry land's closed basins: their water (if any) stands below the sill, so it never flows out.
-                    basins = Landscape.Basins.Close(n, originX, originZ, TileCell, sim.Heights, outlet, dryness, sim.Runoff, seed, TileHalo + margin, TileHalo + TileCore - margin, out levels, out basinFloors, scarped);
-                }
-
-                FlowRouting.Route(n, n, sim.Heights, outlet, false, null, out filled, out _, out _);
-                if (basins != null)
-                {
-                    for (int i = 0; i < filled.Length; i++)
-                    {
-                        if (basins[i] > 0)
-                        {
-                            filled[i] = Math.Max(sim.Heights[i], levels[i]);
-                        }
-                    }
-                }
-
-                for (int i = 0; scarped != null && i < filled.Length; i++)
-                {
-                    // A hollow the land kept beside a scarp's face is silted up to its rim: drawn together at the face,
-                    // its water would stand as a wall.
-                    if (scarped[i] && !sim.IsSea[i] && !sim.Pinned[i])
-                    {
-                        sim.Heights[i] = Math.Max(sim.Heights[i], filled[i]);
-                    }
-                }
-
-                if (LakeBowls)
-                {
-                    Landscape.Lakes.Bowl(n, sim.Heights, filled, LakeDepth);
-                }
-            }
-
-            Interlocked.Increment(ref tilesBuilt);
-            Interlocked.Add(ref tileMilliseconds, clock.ElapsedMilliseconds);
-            return new Grid(n, originX, originZ, sim.Heights, filled, seed, fjords, alluvium, GlacialForms ? ice : null, forms, basins, dryness, basinFloors);
-        }
-
-        /// <summary>How dry the land is at each corner of a square grid (see <see cref="Landscape.Aridity"/>), or null without <see cref="Aridity"/>.</summary>
-        private float[] DrynessGrid(int n, double originX, double originZ, int cell)
-        {
-            if (Aridity == null)
-            {
-                return null;
-            }
-
-            var result = new float[n * n];
-            BackgroundWork.For(0, n, z =>
-            {
-                for (int x = 0; x < n; x++)
-                {
-                    result[z * n + x] = (float)Aridity.DrynessAt(originX + (double)x * cell, originZ + (double)z * cell);
-                }
-            });
-
-            return result;
-        }
-
-        /// <summary>
-        /// Floods a tile's glacial valleys: land below sea level that the wide layer made fjord, or that lay under the
-        /// tile's ice and ended below sea level, and that the sea reaches through such land, is fjord. All other land
-        /// is to be kept at or above sea level, as the dry land of every own-terrain world is read anyway (land the
-        /// tile's detail left a little below sea level beside a fjord would otherwise read as part of it). Fjord corners
-        /// are pinned: their floor is held as it is.
-        /// </summary>
-        /// <returns>1 at fjord corners, else 0.</returns>
-        private static float[] Drown(LandscapeSimulation sim, int n, bool[] fjord, bool[] iced)
-        {
-            var result = new float[n * n];
-            var queue = new System.Collections.Generic.Queue<int>();
-            bool Candidate(int i) => !sim.IsSea[i] && (fjord[i] || (iced[i] && sim.Heights[i] < -FjordDepth && (sim.LowestBed == null || sim.LowestBed[i] < -FjordDepth)));
-            for (int i = 0; i < n * n; i++)
-            {
-                if (sim.IsSea[i] || (fjord[i] && sim.Heights[i] < 0))
-                {
-                    queue.Enqueue(i);
-                    result[i] = sim.IsSea[i] ? 0 : 1;
-                }
-            }
-
-            var seen = new bool[n * n];
-            foreach (int i in queue)
-            {
-                seen[i] = true;
-            }
-
-            while (queue.Count > 0)
-            {
-                int i = queue.Dequeue();
-                int x = i % n;
-                int z = i / n;
-                for (int d = 0; d < 4; d++)
-                {
-                    int nx = x + (d == 0 ? 1 : d == 1 ? -1 : 0);
-                    int nz = z + (d == 2 ? 1 : d == 3 ? -1 : 0);
-                    if (nx < 0 || nz < 0 || nx >= n || nz >= n)
-                    {
-                        continue;
-                    }
-
-                    int k = nz * n + nx;
-                    if (!seen[k] && Candidate(k))
-                    {
-                        seen[k] = true;
-                        result[k] = 1;
-                        queue.Enqueue(k);
-                    }
-                }
-            }
-
-            for (int i = 0; i < n * n; i++)
-            {
-                if (result[i] > 0)
-                {
-                    sim.Pinned[i] = true;
-                    sim.Heights[i] = Math.Max(sim.Heights[i], SeaFloor);
-                }
-            }
-
-            return result;
-        }
-
-        /// <summary>Runs a simulation for the given number of original steps, at this world's pace.</summary>
-        private static void Run(LandscapeSimulation sim, int steps, double diffusion, double silting, int pace)
-        {
-            if (pace > 1)
-            {
-                for (int i = 0; i < sim.Uplift.Length; i++)
-                {
-                    sim.Uplift[i] *= pace;
-                }
-
-                silting = 1 - Math.Pow(1 - silting, pace);
-            }
-
-            sim.Run((steps + pace - 1) / pace, Incision * pace, diffusion * pace, silting, SeaFloor);
-        }
-
-        /// <summary>The rock's erodibility at a block position; <paramref name="fine"/> on grids fine enough to resolve fold bands.</summary>
-        private float Erodibility(double x, double z, bool fine)
-        {
-            if (Bedrock != null)
-            {
-                return Bedrock.ErodibilityAt(x, z, fine);
-            }
-
-            return (float)(0.6 + 0.8 * ValueNoise.Sample(seed + 77, x, z, 6000));
-        }
-
-        private static float[] BoxBlur(float[] values, int n, int radius)
-        {
-            var across = new float[values.Length];
-            var result = new float[values.Length];
-            for (int z = 0; z < n; z++)
-            {
-                for (int x = 0; x < n; x++)
-                {
-                    double sum = 0;
-                    for (int d = -radius; d <= radius; d++)
-                    {
-                        sum += values[z * n + Math.Clamp(x + d, 0, n - 1)];
-                    }
-
-                    across[z * n + x] = (float)(sum / (2 * radius + 1));
-                }
-            }
-
-            for (int z = 0; z < n; z++)
-            {
-                for (int x = 0; x < n; x++)
-                {
-                    double sum = 0;
-                    for (int d = -radius; d <= radius; d++)
-                    {
-                        sum += across[Math.Clamp(z + d, 0, n - 1) * n + x];
-                    }
-
-                    result[z * n + x] = (float)(sum / (2 * radius + 1));
-                }
-            }
-
-            return result;
         }
 
         /// <summary>Somewhere built grids are kept between sessions; both calls may come from several threads at once.</summary>
@@ -1445,137 +978,6 @@ namespace RealisticRivers.Landscape
 
             /// <summary>Saves arrays under a key; failures are the store's to report, never the caller's.</summary>
             void Save(string key, float[][] arrays);
-        }
-
-        /// <summary>One simulated square: heights (and lake surfaces) at cell corners, read with smooth interpolation.</summary>
-        private sealed class Grid
-        {
-            private readonly Retried<ValleyNetwork> valleys;
-
-            public Grid(int size, double originX, double originZ, float[] heights, float[] filled, int seed, float[] fjords = null, float[] alluvium = null, float[] ice = null, float[] forms = null, float[] basins = null, float[] dryness = null, float[] basinFloors = null)
-            {
-                Basins = basins;
-                BasinFloors = basinFloors;
-                bool[] sinks = null;
-                if (basins != null)
-                {
-                    sinks = new bool[basins.Length];
-                    for (int i = 0; i < basins.Length; i++)
-                    {
-                        sinks[i] = basins[i] >= (float)Landscape.Basins.Part.Playa;
-                    }
-                }
-
-                Ice = ice;
-                Forms = forms;
-                Fjords = fjords;
-                Alluvium = alluvium;
-                Size = size;
-                OriginX = originX;
-                OriginZ = originZ;
-                Heights = heights;
-                Filled = filled;
-                valleys = new Retried<ValleyNetwork>(() => ValleyNetwork.Build(size, TileCell, heights, filled, SeaFloor, (x, z) => Smooth(heights, x, z), originX, originZ, seed, alluvium, dryness, sinks));
-            }
-
-            /// <summary>The square's streams, traced on first use (tiles only: wide windows are never shaped).</summary>
-            public ValleyNetwork Valleys => valleys.Value;
-
-            public int Size { get; }
-
-            public double OriginX { get; }
-
-            public double OriginZ { get; }
-
-            public float[] Heights { get; }
-
-            public float[] Filled { get; }
-
-            /// <summary>
-            /// The highest lake level among the corners of the cell holding a point (corners whose filled level stands at
-            /// least <see cref="LakeDepth"/> over their ground), or negative infinity where none holds a lake.
-            /// </summary>
-            public double LakeLevel(double x, double z)
-            {
-                if (Filled == null)
-                {
-                    return double.NegativeInfinity;
-                }
-
-                x = Math.Clamp(x, 0, Size - 1.0001);
-                z = Math.Clamp(z, 0, Size - 1.0001);
-                int x0 = (int)x;
-                int z0 = (int)z;
-                double level = double.NegativeInfinity;
-                for (int dz = 0; dz <= 1; dz++)
-                {
-                    for (int dx = 0; dx <= 1; dx++)
-                    {
-                        int i = (z0 + dz) * Size + x0 + dx;
-                        if (Filled[i] > Heights[i] + LakeDepth)
-                        {
-                            level = Math.Max(level, Filled[i]);
-                        }
-                    }
-                }
-
-                return level;
-            }
-
-            /// <summary>With glacial landforms (tiles only): the ice-age ice's thickness at each corner, in simulated blocks.</summary>
-            public float[] Ice { get; }
-
-            /// <summary>With glacial landforms (tiles only): the <see cref="GlacialLandforms.Form"/> each corner is part of.</summary>
-            public float[] Forms { get; }
-
-            /// <summary>With closed basins (tiles only): the <see cref="Landscape.Basins.Part"/> each corner is.</summary>
-            public float[] Basins { get; }
-
-            /// <summary>With closed basins (tiles only): the level of the flat floor of the basin each corner lies in.</summary>
-            public float[] BasinFloors { get; }
-
-            /// <summary>With glaciers: 1 at corners that are fjord (see <see cref="ShapedWithFjords"/>), else 0.</summary>
-            public float[] Fjords { get; }
-
-            /// <summary>With sediment: thickness of the sediment rivers laid at each corner, in blocks (tiles keep the wide layer's).</summary>
-            public float[] Alluvium { get; }
-
-            public double Linear(float[] values, double x, double z)
-            {
-                x = Math.Clamp(x, 0, Size - 1.0001);
-                z = Math.Clamp(z, 0, Size - 1.0001);
-                int x0 = (int)x;
-                int z0 = (int)z;
-                double fx = x - x0;
-                double fz = z - z0;
-                double top = values[z0 * Size + x0] * (1 - fx) + values[z0 * Size + x0 + 1] * fx;
-                double bottom = values[(z0 + 1) * Size + x0] * (1 - fx) + values[(z0 + 1) * Size + x0 + 1] * fx;
-                return top * (1 - fz) + bottom * fz;
-            }
-
-            /// <summary>Catmull-Rom interpolation: no visible creases along the cell lines, unlike straight lines between corners.</summary>
-            public double Smooth(float[] values, double x, double z)
-            {
-                x = Math.Clamp(x, 1, Size - 2.0001);
-                z = Math.Clamp(z, 1, Size - 2.0001);
-                int x0 = (int)x;
-                int z0 = (int)z;
-                double fx = x - x0;
-                double fz = z - z0;
-                Span<double> rows = stackalloc double[4];
-                for (int r = 0; r < 4; r++)
-                {
-                    int row = (z0 - 1 + r) * Size;
-                    rows[r] = CatmullRom(values[row + x0 - 1], values[row + x0], values[row + x0 + 1], values[row + x0 + 2], fx);
-                }
-
-                return CatmullRom(rows[0], rows[1], rows[2], rows[3], fz);
-            }
-
-            private static double CatmullRom(double a, double b, double c, double d, double t)
-            {
-                return b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
-            }
         }
     }
 }

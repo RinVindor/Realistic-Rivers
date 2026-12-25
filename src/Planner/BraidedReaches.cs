@@ -19,7 +19,7 @@ namespace RealisticRivers.Planner
         /// <summary>Steepest valley a river braids in; steeper ones are held in rock.</summary>
         private const double MaxSlope = 0.035;
 
-        /// <summary>Bankfull over mean discharge, as for the depth of a full channel (<see cref="RiverHydraulics.BankfullDepthGain"/>).</summary>
+        /// <summary>Bankfull flow over <see cref="RiverHydraulics.Discharge"/>, as for the depth of a full channel (<see cref="RiverHydraulics.BankfullDepthGain"/>).</summary>
         private const double BankfullShare = 3;
 
         /// <summary>Points either way over which the valley's slope is measured.</summary>
@@ -28,13 +28,16 @@ namespace RealisticRivers.Planner
         /// <summary>Half the width of a braided bed, in widths of the single channel, and its bounds in blocks.</summary>
         private const double BedWidths = 2.4;
 
+        /// <summary>Least half width of a braided bed, in blocks.</summary>
         private const double MinHalfBed = 14;
 
+        /// <summary>Greatest half width of a braided bed, in blocks.</summary>
         private const double MaxHalfBed = 60;
 
         /// <summary>Ground of the valley floor may lie this far above or below the water, in blocks, where bars are laid.</summary>
         private const int FloorAbove = 4;
 
+        /// <summary>How far below the water the valley floor may lie where bars are laid, in blocks.</summary>
         private const int FloorBelow = 2;
 
         /// <summary>Points between two looks across the valley floor.</summary>
@@ -52,6 +55,7 @@ namespace RealisticRivers.Planner
         /// <summary>Size, in blocks, of the stretches of country whose rivers braid and those whose do not, and the share that do.</summary>
         private const double CountryBlocks = 2500;
 
+        /// <summary>Share of the country whose rivers may braid.</summary>
         private const double CountryShare = 0.6;
 
         /// <summary>Length of a side channel's swing across the bed, in half widths of the bed: it crosses at up to about 30 degrees.</summary>

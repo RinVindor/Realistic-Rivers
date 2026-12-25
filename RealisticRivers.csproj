@@ -68,7 +68,7 @@
       <ModIcon Include="$(OutDir)modicon.png" Condition="Exists('$(OutDir)modicon.png')" />
     </ItemGroup>
     <RemoveDir Directories="$(PackDir)" />
-    <Copy SourceFiles="$(OutDir)RealisticRivers.dll;$(OutDir)modinfo.json;@(ModIcon)" DestinationFolder="$(PackDir)" />
+    <Copy SourceFiles="$(OutDir)RealisticRivers.dll;$(OutDir)modinfo.json;$(OutDir)worldconfig.json;@(ModIcon)" DestinationFolder="$(PackDir)" />
     <Copy SourceFiles="@(ModAssets)" DestinationFiles="@(ModAssets->'$(PackDir)assets\%(RecursiveDir)%(Filename)%(Extension)')" />
     <MakeDir Directories="$(ModsDir)" />
     <Delete Files="@(OldModZips)" />

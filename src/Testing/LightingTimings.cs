@@ -172,11 +172,11 @@ namespace RealisticRivers.Testing
                 return string.Empty;
             }
 
-            var text = new StringBuilder();
+            var report = new StringBuilder();
             long total = Interlocked.Read(ref updates);
             long lava = Interlocked.Read(ref lavaLayerUpdates);
             string blocks = string.Join(", ", UpdatesByBlock.OrderByDescending(entry => entry.Value).Take(4).Select(entry => $"{BlockName(entry.Key)} {entry.Value}"));
-            text.AppendLine($"  Light updates of glowing blocks this session: {total}, {lava} of them at the cave lava layer (y {LavaLayerTop} and below){(blocks.Length > 0 ? "; most: " + blocks : "")}.");
+            report.AppendLine($"  Light updates of glowing blocks this session: {total}, {lava} of them at the cave lava layer (y {LavaLayerTop} and below){(blocks.Length > 0 ? "; most: " + blocks : "")}.");
 
             List<SlowCall> slowest;
             lock (SlowLock)
@@ -186,15 +186,15 @@ namespace RealisticRivers.Testing
 
             if (slowest.Count > 0)
             {
-                text.AppendLine($"  Slowest parts this session (chunk column, block position, geologic activity there 0-255; the game lays cave lava where it is 88 or more):");
+                report.AppendLine($"  Slowest parts this session (chunk column, block position, geologic activity there 0-255; the game lays cave lava where it is 88 or more):");
                 foreach (SlowCall call in slowest)
                 {
                     string count = call.Part == "glowing blocks" ? $", {call.Updates} updates ({call.LavaLayer} at the lava layer)" : "";
-                    text.AppendLine($"    {call.Part}: {call.Ms:0} ms at chunk {call.ChunkX}, {call.ChunkZ} (x {call.ChunkX * 32 + 16}, z {call.ChunkZ * 32 + 16}), activity {call.Activity}, top of land y {call.YMax}{count}.");
+                    report.AppendLine($"    {call.Part}: {call.Ms:0} ms at chunk {call.ChunkX}, {call.ChunkZ} (x {call.ChunkX * 32 + 16}, z {call.ChunkZ * 32 + 16}), activity {call.Activity}, top of land y {call.YMax}{count}.");
                 }
             }
 
-            return text.ToString();
+            return report.ToString();
         }
 
         private static double Ms(long start)

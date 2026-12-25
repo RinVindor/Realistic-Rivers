@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
+using RealisticRivers.Core;
 using RealisticRivers.Gen;
 using RealisticRivers.Landscape;
 using Vintagestory.API.Common;
@@ -95,7 +96,7 @@ namespace RealisticRivers.Terrain
 
         private static long Key(int chunkX, int chunkZ)
         {
-            return ((long)chunkX << 32) | (uint)chunkZ;
+            return CellKey.Of(chunkX, chunkZ);
         }
 
         private static int Index3d(int column, int y)

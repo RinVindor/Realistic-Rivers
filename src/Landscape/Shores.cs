@@ -487,7 +487,7 @@ namespace RealisticRivers.Landscape
 
         private Patch PatchAt(int px, int pz)
         {
-            long key = ((long)px << 32) | (uint)pz;
+            long key = CellKey.Of(px, pz);
             if (!patches.TryGetValue(key, out Retried<Patch> entry))
             {
                 if (patches.Count >= PatchCapacity)
@@ -506,10 +506,16 @@ namespace RealisticRivers.Landscape
                     }
                 }
 
-                entry = patches.GetOrAdd(key, _ => new Retried<Patch>(() => Build(px, pz)));
+                entry = patches.GetOrAdd(key, NewPatch(px, pz));
             }
 
             return entry.Value;
+        }
+
+        /// <summary>Apart from the look-up, which makes nothing when the patch is there.</summary>
+        private Retried<Patch> NewPatch(int px, int pz)
+        {
+            return new Retried<Patch>(() => Build(px, pz));
         }
 
         private Patch Build(int px, int pz)

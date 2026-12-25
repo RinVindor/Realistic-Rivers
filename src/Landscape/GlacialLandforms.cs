@@ -45,7 +45,7 @@ namespace RealisticRivers.Landscape
         /// <summary>Least and most depth, in simulated blocks, of a cirque's floor below its lip (the tarn's depth).</summary>
         public const double TarnDepthMin = 1;
 
-        /// <inheritdoc cref="TarnDepthMin"/>
+        /// <summary>Greatest depth of a tarn below its lip, in simulated blocks.</summary>
         public const double TarnDepthMax = 2.5;
 
         /// <summary>
@@ -99,7 +99,7 @@ namespace RealisticRivers.Landscape
         /// <summary>Least and most height of a moraine ridge, in simulated blocks.</summary>
         public const double MoraineMin = 1.2;
 
-        /// <inheritdoc cref="MoraineMin"/>
+        /// <summary>Greatest height of a moraine ridge, in simulated blocks.</summary>
         public const double MoraineMax = 4.5;
 
         /// <summary>Wavelength, in blocks, of the noise that breaks moraine ridges into stretches with gaps.</summary>

@@ -1,0 +1,74 @@
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  standards:
+    name: Coding standards
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/check_standards.py
+      - run: python3 tools/list_tuned_numbers.py --check
+
+  tests:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet test tests/RealisticRivers.Tests -c Release --filter "Category!=LandQuality"
+
+  land-quality:
+    name: Land quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      # The detailed logger prints the figures measured on each land, passed or not.
+      - run: dotnet test tests/RealisticRivers.Tests -c Release --filter "Category=LandQuality" --logger "console;verbosity=detailed"
+
+  build:
+    name: Build for ${{ matrix.game }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - game: 1.22.7
+            archive: stable/vs_server_linux-x64_1.22.7.tar.gz
+          - game: 1.23.0-pre.5
+            archive: pre/vs_server_linux-x64_1.23.0-pre.5.tar.gz
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      # The mod is compiled against the game's own files, from the free server download. They are not kept or shared.
+      - name: Download the game server
+        run: |
+          mkdir "$RUNNER_TEMP/game"
+          curl -fsSL --retry 3 "https://cdn.vintagestory.at/gamefiles/${{ matrix.archive }}" | tar -xz -C "$RUNNER_TEMP/game"
+      - run: dotnet build RealisticRivers.csproj -c Release -warnaserror -p:VintageStoryDir="$RUNNER_TEMP/game" -p:ModsDir="$RUNNER_TEMP/mods"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: realisticrivers-for-${{ matrix.game }}
+          path: ${{ runner.temp }}/mods/*.zip

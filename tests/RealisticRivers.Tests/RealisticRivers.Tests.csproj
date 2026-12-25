@@ -17,6 +17,7 @@
     <Compile Include="..\..\src\Core\**\*.cs" Link="Core\%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Landscape\**\*.cs" Link="Landscape\%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Planner\*.cs" Exclude="..\..\src\Planner\RiverPlannerSystem.cs;..\..\src\Planner\CompatibilityCheck.cs" Link="Planner\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Terrain\LandFiles.cs" Link="Terrain\LandFiles.cs" />
     <Compile Include="..\..\src\RiversConfig.cs" Link="RiversConfig.cs" />
     <Compile Include="..\..\src\Gen\ColumnOutcome.cs" Link="Gen\ColumnOutcome.cs" />
     <Compile Include="..\..\src\Gen\PondFill.cs" Link="Gen\PondFill.cs" />

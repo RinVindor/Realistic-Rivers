@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using System.Threading;
+using Vintagestory.API.Common;
 using Vintagestory.API.Server;
 
 namespace RealisticRivers.Planner
@@ -20,6 +22,9 @@ namespace RealisticRivers.Planner
             ("rivergen", "carves its own rivers"),
             ("watersheds", "rebuilds world generation from its own watershed model"),
         };
+
+        /// <summary>The game's own assemblies, whose terrain steps belong there.</summary>
+        private static readonly HashSet<string> GameAssemblies = new HashSet<string> { "VSEssentials", "VSSurvivalMod", "VSCreativeMod", "VintagestoryLib", "VintagestoryAPI" };
 
         /// <summary>Chunk columns whose generated height is compared with the prediction before judging.</summary>
         public const int SamplesNeeded = 64;
@@ -52,6 +57,31 @@ namespace RealisticRivers.Planner
                     conflicts.Add(message);
                     api.Logger.Warning("[realisticrivers] Compatibility: {0}.", message);
                 }
+            }
+        }
+
+        /// <summary>
+        /// Warns when other mods also work in the terrain step of a world with the mod's own land: they were made for the
+        /// game's terrain and may reshape or replace this one, whatever their name.
+        /// </summary>
+        /// <param name="terrainPass">The game's list of what runs in the terrain step.</param>
+        public void CheckTerrainSteps(IEnumerable<ChunkColumnGenerationDelegate> terrainPass)
+        {
+            var others = new SortedSet<string>(StringComparer.Ordinal);
+            foreach (ChunkColumnGenerationDelegate handler in terrainPass)
+            {
+                Assembly from = (handler.Target?.GetType() ?? handler.Method.DeclaringType)?.Assembly;
+                if (from != null && from != typeof(CompatibilityCheck).Assembly && !GameAssemblies.Contains(from.GetName().Name))
+                {
+                    others.Add(from.GetName().Name);
+                }
+            }
+
+            if (others.Count > 0)
+            {
+                string message = $"another mod also shapes the land in this world ({string.Join(", ", others)}); if land or rivers look broken in new chunks, turn it off or use the game's terrain (Land shape on the world creation screen)";
+                conflicts.Add(message);
+                api.Logger.Warning("[realisticrivers] Compatibility: {0}.", message);
             }
         }
 

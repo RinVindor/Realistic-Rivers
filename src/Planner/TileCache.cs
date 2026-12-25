@@ -201,7 +201,7 @@ namespace RealisticRivers.Planner
 
         private Entry EntryFor(int tileX, int tileZ)
         {
-            long key = ((long)tileX << 32) | (uint)tileZ;
+            long key = CellKey.Of(tileX, tileZ);
             lock (entriesLock)
             {
                 if (!entries.TryGetValue(key, out Entry entry))

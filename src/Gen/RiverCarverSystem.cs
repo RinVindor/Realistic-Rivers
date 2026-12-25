@@ -38,7 +38,7 @@ namespace RealisticRivers.Gen
 
         internal static long ChunkKey(int chunkX, int chunkZ)
         {
-            return ((long)chunkX << 32) | (uint)chunkZ;
+            return CellKey.Of(chunkX, chunkZ);
         }
 
         public override bool ShouldLoad(EnumAppSide forSide)

@@ -3,12 +3,29 @@
 Realistic Rivers adds river systems to world generation that behave like rivers on Earth. Streams start high in the mountains, join into ever larger rivers, and grow to real-world widths as their drainage basins grow. Their courses follow the land and its geology: they cut wide valleys through soft rock and bend around, or narrow into gorges and rapids through, hard rock. Rivers appear only in newly generated chunks, so start a new world to see them.
 
 ## Requirements
-- Vintage Story 1.22.7 or 1.23.x (one zip runs on both).
+- Vintage Story 1.22.7 or 1.23.x (one zip runs on both). On 1.23 the mod manager may note that the mod names an older game version; it works all the same.
 
-## Status
-Version 0.5.0 erodes the land and cuts rivers into it. The mod predicts the terrain vanilla will generate, lets rivers wear valleys and gullies into it (deeper in soft rock such as shale and chalk, shallower in granite and chert, never below sea level), works out where water drains in 16 km tiles, and carves each river into its chunks with a channel sized from its drainage area, water whose level only steps down towards the sea, and banks that start level with the water and slope up from it. Rivers flow into and out of lakes without cutting across them. Rivers wind across flat ground and bend in gentle meanders sized from their width. Beds are gravel or sand of the local rock depending on flow speed, steep reaches have boulders, and cold rivers freeze over. Not yet done: new lakes, smoother water steps and flowing current.
+## What it does
+The mod works in two ways. Each new world gets one of them, and keeps it.
 
-Rivers only appear in chunks generated after the mod is added. Mods that replace or reshape vanilla terrain generation make the rivers miss the land they were planned for.
+**Rivers on the game's own terrain** (the default). The mod predicts the terrain the game will make, wears valleys into it (deeper in soft rock, shallower in hard rock) and cuts rivers along them.
+
+**The mod's own land** (`OwnTerrain`, experimental, off by default; see [Config](#config)). Moving plates raise continents, mountain ranges and volcanoes, and rivers, ice, wind and waves shape them:
+- Mountains with valleys, cirques, moraines and fjords; plateaus, scarps and cuestas; mesas, canyons, dunes and salt lakes where it is dry; limestone country with sinkholes and towers.
+- Coasts with beaches, cliffs, barrier islands and lagoons.
+- Rain that follows the land: wet coasts, and dry country behind the ranges.
+- Lakes above sea level, swamps, bogs and salt marshes, woodland along rivers and plants on dunes.
+- Gorges, waterfalls with plunge pools, braided reaches and oxbow lakes.
+
+On both, rivers:
+- are as wide as real rivers with the same drainage, and at least as deep as suits their width;
+- flow downhill all the way to the sea or a lake, with a current that carries swimmers and boats;
+- wind in bends, split into deltas, and have beds of gravel or sand from the rock around them;
+- freeze over where it is cold.
+
+Rivers and land only appear in chunks generated after the mod is added. Do not remove the mod from a world without reading about `vanillawater` below. Mods that replace the game's terrain make rivers miss the land they were planned for, and do not work with `OwnTerrain`.
+
+`CHANGELOG.md` lists what each version changed, and which changes need a new world.
 
 ## Commands
 All need the `controlserver` privilege.
@@ -20,6 +37,7 @@ All need the `controlserver` privilege.
 | `/realisticrivers map detail` | Draws a close drainage map around you (32-block cells) to `VintagestoryData/RealisticRivers/detailmap_<x>_<z>.png`. |
 | `/realisticrivers here` | The nearest planned river (distance, width, depth, water level, drainage), plus the predicted ground height before and after erosion, the actual height, and rock. |
 | `/realisticrivers find [minWidth]` | Teleports you to the nearest planned river in your tile that is at least `minWidth` blocks wide (default 4). |
+| `/realisticrivers goto <kind> [radiusKm]` | On worlds with the mod's own land: teleports you to the nearest place of a kind, searching out to `radiusKm` (default 4). Land: `mountain`, `plateau`, `valley`, `fjord`, `lake`, `volcano`, `caldera`, `cinder`, `faultscarp`, `cuesta`, `escarpment`. Left by ice: `cirque`, `hanging`, `moraine`, `drumlin`, `esker`. Dry country: `mesa`, `butte`, `canyon`, `dune`, `playa`, `saltlake`. Limestone: `sinkhole`, `tower`, `swallowhole`, `spring`. Coasts: `beach`, `coastdunes`, `cliff`, `barrier`, `lagoon`, `estuary`, `saltmarsh`, `mangrove`, `wetcoast`. Rivers: `gorge`, `waterfall`, `braided`, `oxbow`, `riverside`. Wetlands: `swamp`, `marsh`, `fen`, `bog`. Behind the ranges: `rainshadow`. |
 | `/realisticrivers rain` | On worlds whose rain follows the land: how much rain the region where you stand gets, how far the sea is, whether you are on a wet coast or in a rain shadow, and where the prevailing wind comes from. |
 | `/realisticrivers coast [maxKm]` | Teleports you to dry land at the edge of the sea nearest to the world's spawn, searching out to `maxKm` (default 200). Handy on worlds with large continents, where spawn can lie far inland. |
 | `/realisticrivers mouth [radiusTiles]` | Teleports you to the bank of the river whose mouth into the sea is nearest to the world's spawn. Plans the 16 km tiles around spawn out to `radiusTiles` rings (default 2, at most 4; about ten seconds a tile), nearest first. |
@@ -30,16 +48,16 @@ All need the `controlserver` privilege.
 | `/realisticrivers tint [on\|off]` | Turns the light magenta debug tint of this world's river water on or off (no argument switches it). Recolours river water in every loaded chunk and in chunks generated afterwards; saved with the world. Makes rivers easy to spot in game and on the colour-accurate world map while the water still shows its flow. |
 | `/realisticrivers terrain [radiusChunks]` | Generates the land around you (default 8 chunks each way), then saves `terraintest_<seed>_<x>_<z>.png` (a shaded top-down map) and `.txt` to `VintagestoryData/RealisticRivers/`: whether the mod's own terrain or the game's made it, ground heights, how much is land, what covers the ground (soil, sand, gravel, snow, bare rock, water, ice), the rocks under it, cave air and ores found. |
 | `/realisticrivers plants [radiusChunks]` | Generates the land around you (default 8 chunks each way) and counts what grows on it, to check the trees along rivers and the plants on coasts. Saves `planttest_<seed>_<x>_<z>.png` (a map with tree crowns dark green, dune grass yellow-green, reeds teal, heath and flowers purple) and `.txt` (trees by kind and by distance from the nearest river, plants by kind, how many the mod added) to `VintagestoryData/RealisticRivers/`. |
-| `/realisticrivers worldmap [radiusBlocks] [generate]` | Maps the land already generated around you (default 1024 blocks each way, up to 4096), reading the saved chunks without generating new ones unless you add `generate`. Saves to `VintagestoryData/RealisticRivers/worldmap/`: `worldmap_<seed>_<x>_<z>_r<radius>.png` (relief coloured by height above sea, water by depth, snow whitened, grid every 512 blocks, red ring = you, yellow cross = world spawn), `..._climate.png` (temperature, black line at 0 °C), `.txt` (heights, water depth bands per kind of water, temperatures by height, deepest and highest spots with /tp) and `.csv` (every 16 blocks). The newest export is also copied as `worldmap_latest.*`. Works from the server console (centred on the spawn). |
+| `/realisticrivers worldmap [radiusBlocks] [generate]` | Maps the land already generated around you (default 1024 blocks each way, up to 4096), reading the saved chunks without generating new ones unless you add `generate`. Saves to `VintagestoryData/RealisticRivers/worldmap/`: `worldmap_<seed>_<x>_<z>_r<radius>.png` (relief coloured by height above sea, water by depth, snow whitened, grid every 512 blocks, red ring = you, yellow cross = world spawn), `..._climate.png` (temperature, black line at 0 °C), `.txt` (heights, water depth bands per kind of water, temperatures by height, deepest and highest spots with /tp, trees by wood, height, climate and ground), `.csv` (every 16 blocks, with the trees standing there, the tallest of them and the forest density the game gives the spot), `..._trees.png` (every tree's crown as a disc coloured by its height) and `..._trees.csv` (one row per tree: position, ground, height, crown width, wood, leaves, what it stands on and in, temperature, rainfall, forest density, fertility). The newest export is also copied as `worldmap_latest.*`. Works from the server console (centred on the spawn). |
 | `/realisticrivers profile [start\|stop\|save]` | Records where time goes while playing, to find what makes generation slow and what makes the game lag or stutter. `start` begins (the `ProfileGameplay` setting starts it with every world), `stop` saves the report, `save` saves it and keeps recording, nothing shows how it is going. Server ticks and each player's render frames are timed, and slow ones (50 ms or more) are broken down by the game's own frame profiler into what they spent their time on; garbage collection pauses, chunk generation (columns loaded and generated, the generation queue, the river planner's and own land's build times, and each world generation step when `ProfileGameplay` was on as the world loaded) are recorded too. Saves `<time>_server.txt` and `.csv` to `VintagestoryData/RealisticRivers/profile/`, and each player's `<time>_client.txt` and `.csv` there on their own computer, every 5 minutes and when the world closes. |
 | `/realisticrivers verify [radius]` | Compares predicted ground height (after erosion) and top rock with the loaded chunks within `radius` chunks (default 3). |
 
 ## Config
-`ModConfig/realisticrivers.json`, created on first start. The river and erosion settings are copied into a world the first time the mod runs in it and stay fixed for that world, so rivers always line up across old and new chunks. Change them before creating a new world.
+`ModConfig/realisticrivers.json`, created on first start. The river and erosion settings are copied into a world the first time the mod runs in it and stay fixed for that world, so rivers always line up across old and new chunks. Change them before creating a new world. The most used ones can also be picked for one world on the world creation screen (Customize, World generation): Land shape, Rivers and Volcanoes.
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `OwnTerrain` | false | Experimental. New worlds get the mod's own land in place of the game's terrain shape; the game's rock layers, soil, climate, caves, ores, plants and story locations still generate on it, and story locations get level ground. In this version the land comes from a landscape simulation (plates raise ranges and decide where continents and oceans are, rivers carve valleys; the game's landcover and ocean scale settings still set how much is sea), new areas take a few seconds to simulate before their first chunks appear (built land is kept in the data folder under RealisticRivers/Land, about 30 MB per explored world, and can be deleted safely), and rivers are planned and cut along its valleys. Locked into each world; existing worlds keep the game's terrain. Other terrain mods do not work with it. |
+| `OwnTerrain` | false | Experimental. New worlds get the mod's own land in place of the game's terrain shape; the game's rock layers, soil, climate, caves, ores, plants and story locations still generate on it, and story locations get level ground. In this version the land comes from a landscape simulation (plates raise ranges and decide where continents and oceans are, rivers carve valleys; the game's landcover and ocean scale settings still set how much is sea), new areas take a few seconds to simulate before their first chunks appear (built land is kept in the data folder under RealisticRivers/Land, see `LandCacheLimitMB`, and can be deleted safely), and rivers are planned and cut along its valleys. Locked into each world; existing worlds keep the game's terrain. Other terrain mods do not work with it. |
 | `VolcanoAmount` | 1.0 | With `OwnTerrain`, how many volcanoes new worlds get where the plates feed them (island and continental arcs, hotspots, rifts): 0 for none, 2 for twice as many, up to 3. The world's geologic activity setting scales it further (Rare as set here, Common twice as many, None none). Hot springs and cave lava gather at volcanoes. Locked into each world. |
 | `OwnLandPondFixes` | true | For testing, with `OwnTerrain`. On, new worlds fill in the game's small ponds next to rivers and build banks where still water meets a river. Off leaves them as the game makes them. Locked into each world. |
 | `CarveRivers` | true | Whether new worlds get rivers. Locked into each world. |
@@ -52,6 +70,8 @@ All need the `controlserver` privilege.
 | `RiverCurrent` | true | River water flows downstream in 24 directions, 15 degrees apart (rapid water on steep reaches), and pushes swimmers and boats. Off fills rivers with still water. Applies to chunks generated while it is set. |
 | `PlannerThreads` | 0 | Threads the planner may use; 0 uses half the processor cores. |
 | `OpenMismatchedWorlds` | false | The mod does not open a world whose new land would not match the land already there: one last played with a newer version of the mod, one whose stored river settings are damaged, or one on the mod's own terrain while the game's terrain step is missing (another mod may replace it). The server stops before anything is generated, and the log says why. True opens it anyway. Not locked into the world. |
+| `FastLavaLight` | true | Lights the lava on cave floors in one pass per chunk column. The game alone takes up to seconds there, during which no chunks are made. Works on any terrain. Not locked into the world. |
+| `LandCacheLimitMB` | 500 | Most disk space the simulated land kept for all worlds together may take (about 30 MB per explored world). When a world is opened, the land of the worlds not opened for longest is cleared beyond it, and built again if they are opened. Not locked into the world. |
 | `TileCacheSize` | 12 | Planned 16 km tiles kept in memory (each takes a few seconds to plan and roughly 5 to 10 MB). |
 | `PlanAheadOfPlayers` | true | Plans the tiles around players in the background so chunk generation rarely waits. |
 | `DebugTintRivers` | false | New worlds start with river water tinted light magenta (see `tint`). Each world then keeps its own setting. |
@@ -68,7 +88,14 @@ For a test server only: a file `ModConfig/realisticrivers-autotest.json` contain
 3. `dotnet build -c Release`. The mod is packaged to `%APPDATA%\VintagestoryData\Mods\realisticrivers_<version>.zip`, and older zips of this mod there are removed.
 
 ## Unit tests
-`dotnet test tests/RealisticRivers.Tests` runs the unit tests for `src/Core`, `src/Landscape` and the river planner in `src/Planner`. They need no game install and are not part of the mod build.
+`dotnet test tests/RealisticRivers.Tests --filter "Category!=LandQuality"` runs the unit tests (about a minute). They need no game install and are not part of the mod build.
+
+`--filter "Category=LandQuality" --logger "console;verbosity=detailed"` instead builds land from fixed seeds, warm and cold, checks that it is neither drowned, flat nor torn, and prints its figures (about six minutes). Run it before and after every change to the land.
+
+GitHub runs both on every pull request, with the standards check and a build for each supported game version.
 
 ## Rules for changes
 Read [standards.md](standards.md) and run `python3 tools/check_standards.py` before every build that will be shared. Every change bumps the version in `resources/modinfo.json` and adds a `CHANGELOG.md` entry.
+
+## Licence
+[MIT](LICENSE). The game's own code and files are not part of it.

@@ -51,7 +51,7 @@ namespace RealisticRivers.Landscape
         /// <summary>Spacing of drumlins along and across the ice's flow, in blocks.</summary>
         public const double DrumlinSpacingAlong = 520;
 
-        /// <inheritdoc cref="DrumlinSpacingAlong"/>
+        /// <summary>Distance from one drumlin to the next across the ice's flow, in blocks, before each is moved a little.</summary>
         public const double DrumlinSpacingAcross = 210;
 
         /// <summary>Least ice thickness, in simulated blocks, over a drumlin.</summary>
@@ -78,7 +78,7 @@ namespace RealisticRivers.Landscape
         /// <summary>Longest and shortest esker, in blocks (shorter ones are left out).</summary>
         public const double EskerLongest = 1950;
 
-        /// <inheritdoc cref="EskerLongest"/>
+        /// <summary>Least length of an esker, in blocks; shorter ones are left out.</summary>
         public const double EskerShortest = 360;
 
         /// <summary>Spots tried for an esker's start in each square.</summary>
@@ -177,7 +177,7 @@ namespace RealisticRivers.Landscape
 
         private static long Key(int px, int pz)
         {
-            return ((long)px << 32) | (uint)pz;
+            return CellKey.Of(px, pz);
         }
 
         private Drumlin[] DrumlinsIn(int px, int pz)
@@ -193,7 +193,7 @@ namespace RealisticRivers.Landscape
                 drumlins.Clear();
             }
 
-            return drumlins.GetOrAdd(key, _ => PlaceDrumlins(px, pz));
+            return drumlins.GetOrAdd(key, PlaceDrumlins(px, pz));
         }
 
         private Esker EskerIn(int px, int pz)
@@ -209,7 +209,7 @@ namespace RealisticRivers.Landscape
                 eskers.Clear();
             }
 
-            return eskers.GetOrAdd(key, _ => TraceEsker(px, pz));
+            return eskers.GetOrAdd(key, TraceEsker(px, pz));
         }
 
         /// <summary>

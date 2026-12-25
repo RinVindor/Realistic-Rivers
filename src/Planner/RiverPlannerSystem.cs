@@ -11,7 +11,6 @@ using RealisticRivers.Testing;
 using RealisticRivers.Vanilla;
 using Vintagestory.API.Common;
 using Vintagestory.API.Common.Entities;
-using Vintagestory.API.MathTools;
 using Vintagestory.API.Server;
 using Vintagestory.ServerMods;
 
@@ -382,6 +381,7 @@ namespace RealisticRivers.Planner
             }
 
             settings = WorldRiverSettings.FromConfig(config);
+            WorldCreationChoices.Apply(settings, code => api.WorldManager.SaveGame.WorldConfiguration.GetString(code));
             settings.Validate();
             if (settings.OwnTerrain && state == WorldSettingsStore.State.None)
             {
@@ -391,7 +391,7 @@ namespace RealisticRivers.Planner
                 if (explored || OwnTerrainSystem.TerrainStepIndex(api, out _) < 0)
                 {
                     settings.OwnTerrain = false;
-                    api.Logger.Warning("[realisticrivers] {0} is on, but {1}, so this world keeps the game's terrain.", nameof(RiversConfig.OwnTerrain), explored ? "this world was started without it" : "the game's terrain step was not found (another mod may replace it)");
+                    api.Logger.Warning("[realisticrivers] The mod's own land was asked for, but {0}, so this world keeps the game's terrain.", explored ? "this world was started without it" : "the game's terrain step was not found (another mod may replace it)");
                 }
             }
 
@@ -421,8 +421,8 @@ namespace RealisticRivers.Planner
                 forced.Add((cell.X, cell.Z));
             }
 
-            var plates = new Plates(Settings.Seed, Settings.LandformScale);
-            Settings.PlateOceans = new Continents(plates, Settings.Seed, Settings.Landcover, Settings.OceanScaleMul, forced, World.DeepWater);
+            var plates = new Plates(Settings.Seed, Settings.LandformScale, World.RegionalLand);
+            Settings.PlateOceans = new Continents(plates, Settings.Seed, Settings.Landcover, Settings.OceanScaleMul, forced, World.DeepWater, World.InlandUplands);
             GenMaps maps = sapi.ModLoader.GetModSystem<GenMaps>();
             if (maps != null)
             {
@@ -467,8 +467,9 @@ namespace RealisticRivers.Planner
                 return new VanillaGround(Sampler, erodible: !World.OwnTerrain);
             }
 
-            var land = new SimulatedLand(Settings, World.LandPace, World.OceanCoasts, World.ValleyFloors, World.PlateRock, World.Fjords, World.TallLand, World.Sediment, World.WaveCoasts, World.WavyCoasts, World.RaisedLakes, World.WidePace, World.DeepWater, World.Volcanoes && World.PlateCoasts ? Landscape.Volcanoes.AmountFor(World.VolcanoAmount, Settings.GeologicActivity) : 0, World.LakeBowls, World.Fjords && World.GlacialLandforms, World.AridLandforms, World.PlateRock && World.Escarpments, World.Fjords && World.GlacialLandforms && World.ConfinedHangs, World.Fjords && World.SpareLowland, World.PlateRock && World.KarstLandforms, World.ValleyFloors && World.WetGround);
-            land.World.Store = LandCache.For(sapi, Settings.Seed, Settings.LandformScale, World.LandPace, World.OceanCoasts, Settings.PlateOceans != null, World.PlateRock, World.Fjords, World.Fjords && World.TallLand, World.Sediment, World.RaisedLakes, World.WidePace, World.RaisedLakes && World.DeepWater, World.RaisedLakes && World.LakeBowls, World.Fjords && World.GlacialLandforms, World.AridLandforms, World.PlateRock && World.Escarpments, World.Fjords && World.GlacialLandforms && World.ConfinedHangs, World.Fjords && World.SpareLowland, World.AridLandforms && Settings.LandRain != null);
+            LandOptions options = World.LandOptions(Settings.PlateOceans != null, Settings.LandRain != null, Settings.GeologicActivity);
+            var land = new SimulatedLand(Settings, options);
+            land.World.Store = LandCache.For(sapi, Config.LandCacheLimitMB, Settings.Seed, Settings.LandformScale, options);
             UseVolcanicHeat(land);
             return new OwnLandGround(Sampler, land, World.WavyCoasts, Config.EffectiveThreads(), World.RaisedLakes && World.WholeLakes);
         }
