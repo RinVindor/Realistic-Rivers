@@ -118,6 +118,28 @@ namespace RealisticRivers.Tests
         }
 
         [Fact]
+        public void WaterfallsOverCliffsHavePlungePools()
+        {
+            // Too small a river to cut a gorge, over a cliff of 24 blocks.
+            var cliff = new ValleyFloor(x => x < Middle ? 170 : 146);
+            RiverTile before = River(cliff, 0.8);
+            RiverTile tile = RiverForms.Add(before, cliff, World(), 7);
+            RiverForm falls = Assert.Single(tile.Forms, f => f.Kind == RiverFormKind.Falls);
+            Assert.Equal(24, falls.Size);
+            int foot = Points(tile, 0).First(p => tile.X[p] >= Middle);
+            Assert.Equal(6, tile.Depth[foot]);
+            Assert.True(tile.HalfWidth[foot] > before.HalfWidth[foot]);
+            Assert.All(Points(tile, 0), p => Assert.Equal(before.WaterY[p], tile.WaterY[p]));
+            Assert.Equal(before.Depth[foot - 1], tile.Depth[foot - 1]);
+            Assert.Equal(before.Depth[foot + 2], tile.Depth[foot + 2]);
+
+            WorldRiverSettings old = World();
+            old.Version = 66;
+            WorldRiverSettings.Migrate(old);
+            Assert.DoesNotContain(RiverForms.Add(before, cliff, old, 7).Forms, f => f.Kind == RiverFormKind.Falls);
+        }
+
+        [Fact]
         public void WorldsLockedEarlierHaveNoRiverLandforms()
         {
             var old = new WorldRiverSettings { Version = 59 };

@@ -64,6 +64,19 @@ namespace RealisticRivers.Landscape
         /// <summary>Ocean map value above which a place is open sea (about 6 blocks deep on a world 256 blocks high).</summary>
         public const int OpenSeaValue = 18;
 
+        /// <summary>Uplift rate added in the middle of an upland deep inland, where the plains around it rise at about 0.05 to 0.15.</summary>
+        public const double UplandRate = 0.17;
+
+        /// <summary>Distance from one upland to the next, in blocks, about; and of the spurs and basins along their edges.</summary>
+        private const double UplandSpacing = 13000;
+
+        private const double UplandSpurs = 5000;
+
+        /// <summary>Noise from which land is upland, and the span to the upland's full rate.</summary>
+        private const double UplandFrom = 0.45;
+
+        private const double UplandSpan = 0.18;
+
         private const int InlandChunk = 32;
 
         private const int CalibrationSide = 96;
@@ -73,6 +86,7 @@ namespace RealisticRivers.Landscape
         private readonly int seed;
         private readonly bool allLand;
         private readonly bool deepShelf;
+        private readonly bool uplands;
         private readonly double groupScale;
         private readonly double plateThreshold;
         private readonly double coastThreshold;
@@ -92,8 +106,10 @@ namespace RealisticRivers.Landscape
         /// staying a few blocks deep for a kilometre or more. Where the land and the open sea are (<see cref="SeaValueAt"/>)
         /// does not change.
         /// </param>
-        public Continents(Plates plates, int seed, double landcover, double oceanScale, IEnumerable<(int X, int Z)> forcedLand, bool deepShelf = false)
+        /// <param name="uplands">Hill country stands between the plains far inland (see <see cref="UplandRateAt"/>).</param>
+        public Continents(Plates plates, int seed, double landcover, double oceanScale, IEnumerable<(int X, int Z)> forcedLand, bool deepShelf = false, bool uplands = false)
         {
+            this.uplands = uplands;
             this.plates = plates;
             this.deepShelf = deepShelf;
             this.seed = seed;
@@ -232,8 +248,38 @@ namespace RealisticRivers.Landscape
         /// </summary>
         public double UpliftShareAt(double x, double z)
         {
+            return 1 - (1 - InteriorUpliftShare) * InteriorAt(x, z);
+        }
+
+        /// <summary>
+        /// Uplift rate added to the plates' own share (<see cref="UpliftShareAt"/>) by the old uplands of a continent's
+        /// interior, 0 to <see cref="UplandRate"/>, and 0 near the coasts. Real interiors are plains broken by broad
+        /// hill country far from any plate boundary (the Ozarks, the Massif Central, the Deccan's edges); without it
+        /// worlds on a large continent were plains for tens of kilometres.
+        /// </summary>
+        public double UplandRateAt(double x, double z)
+        {
+            if (!uplands)
+            {
+                return 0;
+            }
+
+            double interior = InteriorAt(x, z);
+            if (interior <= 0)
+            {
+                return 0;
+            }
+
+            double noise = 0.7 * ValueNoise.Sample(seed + 1311, x, z, UplandSpacing) + 0.3 * ValueNoise.Sample(seed + 1312, x, z, UplandSpurs);
+            double t = Math.Clamp((noise - UplandFrom) / UplandSpan, 0, 1);
+            return UplandRate * interior * t * t * (3 - 2 * t);
+        }
+
+        /// <summary>0 near the coasts to 1 deep inside a continent.</summary>
+        private double InteriorAt(double x, double z)
+        {
             double t = Math.Clamp((InlandDistanceAt(x, z) - InlandFrom) / (InlandTo - InlandFrom), 0, 1);
-            return 1 - (1 - InteriorUpliftShare) * t * t * (3 - 2 * t);
+            return t * t * (3 - 2 * t);
         }
 
         /// <summary>

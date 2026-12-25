@@ -144,6 +144,52 @@ namespace RealisticRivers.Tests
         }
 
         [Fact]
+        public void UplandsStandBetweenPlainsFarInlandOnly()
+        {
+            var plates = new Plates(4242, 1);
+            var plain = new Continents(plates, 4242, 0.6, 1, null);
+            var hilly = new Continents(plates, 4242, 0.6, 1, null, uplands: true);
+            int inland = 0;
+            int flat = 0;
+            int upland = 0;
+            for (int x = 450000; x < 570000; x += 1500)
+            {
+                for (int z = 450000; z < 570000; z += 1500)
+                {
+                    double rate = hilly.UplandRateAt(x, z);
+                    Assert.Equal(0, plain.UplandRateAt(x, z));
+                    Assert.InRange(rate, 0, Continents.UplandRate);
+                    double distance = hilly.InlandDistanceAt(x, z);
+                    if (distance <= Continents.InlandFrom)
+                    {
+                        Assert.Equal(0, rate);
+                    }
+                    else if (distance >= Continents.InlandTo)
+                    {
+                        inland++;
+                        flat += rate < 0.2 * Continents.UplandRate ? 1 : 0;
+                        upland += rate > 0.8 * Continents.UplandRate ? 1 : 0;
+                    }
+                }
+            }
+
+            // Both plains and hill country, neither rare.
+            Assert.True(inland > 500, $"{inland} points inland");
+            Assert.InRange((double)flat / inland, 0.15, 0.7);
+            Assert.InRange((double)upland / inland, 0.15, 0.6);
+        }
+
+        [Fact]
+        public void WorldsLockedEarlierKeepTheirPlains()
+        {
+            var old = new RealisticRivers.Planner.WorldRiverSettings { Version = 65 };
+            RealisticRivers.Planner.WorldRiverSettings.Migrate(old);
+            Assert.False(old.InlandUplands);
+            Assert.True(old.RoundLakes);
+            Assert.True(new RealisticRivers.Planner.WorldRiverSettings().InlandUplands);
+        }
+
+        [Fact]
         public void SameSeaOnEveryThread()
         {
             Continents continents = Make(42, 0.6, 1.5);

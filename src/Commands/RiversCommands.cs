@@ -84,7 +84,7 @@ namespace RealisticRivers.Commands
                     .HandleWith(OnMouth)
                 .EndSubCommand()
                 .BeginSubCommand("goto")
-                    .WithDescription("Teleports you to the nearest mountain summit, plateau, valley floor or fjord shore around you, or (on worlds with coasts shaped by waves) the nearest beach, sea cliff, barrier island, lagoon or estuary, or the shore of the nearest lake above sea level, or (on worlds with volcanoes) the nearest volcano, caldera or cinder cone field, or (on worlds with glacial landforms) the nearest cirque, hanging valley, moraine, drumlin or esker, or (on worlds with them) the nearest mesa, butte, canyon, dune, playa, salt lake, fault scarp, cuesta or escarpment, or (on worlds with limestone country) the nearest sinkhole, limestone tower, swallow hole or spring, or (on worlds whose rain follows the land) the nearest wet coast or rain shadow, or (on worlds with river landforms) the nearest gorge, braided reach or oxbow lake, or (on worlds with wetlands) the nearest swamp, marsh, fen, bog, salt marsh or mangrove, or the nearest coastal dunes or a wooded riverside in dry country, searching out to this many km (the land there is built first, a few seconds for each new 16 km tile)")
+                    .WithDescription("Teleports you to the nearest mountain summit, plateau, valley floor or fjord shore around you, or (on worlds with coasts shaped by waves) the nearest beach, sea cliff, barrier island, lagoon or estuary, or the shore of the nearest lake above sea level, or (on worlds with volcanoes) the nearest volcano, caldera or cinder cone field, or (on worlds with glacial landforms) the nearest cirque, hanging valley, moraine, drumlin or esker, or (on worlds with them) the nearest mesa, butte, canyon, dune, playa, salt lake, fault scarp, cuesta or escarpment, or (on worlds with limestone country) the nearest sinkhole, limestone tower, swallow hole or spring, or (on worlds whose rain follows the land) the nearest wet coast or rain shadow, or (on worlds with river landforms) the nearest gorge, waterfall, braided reach or oxbow lake, or (on worlds with wetlands) the nearest swamp, marsh, fen, bog, salt marsh or mangrove, or the nearest coastal dunes or a wooded riverside in dry country, searching out to this many km (the land there is built first, a few seconds for each new 16 km tile)")
                     .RequiresPlayer()
                     .WithArgs(parsers.WordRange("kind", GotoKinds), parsers.OptionalInt("radiusKm", 4))
                     .HandleWith(OnGoto)
@@ -502,6 +502,7 @@ namespace RealisticRivers.Commands
             ["gorge"] = RiverFormKind.Gorge,
             ["braided"] = RiverFormKind.Braid,
             ["oxbow"] = RiverFormKind.Oxbow,
+            ["waterfall"] = RiverFormKind.Falls,
         };
 
         /// <summary>Inland wetlands <c>goto</c> finds on worlds with them, by the name typed (see <see cref="RealisticRivers.Landscape.Wetlands"/>).</summary>
@@ -1065,6 +1066,11 @@ namespace RealisticRivers.Commands
                 return TextCommandResult.Error("This world's rivers have no gorges, braided reaches or oxbow lakes: they need a world whose river settings were locked from 0.9.54 on.");
             }
 
+            if (kind == RiverFormKind.Falls && !planner.World.PlungePools)
+            {
+                return TextCommandResult.Error("This world's waterfalls are not listed: that needs a world whose river settings were locked from 0.9.64 on.");
+            }
+
             int radius = Math.Clamp((int)args[1], 1, 32) * 1000;
             int groupId = args.Caller.FromChatGroupId;
             BlockPos pos = args.Caller.Pos.AsBlockPos;
@@ -1127,6 +1133,7 @@ namespace RealisticRivers.Commands
             {
                 RiverFormKind.Oxbow => "oxbow lake",
                 RiverFormKind.Braid => "braided reach",
+                RiverFormKind.Falls => "waterfall",
                 _ => "gorge",
             };
         }
@@ -1137,6 +1144,7 @@ namespace RealisticRivers.Commands
             {
                 RiverFormKind.Oxbow => $"an oxbow lake {form.Size:0} blocks wide and {form.Length:0} long",
                 RiverFormKind.Braid => $"the middle of a braided reach {form.Size:0} blocks wide and {form.Length:0} long",
+                RiverFormKind.Falls => $"a waterfall {form.Size:0} blocks high",
                 _ => $"the head of a gorge {form.Length:0} blocks long, below falls {form.Size:0} blocks high",
             };
         }

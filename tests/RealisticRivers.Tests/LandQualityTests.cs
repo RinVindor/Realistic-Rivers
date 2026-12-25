@@ -40,7 +40,9 @@ namespace RealisticRivers.Tests
             Assert.InRange(worst, 0, 70);
             Assert.InRange(rivers.KmPerSquareKm, 0.4, 2.2);
             Assert.True(rivers.WideAreDeep > 0.9, "wide rivers are shallow");
-            Assert.InRange(rivers.LargestDrop, 0, 30);
+            // Rivers fall as far as the cliffs they cross are high, but not where the land has none.
+            Assert.InRange(rivers.LargestBareDrop, 0, 8);
+            Assert.InRange(rivers.LargestDrop, 0, 80);
         }
     }
 

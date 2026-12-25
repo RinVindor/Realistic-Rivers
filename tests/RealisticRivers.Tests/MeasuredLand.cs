@@ -45,12 +45,12 @@ namespace RealisticRivers.Tests
         {
             this.seed = seed;
             var plates = new Plates(seed, 1);
-            continents = new Continents(plates, seed, Landcover, 1, null, true);
+            continents = new Continents(plates, seed, Landcover, 1, null, true, true);
             rainfall = new Rainfall(plates, continents, seed, Landcover);
             var bedrock = new Bedrock(plates, continents, seed);
             var glaciers = new Glaciers((x, z) => temperature, WorldHeight / 256.0, true, true);
             var aridity = new Aridity((x, z) => (rainfall.RainAt(x, z), temperature), bedrock, seed);
-            world = new LandscapeWorld(seed, 1, Sea, 6, true, true, continents, bedrock, glaciers, true, true, 6, true, true, true, aridity, new Scarps(seed, plates, continents, bedrock), true)
+            world = new LandscapeWorld(seed, 1, Sea, 6, true, true, continents, bedrock, glaciers, true, true, 6, true, true, true, aridity, new Scarps(seed, plates, continents, bedrock), true, true)
             {
                 Store = grids,
             };
@@ -86,11 +86,14 @@ namespace RealisticRivers.Tests
             /// <summary>Largest drop of the water between neighbouring points, in blocks, away from falls laid out as gorges.</summary>
             public int LargestDrop;
 
+            /// <summary>Largest part of such a drop that no cliff or slope of the land explains, from two points above it to two below.</summary>
+            public int LargestBareDrop;
+
             public int WidePoints;
 
             public override string ToString()
             {
-                return $"{KmPerSquareKm:0.00} km of river per km2, rivers from 6 wide 2 or more deep on {WideAreDeep:P0} of their length ({WidePoints} points), largest drop between points {LargestDrop}";
+                return $"{KmPerSquareKm:0.00} km of river per km2, rivers from 6 wide 2 or more deep on {WideAreDeep:P0} of their length ({WidePoints} points), largest drop between points {LargestDrop}, of which {LargestBareDrop} at most not over a cliff";
             }
         }
 
@@ -201,6 +204,7 @@ namespace RealisticRivers.Tests
             int wide = 0;
             int deep = 0;
             int largestDrop = 0;
+            int largestBareDrop = 0;
             for (int chain = 0; chain < tile.ChainCount; chain++)
             {
                 for (int p = tile.ChainStart[chain]; p < tile.ChainEnd(chain); p++)
@@ -213,7 +217,14 @@ namespace RealisticRivers.Tests
                     if (p + 1 < tile.ChainEnd(chain))
                     {
                         blocks += Math.Sqrt(Square(tile.X[p + 1] - tile.X[p]) + Square(tile.Z[p + 1] - tile.Z[p]));
-                        largestDrop = tile.Gorge[p + 1] || tile.InWater(p + 1) ? largestDrop : Math.Max(largestDrop, tile.WaterY[p] - tile.WaterY[p + 1]);
+                        if (!tile.Gorge[p + 1] && !tile.InWater(p + 1))
+                        {
+                            int drop = tile.WaterY[p] - tile.WaterY[p + 1];
+                            largestDrop = Math.Max(largestDrop, drop);
+                            int above = Math.Max(tile.ChainStart[chain], p - 2);
+                            int below = Math.Min(tile.ChainEnd(chain) - 1, p + 3);
+                            largestBareDrop = Math.Max(largestBareDrop, drop - Math.Max(0, tile.GroundY[above] - tile.GroundY[below]));
+                        }
                     }
 
                     if (tile.HalfWidth[p] >= 3)
@@ -230,6 +241,7 @@ namespace RealisticRivers.Tests
                 WideAreDeep = wide == 0 ? 1 : (double)deep / wide,
                 WidePoints = wide,
                 LargestDrop = largestDrop,
+                LargestBareDrop = largestBareDrop,
             };
         }
 

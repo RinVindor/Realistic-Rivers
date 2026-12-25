@@ -108,7 +108,11 @@ namespace RealisticRivers.Landscape
         /// <see cref="Basins"/>), so the chance of one falls with the square of the dryness.
         /// </param>
         /// <param name="keepClear">Cells no lake may reach (beside scarps, see <see cref="Scarps.Raise"/>), or null for none.</param>
-        public static int Dig(int n, double originX, double originZ, int cellBlocks, float[] heights, bool[] outlet, float[] ice, int seed, int ownedMin, int ownedMax, float gain = 1, bool bowls = false, float[] dryness = null, bool[] keepClear = null)
+        /// <param name="round">
+        /// Basins shallow out towards the edge of the land that drains into them (see <see cref="Shallows"/>) instead of
+        /// ending at it. False gives the lakes of worlds made before 0.9.62, with straight shores on flat land.
+        /// </param>
+        public static int Dig(int n, double originX, double originZ, int cellBlocks, float[] heights, bool[] outlet, float[] ice, int seed, int ownedMin, int ownedMax, float gain = 1, bool bowls = false, float[] dryness = null, bool[] keepClear = null, bool round = false)
         {
             int count = n * n;
             FlowRouting.Route(n, n, heights, outlet, false, null, out float[] filled, out int[] receivers, out int[] order);
@@ -188,7 +192,7 @@ namespace RealisticRivers.Landscape
                         Outcome outcome = Outcome.Refused;
                         for (int attempt = 0; attempt <= Retries; attempt++)
                         {
-                            outcome = TryDig(n, site, depth, gain, bowls, heights, outlet, receivers, donorStart, donors, claimed, inBasin, distance, basin, queue, ownedMin, ownedMax, lakeId++);
+                            outcome = TryDig(n, site, depth, gain, bowls, heights, outlet, receivers, donorStart, donors, claimed, inBasin, distance, basin, queue, ownedMin, ownedMax, lakeId++, round ? new Edge(seed, firstX, firstZ) : null);
                             if (outcome != Outcome.TooBig)
                             {
                                 break;
@@ -253,7 +257,7 @@ namespace RealisticRivers.Landscape
             Refused,
         }
 
-        private static Outcome TryDig(int n, int site, float depth, float gain, bool bowls, float[] heights, bool[] outlet, int[] receivers, int[] donorStart, int[] donors, bool[] claimed, int[] inBasin, int[] distance, List<int> basin, Queue<int> queue, int ownedMin, int ownedMax, int lakeId)
+        private static Outcome TryDig(int n, int site, float depth, float gain, bool bowls, float[] heights, bool[] outlet, int[] receivers, int[] donorStart, int[] donors, bool[] claimed, int[] inBasin, int[] distance, List<int> basin, Queue<int> queue, int ownedMin, int ownedMax, int lakeId, Edge edge)
         {
             float level = heights[site];
             basin.Clear();
@@ -294,13 +298,14 @@ namespace RealisticRivers.Landscape
                 return Outcome.Refused;
             }
 
+            float[] share = edge?.Shallows(n, basin, heights, level + depth, inBasin, lakeId);
             var lowered = new float[basin.Count];
             float lowest = float.MaxValue;
             for (int b = 0; b < basin.Count; b++)
             {
                 int cell = basin[b];
                 double ramp = Smooth((distance[cell] - 1.0) / SillRamp);
-                double cut = ramp * gain * Math.Clamp(depth - (heights[cell] - level), 0, depth);
+                double cut = ramp * gain * Math.Clamp(depth - (heights[cell] - level), 0, depth) * (share == null ? 1 : share[b]);
                 lowered[b] = heights[cell] - (float)cut;
                 lowest = Math.Min(lowest, lowered[b]);
             }
@@ -356,6 +361,90 @@ namespace RealisticRivers.Landscape
             }
 
             return Outcome.Dug;
+        }
+
+        /// <summary>
+        /// Where a basin ends on open ground. The land draining into a sill ends at divides that, on flat land, run
+        /// straight along the grid's rows and diagonals; a basin dug right up to them becomes a lake with straight shores
+        /// and sharp corners. So each cell is dug by how much of the land around it belongs to the basin, which rounds
+        /// corners off, with noise that gives the shore its bays and headlands. Where the ground itself rises out of the
+        /// basin it counts as part of it, so the shore follows the land's contours there as before.
+        /// </summary>
+        internal sealed class Edge
+        {
+            /// <summary>Least and most cells around a cell that are looked at.</summary>
+            private const double LeastReach = 1.5;
+
+            private const double MostReach = 6;
+
+            /// <summary>That reach as a share of the radius of a round basin of the same size.</summary>
+            private const double ReachShare = 0.6;
+
+            /// <summary>Share of the surrounding land (1/2 on a straight edge) at which digging starts, and the span to the full depth.</summary>
+            private const double StartShare = 0.5;
+
+            private const double ShareSpan = 0.45;
+
+            /// <summary>How far the noise moves that share up and down together.</summary>
+            private const double Wander = 0.9;
+
+            /// <summary>Wavelengths of that noise, in cells: bays and headlands, and smaller turns on them.</summary>
+            private const double BayCells = 9;
+
+            private const double TurnCells = 4;
+
+            private readonly int seed;
+            private readonly long firstX;
+            private readonly long firstZ;
+
+            /// <param name="seed">World seed.</param>
+            /// <param name="firstX">World cell x of the grid's first cell, so the noise is the same whichever tile asks.</param>
+            /// <param name="firstZ">World cell z of the grid's first cell.</param>
+            public Edge(int seed, long firstX, long firstZ)
+            {
+                this.seed = seed;
+                this.firstX = firstX;
+                this.firstZ = firstZ;
+            }
+
+            /// <summary>Share of the full depth each cell of a basin is dug to.</summary>
+            /// <param name="rim">Height from which ground outside the basin holds its shore by itself.</param>
+            public float[] Shallows(int n, List<int> basin, float[] heights, float rim, int[] inBasin, int id)
+            {
+                double reach = Math.Clamp(ReachShare * Math.Sqrt(basin.Count / Math.PI), LeastReach, MostReach);
+                int cells = (int)Math.Ceiling(reach);
+                var share = new float[basin.Count];
+                for (int b = 0; b < basin.Count; b++)
+                {
+                    int x = basin[b] % n;
+                    int z = basin[b] / n;
+                    double held = 0;
+                    double total = 0;
+                    for (int dz = -cells; dz <= cells; dz++)
+                    {
+                        for (int dx = -cells; dx <= cells; dx++)
+                        {
+                            double weight = 1 - (dx * dx + dz * dz) / ((reach + 0.5) * (reach + 0.5));
+                            if (weight <= 0 || x + dx < 0 || z + dz < 0 || x + dx >= n || z + dz >= n)
+                            {
+                                continue;
+                            }
+
+                            int near = (z + dz) * n + x + dx;
+                            total += weight;
+                            held += inBasin[near] == id || heights[near] >= rim ? weight : 0;
+                        }
+                    }
+
+                    double noise = 0.65 * ValueNoise.Sample(seed + 1305, firstX + x, firstZ + z, BayCells) + 0.35 * ValueNoise.Sample(seed + 1306, firstX + x, firstZ + z, TurnCells);
+                    double open = 1 - held / total;
+
+                    // Well inside the basin, or between banks that hold the water, the noise has no say.
+                    share[b] = (float)Smooth((held / total + Wander * (noise - 0.5) * Math.Min(1, 4 * open) - StartShare) / ShareSpan);
+                }
+
+                return share;
+            }
         }
 
         /// <summary>

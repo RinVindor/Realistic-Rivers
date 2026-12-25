@@ -119,8 +119,9 @@ namespace RealisticRivers.Landscape
         /// </param>
         /// <param name="floors">The level of the flat floor of the basin each cell lies in, in simulated blocks (0 outside basins).</param>
         /// <param name="keepClear">Cells no basin may reach (beside scarps, see <see cref="Scarps.Raise"/>), or null for none.</param>
+        /// <param name="round">Basins shallow out towards open edges, as lakes do (see <see cref="Lakes.Edge"/>).</param>
         /// <returns>The <see cref="Part"/> of a closed basin each cell is, as a number (0 outside basins).</returns>
-        public static float[] Close(int n, double originX, double originZ, int cellBlocks, float[] heights, bool[] outlet, float[] dryness, float[] runoff, int seed, int ownedMin, int ownedMax, out float[] levels, out float[] floors, bool[] keepClear = null)
+        public static float[] Close(int n, double originX, double originZ, int cellBlocks, float[] heights, bool[] outlet, float[] dryness, float[] runoff, int seed, int ownedMin, int ownedMax, out float[] levels, out float[] floors, bool[] keepClear = null, bool round = false)
         {
             int count = n * n;
             var parts = new float[count];
@@ -185,7 +186,7 @@ namespace RealisticRivers.Landscape
                         bool done = false;
                         for (int attempt = 0; attempt < 3 && !done; attempt++)
                         {
-                            Lakes.Outcome outcome = TryClose(n, site, depth, cellKm2, heights, taken, receivers, donorStart, donors, inBasin, distance, basin, queue, ownedMin, ownedMax, basinId++, wetArea[site], dryness[site], parts, levels, floors);
+                            Lakes.Outcome outcome = TryClose(n, site, depth, cellKm2, heights, taken, receivers, donorStart, donors, inBasin, distance, basin, queue, ownedMin, ownedMax, basinId++, wetArea[site], dryness[site], parts, levels, floors, round ? new Lakes.Edge(seed, firstX, firstZ) : null);
                             done = outcome == Lakes.Outcome.Dug;
                             if (outcome != Lakes.Outcome.TooBig)
                             {
@@ -241,7 +242,7 @@ namespace RealisticRivers.Landscape
             return result;
         }
 
-        private static Lakes.Outcome TryClose(int n, int site, float depth, double cellKm2, float[] heights, bool[] taken, int[] receivers, int[] donorStart, int[] donors, int[] inBasin, int[] distance, List<int> basin, Queue<int> queue, int ownedMin, int ownedMax, int id, double inflowKm2, double dryness, float[] parts, float[] levels, float[] floors)
+        private static Lakes.Outcome TryClose(int n, int site, float depth, double cellKm2, float[] heights, bool[] taken, int[] receivers, int[] donorStart, int[] donors, int[] inBasin, int[] distance, List<int> basin, Queue<int> queue, int ownedMin, int ownedMax, int id, double inflowKm2, double dryness, float[] parts, float[] levels, float[] floors, Lakes.Edge edge)
         {
             float level = heights[site];
             basin.Clear();
@@ -291,12 +292,13 @@ namespace RealisticRivers.Landscape
 
             var lowered = new float[basin.Count];
             var floor = new bool[basin.Count];
+            float[] share = edge?.Shallows(n, basin, heights, level + depth, inBasin, id);
             int floorCells = 0;
             for (int b = 0; b < basin.Count; b++)
             {
                 int cell = basin[b];
                 double ramp = Smooth((distance[cell] - 1.0) / SillRamp);
-                double cut = ramp * Math.Clamp(depth - (heights[cell] - level), 0, depth);
+                double cut = ramp * Math.Clamp(depth - (heights[cell] - level), 0, depth) * (share == null ? 1 : share[b]);
                 lowered[b] = heights[cell] - (float)cut;
                 if (Lakes.LeaksAt(n, cell, level, heights, inBasin, id))
                 {

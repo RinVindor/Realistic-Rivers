@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.9.64
+- No more long lighting stalls over cave lava. The game worked out the light around each lava block again for every lava block near it, so a lava floor could hold up all chunk generation for seconds. The mod now lights each chunk column's lava in one pass, with the same result. This helps every world, with or without the mod's own terrain, and can be turned off (`FastLavaLight`).
+- Waterfalls over cliffs have a plunge pool at their foot, 2 to 7 blocks deep and a little wider than the river. `/realisticrivers goto waterfall` takes you to the nearest.
+  - Needs a new world; worlds whose river settings were locked before 0.9.64 keep their river beds (`PlungePools`, settings version 67; built land is unchanged).
+
+## 0.9.63
+- Hill country far inland. On large continents most land more than about 10 km from the sea was plain, so how hilly a world felt depended on where its seed put you. Now broad uplands stand between the plains, about 13 km apart, as old hill country does inside real continents. Plains stay between them, and land near the coast does not change.
+  - Needs a new world; worlds whose river settings were locked before 0.9.63 keep their plains (`InlandUplands`, settings version 66, land cache letter p).
+
+## 0.9.62
+- Lakes above sea level have rounded shores with bays and headlands. On flat land they used to end where the land draining into them ended, which gave straight shores at 45 degrees, sharp corners and thin straight walls between neighbouring lakes. Now their beds shallow out towards that edge. Where hills hold the water the shore still follows the land. Salt lakes and dry lake beds change the same way.
+  - Lakes on flat land are somewhat smaller, and streams near them can take other ways.
+  - Needs a new world; worlds whose river settings were locked before 0.9.62 keep their lakes (`RoundLakes`, settings version 65, land cache letter u).
+
 ## 0.9.61
 - The land kept on disk no longer grows without end. When a world is opened, the land of the worlds not opened for longest is cleared until all of it takes at most 500 MB (new setting `LandCacheLimitMB`). It is only a cache: a cleared world's land is built again, the same, when it is opened.
 - The mod now states that it needs game version 1.22.7 or newer; before, it said any version would do. Older versions of the game refuse it with a clear message.

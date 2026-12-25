@@ -15,7 +15,7 @@ The mod works in two ways. Each new world gets one of them, and keeps it.
 - Coasts with beaches, cliffs, barrier islands and lagoons.
 - Rain that follows the land: wet coasts, and dry country behind the ranges.
 - Lakes above sea level, swamps, bogs and salt marshes, woodland along rivers and plants on dunes.
-- Gorges with waterfalls, braided reaches and oxbow lakes.
+- Gorges, waterfalls with plunge pools, braided reaches and oxbow lakes.
 
 On both, rivers:
 - are as wide as real rivers with the same drainage, and at least as deep as suits their width;
@@ -37,7 +37,7 @@ All need the `controlserver` privilege.
 | `/realisticrivers map detail` | Draws a close drainage map around you (32-block cells) to `VintagestoryData/RealisticRivers/detailmap_<x>_<z>.png`. |
 | `/realisticrivers here` | The nearest planned river (distance, width, depth, water level, drainage), plus the predicted ground height before and after erosion, the actual height, and rock. |
 | `/realisticrivers find [minWidth]` | Teleports you to the nearest planned river in your tile that is at least `minWidth` blocks wide (default 4). |
-| `/realisticrivers goto <kind> [radiusKm]` | On worlds with the mod's own land: teleports you to the nearest place of a kind, searching out to `radiusKm` (default 4). Land: `mountain`, `plateau`, `valley`, `fjord`, `lake`, `volcano`, `caldera`, `cinder`, `faultscarp`, `cuesta`, `escarpment`. Left by ice: `cirque`, `hanging`, `moraine`, `drumlin`, `esker`. Dry country: `mesa`, `butte`, `canyon`, `dune`, `playa`, `saltlake`. Limestone: `sinkhole`, `tower`, `swallowhole`, `spring`. Coasts: `beach`, `coastdunes`, `cliff`, `barrier`, `lagoon`, `estuary`, `saltmarsh`, `mangrove`, `wetcoast`. Rivers: `gorge`, `braided`, `oxbow`, `riverside`. Wetlands: `swamp`, `marsh`, `fen`, `bog`. Behind the ranges: `rainshadow`. |
+| `/realisticrivers goto <kind> [radiusKm]` | On worlds with the mod's own land: teleports you to the nearest place of a kind, searching out to `radiusKm` (default 4). Land: `mountain`, `plateau`, `valley`, `fjord`, `lake`, `volcano`, `caldera`, `cinder`, `faultscarp`, `cuesta`, `escarpment`. Left by ice: `cirque`, `hanging`, `moraine`, `drumlin`, `esker`. Dry country: `mesa`, `butte`, `canyon`, `dune`, `playa`, `saltlake`. Limestone: `sinkhole`, `tower`, `swallowhole`, `spring`. Coasts: `beach`, `coastdunes`, `cliff`, `barrier`, `lagoon`, `estuary`, `saltmarsh`, `mangrove`, `wetcoast`. Rivers: `gorge`, `waterfall`, `braided`, `oxbow`, `riverside`. Wetlands: `swamp`, `marsh`, `fen`, `bog`. Behind the ranges: `rainshadow`. |
 | `/realisticrivers rain` | On worlds whose rain follows the land: how much rain the region where you stand gets, how far the sea is, whether you are on a wet coast or in a rain shadow, and where the prevailing wind comes from. |
 | `/realisticrivers coast [maxKm]` | Teleports you to dry land at the edge of the sea nearest to the world's spawn, searching out to `maxKm` (default 200). Handy on worlds with large continents, where spawn can lie far inland. |
 | `/realisticrivers mouth [radiusTiles]` | Teleports you to the bank of the river whose mouth into the sea is nearest to the world's spawn. Plans the 16 km tiles around spawn out to `radiusTiles` rings (default 2, at most 4; about ten seconds a tile), nearest first. |
@@ -70,6 +70,7 @@ All need the `controlserver` privilege.
 | `RiverCurrent` | true | River water flows downstream in 24 directions, 15 degrees apart (rapid water on steep reaches), and pushes swimmers and boats. Off fills rivers with still water. Applies to chunks generated while it is set. |
 | `PlannerThreads` | 0 | Threads the planner may use; 0 uses half the processor cores. |
 | `OpenMismatchedWorlds` | false | The mod does not open a world whose new land would not match the land already there: one last played with a newer version of the mod, one whose stored river settings are damaged, or one on the mod's own terrain while the game's terrain step is missing (another mod may replace it). The server stops before anything is generated, and the log says why. True opens it anyway. Not locked into the world. |
+| `FastLavaLight` | true | Lights the lava on cave floors in one pass per chunk column. The game alone takes up to seconds there, during which no chunks are made. Works on any terrain. Not locked into the world. |
 | `LandCacheLimitMB` | 500 | Most disk space the simulated land kept for all worlds together may take (about 30 MB per explored world). When a world is opened, the land of the worlds not opened for longest is cleared beyond it, and built again if they are opened. Not locked into the world. |
 | `TileCacheSize` | 12 | Planned 16 km tiles kept in memory (each takes a few seconds to plan and roughly 5 to 10 MB). |
 | `PlanAheadOfPlayers` | true | Plans the tiles around players in the background so chunk generation rarely waits. |

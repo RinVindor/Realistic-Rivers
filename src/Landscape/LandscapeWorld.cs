@@ -203,9 +203,14 @@ namespace RealisticRivers.Landscape
         /// With <paramref name="glacialForms"/>, hanging valleys stay inside the ridges around them (see
         /// <see cref="GlacialLandforms.Shape"/>). False gives the land of worlds made before 0.9.49.
         /// </param>
-        public LandscapeWorld(int seed, double landformScale, SeaMask seaMask, int pace = 1, bool dryLand = false, bool valleys = false, Continents continents = null, Bedrock bedrock = null, Glaciers glaciers = null, bool sediment = false, bool lakes = false, int widePace = 1, bool deepLakes = false, bool lakeBowls = false, bool glacialForms = false, Aridity aridity = null, Scarps scarps = null, bool confinedHangs = false)
+        /// <param name="roundLakes">
+        /// With <paramref name="lakes"/>, lakes and closed basins shallow out towards the edge of the land that drains into
+        /// them (see <see cref="Landscape.Lakes.Edge"/>). False gives the land of worlds made before 0.9.62.
+        /// </param>
+        public LandscapeWorld(int seed, double landformScale, SeaMask seaMask, int pace = 1, bool dryLand = false, bool valleys = false, Continents continents = null, Bedrock bedrock = null, Glaciers glaciers = null, bool sediment = false, bool lakes = false, int widePace = 1, bool deepLakes = false, bool lakeBowls = false, bool glacialForms = false, Aridity aridity = null, Scarps scarps = null, bool confinedHangs = false, bool roundLakes = false)
         {
             ConfinedHangs = confinedHangs;
+            RoundLakes = lakes && roundLakes;
             Scarps = scarps;
             Aridity = aridity;
             GlacialForms = glaciers != null && glacialForms;
@@ -254,6 +259,9 @@ namespace RealisticRivers.Landscape
 
         /// <summary>Whether hanging valleys stay inside the ridges around them (see the constructor).</summary>
         public bool ConfinedHangs { get; }
+
+        /// <summary>Whether lakes shallow out towards open edges (see the constructor).</summary>
+        public bool RoundLakes { get; }
 
         /// <summary>How dry the land is, or null where it is shaped as if moist everywhere (see the constructor).</summary>
         public Aridity Aridity { get; }
@@ -996,7 +1004,7 @@ namespace RealisticRivers.Landscape
                     double bx = originX + x * WideCell;
                     double bz = originZ + z * WideCell;
                     sim.IsSea[i] = sea[i];
-                    sim.Uplift[i] = (float)(UpliftPerStep * plates.UpliftAt(bx, bz) * (continents?.UpliftShareAt(bx, bz) ?? 1));
+                    sim.Uplift[i] = (float)(UpliftPerStep * UpliftRateAt(bx, bz));
                     sim.Erodibility[i] = Erodibility(bx, bz, false);
                     if (sim.IceLine != null)
                     {
@@ -1124,7 +1132,7 @@ namespace RealisticRivers.Landscape
                     double fjordShare = Glaciers == null || sea[i] ? 0 : WideFjordAt(bx, bz);
                     fjord[i] = wide[i] < 0 && fjordShare > 0;
                     sim.IsSea[i] = sea[i];
-                    sim.Uplift[i] = (float)(UpliftPerStep * plates.UpliftAt(bx, bz) * (continents?.UpliftShareAt(bx, bz) ?? 1));
+                    sim.Uplift[i] = (float)(UpliftPerStep * UpliftRateAt(bx, bz));
                     sim.Erodibility[i] = Erodibility(bx, bz, true);
                     if (sim.IceLine != null)
                     {
@@ -1250,12 +1258,12 @@ namespace RealisticRivers.Landscape
                 }
 
                 int margin = TileBlend / 2;
-                Landscape.Lakes.Dig(n, originX, originZ, TileCell, sim.Heights, outlet, Glaciers != null ? ice : null, seed, TileHalo + margin, TileHalo + TileCore - margin, DeepLakes ? Landscape.Lakes.DeepGain : 1, LakeBowls, dryness, scarped);
+                Landscape.Lakes.Dig(n, originX, originZ, TileCell, sim.Heights, outlet, Glaciers != null ? ice : null, seed, TileHalo + margin, TileHalo + TileCore - margin, DeepLakes ? Landscape.Lakes.DeepGain : 1, LakeBowls, dryness, scarped, RoundLakes);
                 float[] levels = null;
                 if (ClosedBasins)
                 {
                     // Dry land's closed basins: their water (if any) stands below the sill, so it never flows out.
-                    basins = Landscape.Basins.Close(n, originX, originZ, TileCell, sim.Heights, outlet, dryness, sim.Runoff, seed, TileHalo + margin, TileHalo + TileCore - margin, out levels, out basinFloors, scarped);
+                    basins = Landscape.Basins.Close(n, originX, originZ, TileCell, sim.Heights, outlet, dryness, sim.Runoff, seed, TileHalo + margin, TileHalo + TileCore - margin, out levels, out basinFloors, scarped, RoundLakes);
                 }
 
                 FlowRouting.Route(n, n, sim.Heights, outlet, false, null, out filled, out _, out _);
@@ -1389,6 +1397,13 @@ namespace RealisticRivers.Landscape
             }
 
             sim.Run((steps + pace - 1) / pace, Incision * pace, diffusion * pace, silting, SeaFloor);
+        }
+
+        /// <summary>How fast the land rises at a block position, 1 where the plates' relative rate is 1.</summary>
+        private double UpliftRateAt(double x, double z)
+        {
+            double rate = plates.UpliftAt(x, z);
+            return continents == null ? rate : rate * continents.UpliftShareAt(x, z) + continents.UplandRateAt(x, z);
         }
 
         /// <summary>The rock's erodibility at a block position; <paramref name="fine"/> on grids fine enough to resolve fold bands.</summary>
