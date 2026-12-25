@@ -83,7 +83,7 @@ namespace RealisticRivers.Planner
             }
 
             List<SunkenStream> sunken = ground is ISinkingGround sinking ? sinking.SunkenStreams(originX, originZ, endX, endZ) : null;
-            grid.Route(true, OutletKm2(world), seed, inflow, sunken);
+            grid.Route(true, OutletKm2(world), seed, inflow, sunken, world.WideSwallows);
             cancel.ThrowIfCancellationRequested();
 
             var points = new RiverTileBuilder();

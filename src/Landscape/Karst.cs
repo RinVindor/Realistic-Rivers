@@ -171,6 +171,9 @@ namespace RealisticRivers.Landscape
             /// <summary>Basin of the stream at the hole, in km².</summary>
             public double AreaKm2 { get; init; }
 
+            /// <summary>The stream's valley as points in order, from its upper end down through the hole to the spring.</summary>
+            public IReadOnlyList<(double X, double Z)> Valley { get; init; }
+
             /// <summary>
             /// How deep the hole is at a block position, in blocks: a bowl whose wall is steep across the end of the
             /// stream's valley and slopes gently on the side the stream comes from.

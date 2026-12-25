@@ -122,8 +122,9 @@ namespace RealisticRivers.Planner
     /// <summary>A stream that vanishes into a swallow hole and comes back up at a spring, in block positions.</summary>
     public readonly struct SunkenStream
     {
-        public SunkenStream(double x, double z, double springX, double springZ, double areaKm2)
+        public SunkenStream(double x, double z, double springX, double springZ, double areaKm2, System.Collections.Generic.IReadOnlyList<(double X, double Z)> valley = null)
         {
+            Valley = valley;
             X = x;
             Z = z;
             SpringX = springX;
@@ -143,6 +144,9 @@ namespace RealisticRivers.Planner
 
         /// <summary>Basin of the stream at the hole, in km².</summary>
         public double AreaKm2 { get; }
+
+        /// <summary>The stream's valley as points in order, from its upper end down through the hole to the spring, or null where it is not known.</summary>
+        public System.Collections.Generic.IReadOnlyList<(double X, double Z)> Valley { get; }
     }
 
     /// <summary>Ground some of whose streams vanish underground for a stretch (see <see cref="Landscape.Karst"/>).</summary>

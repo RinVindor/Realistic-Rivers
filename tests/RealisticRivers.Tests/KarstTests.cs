@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using RealisticRivers.Core;
 using RealisticRivers.Landscape;
 using RealisticRivers.Planner;
@@ -190,11 +191,14 @@ namespace RealisticRivers.Tests
         }
 
         /// <summary>The coast valley with its river vanishing halfway and coming back 640 blocks on.</summary>
-        private sealed class SinkingValley : IGround, ISinkingGround
+        private sealed class SinkingValley : IGround, ISinkingGround, IUpstreamGround
         {
             internal const int HoleX = 1600;
             internal const int SpringX = 2240;
             private readonly TilePlanningTests.CoastValley valley = new TilePlanningTests.CoastValley();
+
+            /// <summary>Basin, in km², of a river that enters the valley from beyond the grid.</summary>
+            public double InflowKm2 { get; init; }
 
             public int SeaLevel => valley.SeaLevel;
 
@@ -232,6 +236,69 @@ namespace RealisticRivers.Tests
             {
                 return false;
             }
+
+            public List<UpstreamInflow.Entry> FindInflow(int originX, int originZ, int endX, int endZ, int threads, CancellationToken cancel)
+            {
+                return InflowKm2 > 0 ? new List<UpstreamInflow.Entry> { new UpstreamInflow.Entry(originX, TilePlanningTests.ValleyZ, InflowKm2) } : null;
+            }
+        }
+
+        [Fact]
+        public void ALargerRiverPassingAHoleVanishesInItOnNewWorldsOnly()
+        {
+            var ground = new SinkingValley { InflowKm2 = 12 };
+            RiverTile old = TilePlanningTests.Plan(ground, TilePlanningTests.Settings(world => world.WideSwallows = false));
+            Assert.Empty(old.Grid.Swallowed);
+
+            RiverTile tile = TilePlanningTests.Plan(ground);
+            (SunkenStream stream, int hole, int spring) = Assert.Single(tile.Grid.Swallowed);
+            Assert.True(tile.Grid.DrainageKm2[hole] > 12, "the river from beyond the grid does not reach the hole");
+            Assert.True(tile.Grid.DrainageKm2[spring] >= tile.Grid.DrainageKm2[hole], "the spring carries less water than fell into the hole");
+            Assert.True(tile.Grid.EndsUnderground(stream.X, stream.Z));
+
+            // Far larger rivers still run past.
+            Assert.Empty(TilePlanningTests.Plan(new SinkingValley { InflowKm2 = 60 }).Grid.Swallowed);
+        }
+
+        /// <summary>A plain falling evenly to the sea, with a stream whose valley runs across the fall for a while, too shallow to see.</summary>
+        [Fact]
+        public void AStreamOnAPlainIsLedDownItsOwnValleyToItsHole()
+        {
+            const int Cells = 64;
+            const int Cell = 64;
+            PlanningGrid Routed(bool led)
+            {
+                var grid = new PlanningGrid(0, 0, Cell, Cells, Cells);
+                for (int i = 0; i < Cells * Cells; i++)
+                {
+                    grid.Heights[i] = (float)(200 - 0.4 * (i % Cells) + 0.5 * ValueNoise.Hash(3, i % Cells, i / Cells));
+                    grid.AnchorX[i] = (i % Cells + 0.5f) * Cell;
+                    grid.AnchorZ[i] = (i / Cells + 0.5f) * Cell;
+                }
+
+                var valley = Enumerable.Range(8, 41).Select(k => ((k + 0.5) * Cell, (20 + 0.5 * (k - 8) + 0.5) * Cell)).ToArray();
+                (double X, double Z) hole = valley[28];
+                (double X, double Z) spring = valley[^1];
+                grid.Route(true, 1, 7, null, new[] { new SunkenStream(hole.X, hole.Z, spring.X, spring.Z, 2, valley) }, led);
+                return grid;
+            }
+
+            Assert.Empty(Routed(false).Swallowed);
+            PlanningGrid led = Routed(true);
+            (_, int cell, int spring) = Assert.Single(led.Swallowed);
+            Assert.True(led.DrainageKm2[cell] >= 0.8, $"only {led.DrainageKm2[cell]:0.00} km² reaches the hole");
+            Assert.True(led.DrainageKm2[spring] >= led.DrainageKm2[cell], "the spring carries less water than fell into the hole");
+        }
+
+        [Fact]
+        public void WorldsLockedBeforeTheseFixesKeepTheirLandAndRivers()
+        {
+            var old = new WorldRiverSettings { Version = 63 };
+            WorldRiverSettings.Migrate(old);
+            Assert.False(old.CalmFlats || old.WideSwallows || old.BareBeaches);
+            var fresh = new WorldRiverSettings();
+            WorldRiverSettings.Migrate(fresh);
+            Assert.True(fresh.CalmFlats && fresh.WideSwallows && fresh.BareBeaches);
         }
 
         [Fact]

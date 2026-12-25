@@ -105,7 +105,7 @@ namespace RealisticRivers.Commands
                     .HandleWith(OnPlants)
                 .EndSubCommand()
                 .BeginSubCommand(RiverPlannerSystem.WorldMapTarget)
-                    .WithDescription("Saves a map of the land already generated around you (relief, water and its depth, snow, temperature) with a report and a CSV to the game's data folder (RealisticRivers/worldmap). Radius in blocks, up to 4096; add 'generate' to generate missing chunks too, or 'explored' (with any radius) to map every area of the world generated so far")
+                    .WithDescription("Saves a map of the land already generated around you (relief, water and its depth, snow, temperature, every tree and its height) with a report, a CSV and a list of the trees to the game's data folder (RealisticRivers/worldmap). Radius in blocks, up to 4096; add 'generate' to generate missing chunks too, or 'explored' (with any radius) to map every area of the world generated so far")
                     .WithArgs(parsers.OptionalInt("radiusBlocks", WorldMapExport.DefaultRadius), parsers.OptionalWord("generate"))
                     .HandleWith(OnWorldMap)
                 .EndSubCommand()

@@ -45,8 +45,9 @@ namespace RealisticRivers.Landscape
         /// <summary>One stream that vanishes, by the grid's cells.</summary>
         public readonly struct Course
         {
-            public Course(int hole, int above, int below, int spring, double areaKm2)
+            public Course(int hole, int above, int below, int spring, double areaKm2, IReadOnlyList<int> valley)
             {
+                Valley = valley;
                 Hole = hole;
                 Above = above;
                 Below = below;
@@ -68,6 +69,9 @@ namespace RealisticRivers.Landscape
 
             /// <summary>Basin of the stream at the hole, in km².</summary>
             public double AreaKm2 { get; }
+
+            /// <summary>The cells of the stream's valley in order, from where its basin reaches <see cref="SideStreamKm2"/> down through the hole to the spring.</summary>
+            public IReadOnlyList<int> Valley { get; }
         }
 
         /// <param name="n">Cells per side.</param>
@@ -164,6 +168,24 @@ namespace RealisticRivers.Landscape
 
             return courses;
 
+            List<int> Valley(int hole, int spring)
+            {
+                var cells = new List<int>();
+                for (int i = hole; i != FlowRouting.NoReceiver && area[i] >= SideStreamKm2; i = mainDonor[i])
+                {
+                    cells.Add(i);
+                }
+
+                cells.Reverse();
+                for (int i = hole; i != spring;)
+                {
+                    i = receivers[i];
+                    cells.Add(i);
+                }
+
+                return cells;
+            }
+
             // The course of a stream swallowed at a cell, or none where its valley does not suit.
             Course? Follow(int hole, double pick)
             {
@@ -205,7 +227,7 @@ namespace RealisticRivers.Landscape
                 }
 
                 double slope = Math.Max(heights[above] - heights[hole], heights[hole] - heights[below]) / (2.0 * cellBlocks);
-                return slope > SteepestBed ? null : new Course(hole, above, below, spring, area[hole]);
+                return slope > SteepestBed ? null : new Course(hole, above, below, spring, area[hole], Valley(hole, spring));
             }
         }
     }

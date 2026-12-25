@@ -104,7 +104,7 @@ namespace RealisticRivers.Terrain
             {
                 foreach (Landscape.Karst.Swallow swallow in Land.Karst.SwallowsWithin(minX, minZ, maxX, maxZ))
                 {
-                    result.Add(new SunkenStream(swallow.X, swallow.Z, swallow.SpringX, swallow.SpringZ, swallow.AreaKm2));
+                    result.Add(new SunkenStream(swallow.X, swallow.Z, swallow.SpringX, swallow.SpringZ, swallow.AreaKm2, swallow.Valley));
                 }
             }
 

@@ -67,9 +67,10 @@ namespace RealisticRivers.Tests
             }
         }
 
-        private static WorldRiverSettings Settings()
+        internal static WorldRiverSettings Settings(Action<WorldRiverSettings> change = null)
         {
             var world = new WorldRiverSettings { TileSize = 4096, Halo = 1024, CellSize = 64 };
+            change?.Invoke(world);
             world.Validate();
             return world;
         }

@@ -386,7 +386,8 @@ namespace RealisticRivers.Planner
         /// by the rain over the land it comes from where that is known and by the rain there otherwise, to the cell near its crossing that leads into the grid (see <see cref="InflowCell"/>).
         /// </param>
         /// <param name="sunken">Optional streams that vanish underground (see <see cref="Sink"/>).</param>
-        public void Route(bool edgesAreOutlets, double minOutletKm2, int seed, IReadOnlyList<Landscape.UpstreamInflow.Entry> inflows = null, IReadOnlyList<SunkenStream> sunken = null)
+        /// <param name="wideSwallows">Streams that vanish keep to their own valleys, and rivers larger than a hole's own stream may vanish in it (see <see cref="WorldRiverSettings.WideSwallows"/>).</param>
+        public void Route(bool edgesAreOutlets, double minOutletKm2, int seed, IReadOnlyList<Landscape.UpstreamInflow.Entry> inflows = null, IReadOnlyList<SunkenStream> sunken = null, bool wideSwallows = false)
         {
             Outlets = LargeWater(minOutletKm2);
             for (int i = 0; i < Outlets.Length; i++)
@@ -394,41 +395,117 @@ namespace RealisticRivers.Planner
                 Outlets[i] |= Sinks[i];
             }
 
-            FlowRouting.Route(Width, Height, Heights, Outlets, edgesAreOutlets, FlatPreference(seed), out float[] filled, out int[] receivers, out int[] order);
+            bool lead = wideSwallows && sunken != null && sunken.Count > 0;
+            List<SunkenStream> led = lead ? new List<SunkenStream>(sunken) : null;
+            float[] preference = FlatPreference(seed);
+            FlowRouting.Route(Width, Height, lead ? WithValleysOf(led) : Heights, Outlets, edgesAreOutlets, preference, out float[] filled, out int[] receivers, out int[] order);
+            SumOwn(receivers, inflows, out double[] area, out double[] wetArea);
+            while (lead && led.RemoveAll(LargeRiverAt(FlowRouting.Accumulate(receivers, order, area))) > 0)
+            {
+                // That valley's trench drew a large river out of its own: the stream takes its chance without one.
+                FlowRouting.Route(Width, Height, WithValleysOf(led), Outlets, edgesAreOutlets, preference, out filled, out receivers, out order);
+                SumOwn(receivers, inflows, out area, out wetArea);
+            }
+
             FilledHeights = filled;
             Receivers = receivers;
 
+            int[] drains = receivers;
+            if (sunken != null && sunken.Count > 0)
+            {
+                drains = Sink(sunken, FlowRouting.Accumulate(receivers, order, area), wideSwallows);
+            }
+
+            DrainageKm2 = FlowRouting.Accumulate(drains, order, area);
+            WetDrainageKm2 = FlowRouting.Accumulate(drains, order, wetArea);
+        }
+
+        /// <summary>What each cell sheds itself, in km², plain and weighted by its rain, with what flows into the grid from beyond it.</summary>
+        private void SumOwn(int[] receivers, IReadOnlyList<Landscape.UpstreamInflow.Entry> inflows, out double[] area, out double[] wetArea)
+        {
+            Receivers = receivers;
             double cellArea = CellAreaKm2;
-            var area = new double[Heights.Length];
-            var wetArea = new double[Heights.Length];
+            area = new double[Heights.Length];
+            wetArea = new double[Heights.Length];
             for (int i = 0; i < area.Length; i++)
             {
                 area[i] = cellArea;
                 wetArea[i] = cellArea * RainWeight(Rain[i]);
             }
 
-            if (inflows != null)
+            if (inflows == null)
             {
-                foreach (Landscape.UpstreamInflow.Entry entry in inflows)
+                return;
+            }
+
+            foreach (Landscape.UpstreamInflow.Entry entry in inflows)
+            {
+                int target = InflowCell(entry.X, entry.Z);
+                if (target >= 0)
                 {
-                    int target = InflowCell(entry.X, entry.Z);
-                    if (target >= 0)
+                    area[target] += entry.AreaKm2;
+                    wetArea[target] += entry.WetAreaKm2 ?? entry.AreaKm2 * RainWeight(Rain[target]);
+                }
+            }
+        }
+
+        /// <summary>Whether a river too large to vanish runs through a stream's hole, by the drainage of each cell in km².</summary>
+        private Predicate<SunkenStream> LargeRiverAt(double[] area)
+        {
+            return stream =>
+            {
+                int hole = CellAt(stream.X, stream.Z);
+                return hole >= 0 && area[hole] > WidestSwallowedKm2;
+            };
+        }
+
+        /// <summary>
+        /// The grid's heights with the valley of each vanishing stream lowered into a trench that only falls, for routing
+        /// alone. On gentle land this grid's few samples can miss a shallow valley and lead its stream past the hole.
+        /// </summary>
+        private float[] WithValleysOf(IReadOnlyList<SunkenStream> sunken)
+        {
+            var lowered = (float[])Heights.Clone();
+            foreach (SunkenStream stream in sunken)
+            {
+                float bed = float.MaxValue;
+                int last = -1;
+                for (int k = 1; stream.Valley != null && k < stream.Valley.Count; k++)
+                {
+                    (double fromX, double fromZ) = stream.Valley[k - 1];
+                    (double toX, double toZ) = stream.Valley[k];
+                    int steps = Math.Max(1, (int)Math.Ceiling(Math.Max(Math.Abs(toX - fromX), Math.Abs(toZ - fromZ)) / (CellSize / 4.0)));
+                    for (int step = 0; step <= steps; step++)
                     {
-                        area[target] += entry.AreaKm2;
-                        wetArea[target] += entry.WetAreaKm2 ?? entry.AreaKm2 * RainWeight(Rain[target]);
+                        double t = step / (double)steps;
+                        int cell = CellAt(fromX + (toX - fromX) * t, fromZ + (toZ - fromZ) * t);
+                        if (cell < 0 || cell == last || Outlets[cell])
+                        {
+                            continue;
+                        }
+
+                        last = cell;
+                        if (DistanceTo(cell, stream.X, stream.Z) > PitReach)
+                        {
+                            bed = Math.Min(bed, Heights[cell] - ValleyTrench);
+                        }
+
+                        lowered[cell] = Math.Min(lowered[cell], bed);
                     }
                 }
             }
 
-            int[] drains = receivers;
-            if (sunken != null && sunken.Count > 0)
-            {
-                drains = Sink(sunken, FlowRouting.Accumulate(receivers, order, area));
-            }
-
-            DrainageKm2 = FlowRouting.Accumulate(drains, order, area);
-            WetDrainageKm2 = FlowRouting.Accumulate(drains, order, wetArea);
+            return lowered;
         }
+
+        /// <summary>
+        /// Distance from a hole's middle, in blocks, within which the ground may be the pit's own: its depth is not carried
+        /// down the trench, which would draw other rivers in.
+        /// </summary>
+        private const double PitReach = Landscape.Karst.WidestSwallow * Landscape.Karst.UpstreamStretch;
+
+        /// <summary>How far below the ground a vanishing stream's valley is laid for routing, in blocks: more than the land's block-scale roughness.</summary>
+        private const float ValleyTrench = 2;
 
         /// <summary>Farthest, in cells, the cell a stream vanishes in may lie from its swallow hole, and the one it returns in from its spring.</summary>
         private const double SwallowReach = 2.5;
@@ -438,6 +515,12 @@ namespace RealisticRivers.Planner
         /// of gentle land elsewhere than the land's own tile did.
         /// </summary>
         private const double MostSwallowedKm2 = 1.6 * Landscape.SinkingStreams.MaxAreaKm2;
+
+        /// <summary>
+        /// The same, in km², where nothing smaller reaches the hole: this grid sometimes runs a river from the next valley,
+        /// or from beyond the land's tile, past it. Not in a source: above the 8 to 17 km² of such rivers in test tiles.
+        /// </summary>
+        private const double WidestSwallowedKm2 = 24;
 
         /// <summary>Most cells a dry valley is followed from its swallow hole to its spring.</summary>
         private const int MaxDryCells = 48;
@@ -449,14 +532,20 @@ namespace RealisticRivers.Planner
         /// has no stream of a fitting size at the hole, nothing changes.
         /// </summary>
         /// <param name="area">Drainage of each cell before any stream vanishes, in km².</param>
+        /// <param name="wideSwallows">Whether a hole no stream of a fitting size reaches takes a larger river that does.</param>
         /// <returns>The cell each cell's water goes to, underground stretches included.</returns>
-        private int[] Sink(IReadOnlyList<SunkenStream> sunken, double[] area)
+        private int[] Sink(IReadOnlyList<SunkenStream> sunken, double[] area, bool wideSwallows)
         {
             var drains = (int[])Receivers.Clone();
             DryBeds = new bool[Receivers.Length];
             foreach (SunkenStream stream in sunken)
             {
-                int hole = NearestCell(stream, area);
+                int hole = NearestCell(stream, area, MostSwallowedKm2);
+                if (hole < 0 && wideSwallows)
+                {
+                    hole = NearestCell(stream, area, WidestSwallowedKm2);
+                }
+
                 if (hole < 0 || DryBeds[hole])
                 {
                     continue;
@@ -549,8 +638,8 @@ namespace RealisticRivers.Planner
             return largest;
         }
 
-        /// <summary>The cell nearest a swallow hole among those a stream of its size runs through, or -1.</summary>
-        private int NearestCell(SunkenStream stream, double[] area)
+        /// <summary>The cell nearest a swallow hole among those a stream of its size, up to a largest basin in km², runs through, or -1.</summary>
+        private int NearestCell(SunkenStream stream, double[] area, double mostKm2)
         {
             int middle = CellAt(stream.X, stream.Z);
             if (middle < 0)
@@ -568,7 +657,7 @@ namespace RealisticRivers.Planner
                     int cell = z * Width + x;
                     double distance = DistanceTo(cell, stream.X, stream.Z);
                     if (distance < nearest && !Outlets[cell] && Receivers[cell] != FlowRouting.NoReceiver
-                        && area[cell] >= 0.4 * stream.AreaKm2 && area[cell] <= MostSwallowedKm2)
+                        && area[cell] >= 0.4 * stream.AreaKm2 && area[cell] <= mostKm2)
                     {
                         nearest = distance;
                         best = cell;

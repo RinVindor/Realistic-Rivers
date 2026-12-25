@@ -23,8 +23,8 @@ namespace RealisticRivers.Testing
     /// Draws the land a world really has around a position, as it is saved: ground height, sea, lake and river water
     /// with its depth, snow and the temperature. Only chunks already generated are read unless asked to generate the
     /// rest, so a player's world can be mapped without changing it. Writes a relief map PNG, a temperature map PNG, a
-    /// text report and a CSV to the game's data folder (RealisticRivers/worldmap), and copies them to fixed
-    /// "latest" names so the newest export is always easy to find.
+    /// tree map PNG, a text report, a CSV and a list of every tree to the game's data folder
+    /// (RealisticRivers/worldmap), and copies them to fixed "latest" names so the newest export is always easy to find.
     /// </summary>
     public sealed class WorldMapExport
     {
@@ -42,7 +42,7 @@ namespace RealisticRivers.Testing
         private const int ClimateStep = 16;
 
         /// <summary>Chunk columns loaded and read together; small enough that reading one batch is not a long pause.</summary>
-        private const int BatchColumns = 16;
+        private const int BatchColumns = WorldMapTrees.SquareColumns * WorldMapTrees.SquareColumns;
 
         private const int StallLimitSeconds = 120;
 
@@ -92,6 +92,8 @@ namespace RealisticRivers.Testing
         private int climateSide;
         private float[] temperature;
         private float[] rainfall;
+        private float[] forest;
+        private WorldMapTrees trees;
 
         // At the temperature sample spots, on the mod's own land: the ground and lake top the land simulation gives.
         private SimulatedLand land;
@@ -199,6 +201,8 @@ namespace RealisticRivers.Testing
             rainfall = new float[climateSide * climateSide];
             Array.Fill(temperature, float.NaN);
             Array.Fill(rainfall, float.NaN);
+            forest = new float[climateSide * climateSide];
+            Array.Fill(forest, float.NaN);
             land = api.ModLoader.GetModSystem<OwnTerrainSystem>()?.Land;
             if (land != null)
             {
@@ -401,7 +405,10 @@ namespace RealisticRivers.Testing
                 return;
             }
 
-            columns = toRead;
+            // Square by square, row by row: trees are told apart once the squares around theirs are read, so columns read
+            // in the order the save answered would all have to be kept.
+            columns = toRead.OrderBy(column => WorldMapTrees.SquareOf(column.X, column.Z).Z).ThenBy(column => WorldMapTrees.SquareOf(column.X, column.Z).X).ToList();
+            trees = new WorldMapTrees(columns);
             if (!generate)
             {
                 report($"World map: {columns.Count} chunk columns are already generated; reading them.");
@@ -503,11 +510,17 @@ namespace RealisticRivers.Testing
                     // Still being made (waiting for its neighbours): its height map is there but the world does not
                     // serve its blocks yet, so its water and snow would read as missing.
                     columnsUnfinished++;
+                    trees.Skip(column.X, column.Z);
                 }
                 else if (mapChunk != null)
                 {
                     ReadColumn(blocks, mapChunk, column.X, column.Z, pos);
+                    trees.Read(blocks, mapChunk, column.X, column.Z);
                     columnsRead++;
+                }
+                else
+                {
+                    trees.Skip(column.X, column.Z);
                 }
             }
 
@@ -594,6 +607,7 @@ namespace RealisticRivers.Testing
                         {
                             temperature[cell] = conditions.Temperature;
                             rainfall[cell] = conditions.WorldgenRainfall;
+                            forest[cell] = conditions.ForestDensity;
                         }
 
                         if (land != null)
@@ -731,9 +745,11 @@ namespace RealisticRivers.Testing
             {
                 PngWriter.Write(Path.Combine(folder, name + ".png"), pixels, pixels, DrawRelief());
                 PngWriter.Write(Path.Combine(folder, name + "_climate.png"), pixels, pixels, DrawClimate());
+                PngWriter.Write(Path.Combine(folder, name + "_trees.png"), pixels, pixels, DrawTrees());
+                trees.WriteList(Path.Combine(folder, name + "_trees.csv"), seaLevel);
                 File.WriteAllText(Path.Combine(folder, name + ".txt"), Describe(name));
                 File.WriteAllText(Path.Combine(folder, name + ".csv"), Grid());
-                foreach (string suffix in new[] { ".png", "_climate.png", ".txt", ".csv" })
+                foreach (string suffix in new[] { ".png", "_climate.png", "_trees.png", ".txt", ".csv", "_trees.csv" })
                 {
                     File.Copy(Path.Combine(folder, name + suffix), Path.Combine(folder, LatestName + suffix), true);
                     written.Add(name + suffix);
@@ -817,6 +833,11 @@ namespace RealisticRivers.Testing
             (-25, 110, 40, 150), (-10, 60, 90, 220), (0, 200, 230, 255), (8, 120, 200, 120), (16, 220, 220, 80), (24, 240, 140, 50), (32, 200, 40, 40),
         };
 
+        private static readonly (double At, int R, int G, int B)[] TreeStops =
+        {
+            (2, 190, 215, 90), (8, 95, 175, 75), (16, 20, 120, 80), (30, 20, 60, 110), (50, 75, 10, 90),
+        };
+
         private byte[] DrawRelief()
         {
             var rgb = new byte[pixels * pixels * 3];
@@ -889,6 +910,33 @@ namespace RealisticRivers.Testing
                     }
 
                     Put(rgb, i, freezing ? (0, 0, 0) : (colour.r * shade, colour.g * shade, colour.b * shade), GridFactor(x, z));
+                }
+            }
+
+            Markers(rgb);
+            return rgb;
+        }
+
+        private byte[] DrawTrees()
+        {
+            var rgb = new byte[pixels * pixels * 3];
+            short[] heights = trees.HeightMap(originX, originZ, pixels, scale);
+            for (int z = 0; z < pixels; z++)
+            {
+                for (int x = 0; x < pixels; x++)
+                {
+                    int i = z * pixels + x;
+                    if (!read[i])
+                    {
+                        Put(rgb, i, ((x / 8 + z / 8) % 2 == 0 ? 40 : 52, 40, 40), GridFactor(x, z));
+                        continue;
+                    }
+
+                    double shade = Shade(x, z);
+                    (double r, double g, double b) colour = heights[i] > 0 ? Ramp(TreeStops, heights[i])
+                        : water[i] != WaterKind.None ? (150, 185, 215)
+                        : (222 * shade, 220 * shade, 214 * shade);
+                    Put(rgb, i, colour, GridFactor(x, z));
                 }
             }
 
@@ -973,6 +1021,7 @@ namespace RealisticRivers.Testing
             lines.AppendLine(culture, $"Generated: {columnsRead} chunk columns read, {100.0 * readCount / read.Length:0.0}% of the area ({(generate ? "missing chunks were generated" : "only chunks already generated; the rest is the dark checker pattern")}); {columnsUnfinished} chunk columns still being generated were left out (blank).");
             lines.AppendLine("Map colours: land by height above sea (green 0, yellow-green 40, tan 90, brown 150, grey 220, white 300+), lit from the north-west; snow on the ground is whitened. Water by depth: sea blue (light 1 block, navy 40+), lakes and other still or game water lighter blue (navy 24+), the mod's river water cyan (deep teal 16+), ice pale. Red cross in a ring: the player; yellow cross: the world's spawn.");
             lines.AppendLine("Climate map: temperature at the surface (purple -25, blue -10, pale 0, green 8, yellow 16, orange 24, red 32 C), black line at 0 C.");
+            lines.AppendLine("Tree map: each tree's crown as a disc, coloured by the tree's height in blocks (yellow-green 2, green 8, dark green 16, navy 30, purple 50+), over the ground in grey and water in pale blue.");
             lines.AppendLine();
 
             if (readCount == 0)
@@ -992,7 +1041,7 @@ namespace RealisticRivers.Testing
                 lines.AppendLine(Spot("World spawn", spawn.X, spawn.Y, spawn.Z));
             }
 
-            var land = new List<int>();
+            var dryGround = new List<int>();
             var depths = new Dictionary<WaterKind, List<int>>();
             int highest = -1;
             var deepest = new Dictionary<WaterKind, int>();
@@ -1005,7 +1054,7 @@ namespace RealisticRivers.Testing
 
                 if (water[i] == WaterKind.None)
                 {
-                    land.Add(ground[i] - seaLevel);
+                    dryGround.Add(ground[i] - seaLevel);
                     if (highest < 0 || ground[i] > ground[highest])
                     {
                         highest = i;
@@ -1028,18 +1077,18 @@ namespace RealisticRivers.Testing
                 }
             }
 
-            lines.AppendLine(culture, $"Land {100.0 * land.Count / readCount:0.0}% of generated columns, water {100.0 - 100.0 * land.Count / readCount:0.0}%.");
-            if (land.Count > 0)
+            lines.AppendLine(culture, $"Land {100.0 * dryGround.Count / readCount:0.0}% of generated columns, water {100.0 - 100.0 * dryGround.Count / readCount:0.0}%.");
+            if (dryGround.Count > 0)
             {
-                land.Sort();
-                lines.AppendLine(culture, $"Dry ground above sea level: lowest {land[0]}, median {land[land.Count / 2]}, mean {land.Average():0.0}, 90th percentile {land[(int)(land.Count * 0.9)]}, highest {land[^1]} (absolute y {land[^1] + seaLevel} of {mapHeight}).");
+                dryGround.Sort();
+                lines.AppendLine(culture, $"Dry ground above sea level: lowest {dryGround[0]}, median {dryGround[dryGround.Count / 2]}, mean {dryGround.Average():0.0}, 90th percentile {dryGround[(int)(dryGround.Count * 0.9)]}, highest {dryGround[^1]} (absolute y {dryGround[^1] + seaLevel} of {mapHeight}).");
                 lines.Append("Height bands (blocks above sea, share of dry ground):");
-                for (int band = Math.Min(0, land[0] / 25 * 25); band <= land[^1]; band += 25)
+                for (int band = Math.Min(0, dryGround[0] / 25 * 25); band <= dryGround[^1]; band += 25)
                 {
-                    int count = land.Count(h => h >= band && h < band + 25);
+                    int count = dryGround.Count(h => h >= band && h < band + 25);
                     if (count > 0)
                     {
-                        lines.Append(culture, $" {band}-{band + 24}: {100.0 * count / land.Count:0.0}%;");
+                        lines.Append(culture, $" {band}-{band + 24}: {100.0 * count / dryGround.Count:0.0}%;");
                     }
                 }
 
@@ -1092,7 +1141,7 @@ namespace RealisticRivers.Testing
                 landTemps.Sort();
                 lines.AppendLine(culture, $"Temperature on dry ground (worldgen value at the surface, C): coldest {landTemps[0]:0.0}, median {landTemps[landTemps.Count / 2]:0.0}, warmest {landTemps[^1]:0.0}; below 0 C on {100.0 * landTemps.Count(t => t < 0) / landTemps.Count:0.0}% of dry ground.");
                 lines.Append("Median temperature by height above sea:");
-                for (int band = 0; band <= land[^1]; band += 50)
+                for (int band = 0; band <= dryGround[^1]; band += 50)
                 {
                     var inBand = new List<float>();
                     for (int i = 0; i < read.Length; i++)
@@ -1121,9 +1170,30 @@ namespace RealisticRivers.Testing
             }
 
             lines.AppendLine();
-            lines.Append(culture, $"CSV ({name}.csv): one row every {ClimateStep} blocks: x, z, ground (top solid block y), water_top (y, or -1), depth, water (none, sea, lake, river, ice), snow, temperature_c, rainfall (0-1)");
+            lines.Append(trees.Describe(LandSpots(), ClimateStep * ClimateStep, seaLevel));
+            lines.AppendLine();
+            lines.Append(culture, $"CSV ({name}.csv): one row every {ClimateStep} blocks: x, z, ground (top solid block y), water_top (y, or -1), depth, water (none, sea, lake, river, ice), snow, temperature_c, rainfall (0-1), trees standing on the {ClimateStep} x {ClimateStep} blocks around the spot, tallest_tree (height in blocks, 0 without trees), forest_density (0-1, the share of forest the game's world generation gives the spot)");
             lines.AppendLine(land != null ? ", and the mod's own land there: land_ground and land_lake_top (equal to the ground where it has no lake)." : ".");
+            lines.AppendLine(culture, $"Tree list ({name}_trees.csv): one row for every tree: x, z (the trunk), ground (y of the block it rises from), above_sea, height (blocks from the ground to the top leaf), crown_width (across a circle of the crown's area), trunk_blocks (blocks the trunk stands on), wood (what its logs are; kinds of tree can share a wood, and every bamboo stalk is a row), leaves (the leaves it has most of, empty for none), standing_on (ground block), water_depth (0 if dry), water (none, salt or fresh; kapok standing in salt water is a mangrove), and there temperature_c, rainfall (0-1), forest_density (0-1), fertility (0-1).");
             return lines.ToString();
+        }
+
+        /// <summary>The spots of the CSV grid that were read, for the tree counts by climate.</summary>
+        private List<WorldMapTrees.LandSpot> LandSpots()
+        {
+            var spots = new List<WorldMapTrees.LandSpot>();
+            for (int cell = 0; cell < climateSide * climateSide; cell++)
+            {
+                int x = originX + cell % climateSide * ClimateStep + ClimateStep / 2;
+                int z = originZ + cell / climateSide * ClimateStep + ClimateStep / 2;
+                int i = PixelOf(x, z, out _, out _);
+                if (i >= 0 && read[i])
+                {
+                    spots.Add(new WorldMapTrees.LandSpot(x, z, ground[i] - seaLevel, water[i] == WaterKind.None, temperature[cell], rainfall[cell], forest[cell]));
+                }
+            }
+
+            return spots;
         }
 
         /// <summary>
@@ -1194,7 +1264,8 @@ namespace RealisticRivers.Testing
         {
             var culture = CultureInfo.InvariantCulture;
             var csv = new StringBuilder();
-            csv.AppendLine("x,z,ground,water_top,depth,water,snow,temperature_c,rainfall" + (land != null ? ",land_ground,land_lake_top" : string.Empty));
+            csv.AppendLine("x,z,ground,water_top,depth,water,snow,temperature_c,rainfall,trees,tallest_tree,forest_density" + (land != null ? ",land_ground,land_lake_top" : string.Empty));
+            (int[] treeCount, int[] tallest) = trees.PerCell(originX, originZ, climateSide, ClimateStep);
             for (int cellZ = 0; cellZ < climateSide; cellZ++)
             {
                 for (int cellX = 0; cellX < climateSide; cellX++)
@@ -1212,7 +1283,7 @@ namespace RealisticRivers.Testing
                     int depth = waterTop[i] >= 0 ? waterTop[i] - ground[i] : 0;
                     int cell = cellZ * climateSide + cellX;
                     string model = land != null && modelGround[cell] != int.MinValue ? string.Create(culture, $",{modelGround[cell]},{modelLakeTop[cell]}") : land != null ? ",," : string.Empty;
-                    csv.AppendLine(culture, $"{x},{z},{ground[i]},{waterTop[i]},{depth},{water[i].ToString().ToLowerInvariant()},{(snow[i] ? 1 : 0)},{t:0.0},{rain:0.00}{model}");
+                    csv.AppendLine(culture, $"{x},{z},{ground[i]},{waterTop[i]},{depth},{water[i].ToString().ToLowerInvariant()},{(snow[i] ? 1 : 0)},{t:0.0},{rain:0.00},{treeCount[cell]},{tallest[cell]},{forest[cell]:0.00}{model}");
                 }
             }
 

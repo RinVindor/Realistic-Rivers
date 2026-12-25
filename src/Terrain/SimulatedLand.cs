@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Threading;
 using RealisticRivers.Core;
 using RealisticRivers.Landscape;
@@ -31,6 +32,15 @@ namespace RealisticRivers.Terrain
         /// <summary>Height of the ridge detail on high ground well above valley floors, in blocks.</summary>
         private const double RidgeDetail = 3;
 
+        /// <summary>
+        /// Slope, as rise over run, up to which land carries no ridge detail on worlds with <see cref="calmFlats"/>: on
+        /// flatter ground the ridges close off shallow hollows, which the game fills with standing water.
+        /// </summary>
+        private const double RidgelessSlope = 0.04;
+
+        /// <summary>Slope from which land carries the full ridge detail: from about there water finds its way down between the ridges.</summary>
+        private const double FullRidgeSlope = 0.12;
+
         private readonly int seaLevel;
         private readonly int mapSizeY;
         private readonly double verticalScale;
@@ -40,6 +50,7 @@ namespace RealisticRivers.Terrain
         private readonly Continents plateOceans;
         private readonly Rainfall landRain;
         private readonly bool wavyCoasts;
+        private readonly GroundSlope calmFlats;
         private readonly System.Collections.Concurrent.ConcurrentDictionary<long, int> craterLevels = new System.Collections.Concurrent.ConcurrentDictionary<long, int>();
         private readonly System.Collections.Concurrent.ConcurrentDictionary<long, double> volcanoFloors = new System.Collections.Concurrent.ConcurrentDictionary<long, double>();
 
@@ -102,7 +113,8 @@ namespace RealisticRivers.Terrain
         /// </param>
         /// <param name="spareLowland">With <paramref name="fjords"/>, glaciers leave cold lowland standing (see <see cref="Planner.WorldRiverSettings.SpareLowland"/>).</param>
         /// <param name="roundLakes">With <paramref name="lakes"/>, lakes have rounded shores (see <see cref="Planner.WorldRiverSettings.RoundLakes"/>).</param>
-        public SimulatedLand(VanillaWorldgenSettings settings, int pace, bool oceanCoasts, bool valleyFloors = false, bool plateRock = false, bool fjords = false, bool tallLand = false, bool sediment = false, bool waveCoasts = false, bool wavyCoasts = false, bool lakes = false, int widePace = 1, bool deepWater = false, double volcanoAmount = 0, bool lakeBowls = false, bool glacialForms = false, bool aridForms = false, bool scarps = false, bool confinedHangs = false, bool spareLowland = false, bool limestone = false, bool wetlands = false, bool roundLakes = false)
+        /// <param name="ridgelessFlats">Flat ground carries no ridge detail (see <see cref="Planner.WorldRiverSettings.CalmFlats"/>).</param>
+        public SimulatedLand(VanillaWorldgenSettings settings, int pace, bool oceanCoasts, bool valleyFloors = false, bool plateRock = false, bool fjords = false, bool tallLand = false, bool sediment = false, bool waveCoasts = false, bool wavyCoasts = false, bool lakes = false, int widePace = 1, bool deepWater = false, double volcanoAmount = 0, bool lakeBowls = false, bool glacialForms = false, bool aridForms = false, bool scarps = false, bool confinedHangs = false, bool spareLowland = false, bool limestone = false, bool wetlands = false, bool roundLakes = false, bool ridgelessFlats = false)
         {
             this.wavyCoasts = wavyCoasts;
             this.tallLand = tallLand;
@@ -122,6 +134,11 @@ namespace RealisticRivers.Terrain
             Glaciers glaciers = fjords ? new Glaciers(SeaLevelTemperature, verticalScale, tallLand, spareLowland) : null;
             Aridity aridity = aridForms ? new Aridity(SeaLevelClimate, bedrock, settings.Seed) : null;
             World = new LandscapeWorld(settings.Seed, settings.LandformScale, SeaMask, pace, oceanCoasts, valleyFloors, settings.PlateOceans, bedrock, glaciers, sediment, lakes, widePace, deepWater, lakeBowls, glacialForms, aridity, faces, confinedHangs, roundLakes);
+            if (ridgelessFlats && World.Valleys)
+            {
+                calmFlats = new GroundSlope((x, z) => Fit(Math.Max(World.At(x, z).Ground, 0)));
+            }
+
             if (aridity != null)
             {
                 Dry = new DryLand(World, settings.Seed, verticalScale, Fit);
@@ -420,8 +437,12 @@ namespace RealisticRivers.Terrain
                 {
                     // Valley floors stay smooth; the roughness, and a little ridge detail, grow with height above the floor.
                     share = Math.Min(share, relief / ReliefForFullDetail);
-                    double ridge = 1 - Math.Abs(2 * ValueNoise.Sample(Seed + 613, x, z, 52) - 1);
-                    bumps += RidgeDetail * (ridge - 0.5) * Math.Min(1, relief / (4 * ReliefForFullDetail));
+                    double ridges = Math.Min(1, relief / (4 * ReliefForFullDetail)) * RidgeShare(x, z);
+                    if (ridges > 0)
+                    {
+                        double ridge = 1 - Math.Abs(2 * ValueNoise.Sample(Seed + 613, x, z, 52) - 1);
+                        bumps += RidgeDetail * (ridge - 0.5) * ridges;
+                    }
                 }
 
                 roughness = bumps * Math.Max(0, share) * (1 - 0.75 * wetland.Share);
@@ -702,6 +723,7 @@ namespace RealisticRivers.Terrain
                     SpringX = springX,
                     SpringZ = springZ,
                     AreaKm2 = course.AreaKm2,
+                    Valley = course.Valley.Select(cell => OnStream(place(cell))).ToArray(),
                 });
             }
 
@@ -988,6 +1010,18 @@ namespace RealisticRivers.Terrain
             return Relief.Fit(height, tallLand, mapSizeY, seaLevel);
         }
 
+        /// <summary>Share of the ridge detail the ground at a column carries, by its slope: all of it on worlds locked before <see cref="Planner.WorldRiverSettings.CalmFlats"/>.</summary>
+        private double RidgeShare(int x, int z)
+        {
+            if (calmFlats == null)
+            {
+                return 1;
+            }
+
+            double t = Math.Clamp((calmFlats.At(x, z) - RidgelessSlope) / (FullRidgeSlope - RidgelessSlope), 0, 1);
+            return t * t * (3 - 2 * t);
+        }
+
         private bool[] SeaMask(double originX, double originZ, int step, int size)
         {
             WorldgenNoiseSet noise = noiseSets.Value;
@@ -1037,6 +1071,7 @@ namespace RealisticRivers.Terrain
         public void Dispose()
         {
             noiseSets.Dispose();
+            calmFlats?.Dispose();
         }
     }
 }

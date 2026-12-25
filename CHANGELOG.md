@@ -28,6 +28,20 @@
 - The code is under the MIT licence.
 - Existing worlds and new land are unchanged.
 
+## 0.9.60
+- `/realisticrivers worldmap` also maps the trees that really stand in the saved land. Nothing about where trees grow changes, and no new world is needed.
+  - `..._trees.csv` lists every tree: position, ground height, height, crown width, trunk size, wood, leaves, the ground and water it stands in, and the temperature, rainfall, forest density and fertility there. `..._trees.png` draws each crown, coloured by height.
+  - The report counts trees by wood, and gives trees per chunk and their median height by temperature, rainfall, forest density and height above sea. The CSV of every 16 blocks gains `trees`, `tallest_tree` and `forest_density`.
+  - Trees are told apart by following each trunk up from the ground into its branches and leaves, so crowns that touch are still counted as separate trees. Logs placed by players do not count; every bamboo stalk does. Trees of the same wood can only be told apart by their leaves.
+- Fixed: the world map failed with an error, writing only its pictures, in worlds on the game's own terrain.
+
+## 0.9.59
+- Three fixes for new worlds; worlds whose river settings were locked before 0.9.59 keep their land, rivers and plants (settings version 64; built land is unchanged, so no land cache letter).
+  - Less standing water on flat plains (`CalmFlats`). The land's small ridges, up to 3 blocks high, also stood on flat ground, where they closed off shallow hollows that filled with water. They now stand on slopes only, growing in between a slope of 4 and 12 in 100. In test squares of 1 km on flat land, closed hollows went from as much as 20% of the ground to at most 6%, and none is deeper than 1 block (3 before).
+  - Fewer dry swallow holes in limestone country (`WideSwallows`). On gentle land the river plan often missed the shallow valley that leads to a hole, or ran a larger river past it, so nothing fell in. The plan now leads each of these streams down its own valley to its hole, and a larger river that passes a hole (up to 24 km²) vanishes in it too and comes back up at its spring. In a test world with 21 of these holes in one 16 km tile, 18 take a river (11 before); holes where a river larger than that passes can still stay dry.
+  - Open beaches without trees (`BareBeaches`). The game's own trees and shrubs no longer grow on beaches and barrier islands; dunes and the land behind keep theirs, and shells, driftwood and other small plants stay on the beach.
+- Test runs have a `swallow` target, which checks which swallow holes a river ends in, and the plant report counts trees on beaches.
+
 ## 0.9.58
 - Deeper rivers. At real-world depths nearly every river was one block deep, however wide. Now depth follows the width too: 2 blocks from about 6 blocks wide, 3 from about 15, 4 from about 30, and about a block more in bends. Narrow streams stay 1 deep, with pools of 2 in their bends; braided side channels stay 1 deep. On one test tile of 16 km with large rivers, the share of river length only 1 block deep went from 85% to 28%, and the share of river surface with 2 or more blocks of water from 33% to 83%.
   - Only the beds are cut deeper: courses, widths and water levels are the same. `RiverDepthScale` still multiplies the depths.
