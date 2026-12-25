@@ -55,8 +55,8 @@ jobs:
         include:
           - game: 1.22.7
             archive: stable/vs_server_linux-x64_1.22.7.tar.gz
-          - game: 1.23.0-pre.4
-            archive: pre/vs_server_linux-x64_1.23.0-pre.4.tar.gz
+          - game: 1.23.0-pre.5
+            archive: pre/vs_server_linux-x64_1.23.0-pre.5.tar.gz
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4

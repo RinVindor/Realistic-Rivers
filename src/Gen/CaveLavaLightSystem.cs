@@ -55,7 +55,7 @@ namespace RealisticRivers.Gen
             }
 
             // Q14: the game has no way to queue light in batches. Q4: BlockAccessorWorldGen.RunScheduledBlockLightUpdates and
-            // ServerMapChunk.ScheduledBlockLightUpdates are not in its API; checked on 1.22.7 and 1.23.0-pre4. Looked up
+            // ServerMapChunk.ScheduledBlockLightUpdates are not in its API; checked on 1.22.7 and 1.23.0-pre5. Looked up
             // once; missing = the game lights the lava itself.
             MethodInfo run = AccessTools.Method("Vintagestory.Server.BlockAccessorWorldGen:RunScheduledBlockLightUpdates");
             FieldInfo field = AccessTools.Field("Vintagestory.Server.ServerMapChunk:ScheduledBlockLightUpdates");
