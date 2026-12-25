@@ -68,6 +68,8 @@ namespace RealisticRivers.Landscape
 
         private const int MaxSites = 200000;
         private const int BucketBlocks = 256;
+
+        /// <summary>Share by which a sinkhole's outline swings in and out of its circle.</summary>
         private const double RimWobble = 0.3;
 
         private readonly int seed;

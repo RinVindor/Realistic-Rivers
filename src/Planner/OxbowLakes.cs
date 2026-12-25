@@ -1,5 +1,4 @@
 using System;
-using RealisticRivers.Core;
 
 namespace RealisticRivers.Planner
 {
@@ -18,16 +17,19 @@ namespace RealisticRivers.Planner
         /// <summary>Planned points between two places where an oxbow may lie, and the share of them that try to have one.</summary>
         private const int TryEvery = 10;
 
+        /// <summary>Share of the places tried that have an oxbow.</summary>
         private const double Share = 0.25;
 
         /// <summary>Points either way over which the water may fall only <see cref="MostFall"/> blocks for the river to be a lowland one (512 blocks in all).</summary>
         private const int SlopeReach = 32;
 
+        /// <summary>Most blocks the water may fall over the reach looked at.</summary>
         private const int MostFall = 1;
 
         /// <summary>Ground around an oxbow may lie this far above or below its water, in blocks: a flood plain.</summary>
         private const int PlainAbove = 4;
 
+        /// <summary>How far below an oxbow's water the ground around it may lie, in blocks.</summary>
         private const int PlainBelow = 1;
 
         /// <summary>Least land between an oxbow and any channel, in blocks.</summary>

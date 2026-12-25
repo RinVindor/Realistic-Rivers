@@ -20,6 +20,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 tools/check_standards.py
+      - run: python3 tools/list_tuned_numbers.py --check
 
   tests:
     name: Unit tests

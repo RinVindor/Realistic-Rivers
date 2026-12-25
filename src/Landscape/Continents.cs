@@ -70,15 +70,19 @@ namespace RealisticRivers.Landscape
         /// <summary>Distance from one upland to the next, in blocks, about; and of the spurs and basins along their edges.</summary>
         private const double UplandSpacing = 13000;
 
+        /// <summary>Distance from one spur or basin to the next along the edges of an upland, in blocks, about.</summary>
         private const double UplandSpurs = 5000;
 
         /// <summary>Noise from which land is upland, and the span to the upland's full rate.</summary>
         private const double UplandFrom = 0.45;
 
+        /// <summary>Rise of the noise from the edge of an upland to its full rate.</summary>
         private const double UplandSpan = 0.18;
 
+        /// <summary>Side, in cells, of the pieces in which distances from the sea are worked out and kept.</summary>
         private const int InlandChunk = 32;
 
+        /// <summary>Samples along each side of the area measured to find the level that gives the wanted share of land.</summary>
         private const int CalibrationSide = 96;
         private const int ForcedBucket = 256;
 

@@ -96,6 +96,7 @@ namespace RealisticRivers.Landscape
         /// <summary>Cells along the valley over which a basin deepens from its sill.</summary>
         private const int SillRamp = 4;
 
+        /// <summary>Most closed basins in one tile.</summary>
         private const int SitesPerSquare = 3;
 
         /// <summary>

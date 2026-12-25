@@ -61,10 +61,17 @@ namespace RealisticRivers.Landscape
         /// <summary>Least distance, in blocks, between the open sea and any part of a scarp's face.</summary>
         public const double SeaClearance = 1500;
 
+        /// <summary>Side of the squares for which the scarps in reach are looked up together, in blocks.</summary>
         private const int Patch = 512;
         private const int MaxPatches = 200000;
+
+        /// <summary>Half the greatest length of a scarp, in blocks: how far from its middle one may reach.</summary>
         private const double LongestHalf = 7500;
+
+        /// <summary>Greatest distance behind a scarp's face at which it still changes the ground, in blocks.</summary>
         private const double DeepestBack = 6500;
+
+        /// <summary>Distance between the rows of scarps of one cuesta country, in blocks.</summary>
         private const double RowSpacing = 1700;
 
         private readonly int seed;

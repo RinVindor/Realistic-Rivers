@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Threading;
-using System.Threading.Tasks;
 using RealisticRivers.Core;
 
 namespace RealisticRivers.Planner
@@ -784,6 +783,7 @@ namespace RealisticRivers.Planner
         /// <summary>Valley slope at or below which a river meanders fully, and at or above which it keeps the narrow swing.</summary>
         private const double LowlandSlope = 0.001;
 
+        /// <summary>Valley slope from which a river keeps the narrow swing.</summary>
         private const double SteepSlope = 0.01;
 
         /// <summary>
@@ -792,6 +792,7 @@ namespace RealisticRivers.Planner
         /// </summary>
         private const double WobbleWavelength = 45;
 
+        /// <summary>Swing of the small wander, as a share of its wavelength.</summary>
         private const double WobbleShare = 0.12;
 
         /// <summary>
@@ -807,11 +808,13 @@ namespace RealisticRivers.Planner
         /// </summary>
         private const double WanderSwingMin = 3.5;
 
+        /// <summary>Greatest swing of a small stream's wander, in blocks.</summary>
         private const double WanderSwingMax = 7;
 
         /// <summary>Share by which a small stream's wander wavelength varies either way, and the length of the slow noise varying it, in blocks.</summary>
         private const double WanderLengthSpread = 0.2;
 
+        /// <summary>Length of the slow noise that varies the wander, in blocks.</summary>
         private const double WanderNoiseLength = 180;
 
         /// <summary>
@@ -822,6 +825,7 @@ namespace RealisticRivers.Planner
         /// </summary>
         private const double BendLengthSpread = 0.35;
 
+        /// <summary>Length of the noise that varies the bends, in bend wavelengths.</summary>
         private const double BendLengthNoise = 2.5;
 
         /// <summary>
@@ -841,6 +845,7 @@ namespace RealisticRivers.Planner
         /// <summary>Stream widths, in blocks, below which the small wander is full and above which it is gone.</summary>
         private const double WobbleFullWidth = 4;
 
+        /// <summary>Stream width, in blocks, from which the small wander is gone.</summary>
         private const double WobbleFadeWidth = 8;
 
         /// <summary>1 on lowland (slope at or below <see cref="LowlandSlope"/>), 0 on steep ground, log-linear between.</summary>

@@ -96,6 +96,7 @@ namespace RealisticRivers.Landscape
         /// <summary>Least depth, in blocks, of the volcanic rock under a volcano's surface.</summary>
         public const int MinRockDepth = 4;
 
+        /// <summary>Possible sites along each side of a big cell.</summary>
         private const int SitesPerBigCell = 5;
         private const int MaxPatches = 400000;
 

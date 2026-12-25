@@ -19,8 +19,10 @@ namespace RealisticRivers.Planner
         /// <summary>The pool's depth as a share of the fall, and its bounds in blocks.</summary>
         private const double DepthShare = 0.25;
 
+        /// <summary>Least depth of a plunge pool, in blocks.</summary>
         private const int LeastDepth = 2;
 
+        /// <summary>Greatest depth of a plunge pool, in blocks.</summary>
         private const int MostDepth = 7;
 
         /// <summary>How much wider the pool is than the river, in blocks each side.</summary>

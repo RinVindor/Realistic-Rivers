@@ -193,22 +193,22 @@ namespace RealisticRivers.Landscape
         /// </summary>
         public string Signature()
         {
-            var text = new StringBuilder();
-            text.Append(Pace.ToString(CultureInfo.InvariantCulture));
+            var signature = new StringBuilder();
+            signature.Append(Pace.ToString(CultureInfo.InvariantCulture));
             foreach ((bool on, char letter) in Letters())
             {
                 if (on)
                 {
-                    text.Append(letter);
+                    signature.Append(letter);
                 }
             }
 
             if (WidePace > 1)
             {
-                text.Append('w').Append(WidePace.ToString(CultureInfo.InvariantCulture));
+                signature.Append('w').Append(WidePace.ToString(CultureInfo.InvariantCulture));
             }
 
-            return text.ToString();
+            return signature.ToString();
         }
 
         private IEnumerable<(bool On, char Letter)> Letters()

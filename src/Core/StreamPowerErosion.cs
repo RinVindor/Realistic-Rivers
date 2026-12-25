@@ -39,6 +39,7 @@ namespace RealisticRivers.Core
         /// <summary>Layers of rock hardness stored per cell, each <see cref="LayerThickness"/> blocks deep.</summary>
         public const int Layers = 16;
 
+        /// <summary>Depth of each stored layer of rock hardness, in blocks.</summary>
         public const int LayerThickness = 4;
 
         /// <summary>
