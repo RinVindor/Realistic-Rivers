@@ -202,6 +202,7 @@ namespace RealisticRivers.Landscape
             DeepLakes = Lakes && options.DeepWater;
             LakeBowls = Lakes && options.LakeBowls;
             RoundLakes = Lakes && options.RoundLakes;
+            LevelShores = Lakes && options.LevelShores;
             Regional = options.Regional;
             plates = new Plates(seed, landformScale, options.Regional);
         }
@@ -241,6 +242,9 @@ namespace RealisticRivers.Landscape
 
         /// <summary>Whether lakes shallow out towards open edges (see the constructor).</summary>
         public bool RoundLakes { get; }
+
+        /// <summary>Whether land beside lakes stands no lower than their water (see <see cref="LandOptions.LevelShores"/>).</summary>
+        public bool LevelShores { get; }
 
         /// <summary>How dry the land is, or null where it is shaped as if moist everywhere (see the constructor).</summary>
         public Aridity Aridity { get; }
@@ -314,6 +318,16 @@ namespace RealisticRivers.Landscape
         /// <see cref="Glaciers"/>; read the fjord where the ground is also below sea level.
         /// </summary>
         public (double Ground, double Lake, double Relief, double Fjord) ShapedWithFjords(double x, double z)
+        {
+            (double ground, double lake, double relief, double fjord, _) = ShapedWithShores(x, z);
+            return (ground, lake, relief, fjord);
+        }
+
+        /// <summary>
+        /// <see cref="ShapedWithFjords"/>, and the level of the lake whose shore may be near (with
+        /// <see cref="LevelShores"/>), in blocks above sea level, or negative infinity where there is none.
+        /// </summary>
+        public (double Ground, double Lake, double Relief, double Fjord, double Shore) ShapedWithShores(double x, double z)
         {
             (x, z) = Warped(x, z);
             return BlendAll(x, z, TileCell, TileCore, TileBlend, TileAt, (gx, gz) => Ready(tiles, gx, gz), true);
@@ -710,7 +724,7 @@ namespace RealisticRivers.Landscape
             return BlendAll(x, z, WideCell, WideCore, WideBlend, WindowAt, (gx, gz) => Ready(windows, gx, gz), false).Ground;
         }
 
-        private (double Ground, double Lake, double Relief, double Fjord) BlendAll(double x, double z, int cell, int core, int blend, Func<int, int, Grid> grid, Func<int, int, bool> ready, bool smooth)
+        private (double Ground, double Lake, double Relief, double Fjord, double Shore) BlendAll(double x, double z, int cell, int core, int blend, Func<int, int, Grid> grid, Func<int, int, bool> ready, bool smooth)
         {
             double relief = 0;
             double fjord = 0;
@@ -720,6 +734,7 @@ namespace RealisticRivers.Landscape
             int gz = (int)Math.Floor(z / span);
             double ground = 0;
             double lake = 0;
+            double shore = 0;
             double total = 0;
             PrepareTogether(x, z, gx, gz, span, half, grid, ready);
             for (int dz = -1; dz <= 1; dz++)
@@ -743,6 +758,7 @@ namespace RealisticRivers.Landscape
                     double lz = (z - g.OriginZ) / cell;
                     double h = smooth ? g.Smooth(g.Heights, lx, lz) : g.Linear(g.Heights, lx, lz);
                     double r = ValleyNetwork.OpenRelief;
+                    double near = double.NegativeInfinity;
                     double f = g.Filled == null ? h : Math.Max(h, g.Linear(g.Filled, lx, lz));
                     if (smooth && Lakes)
                     {
@@ -761,6 +777,17 @@ namespace RealisticRivers.Landscape
                             }
                         }
 
+                        if (LevelShores)
+                        {
+                            // Between corners that stand at a lake's level or higher the land does not dip below it: the
+                            // smooth curve and the valleys do, and the water would end at the cell's edge there.
+                            near = g.LakeLevelNearby(lx, lz);
+                            if (near > h && g.Linear(g.Heights, lx, lz) >= near)
+                            {
+                                h = near;
+                            }
+                        }
+
                         f = level > h ? level : h;
                     }
                     else if (smooth && Valleys)
@@ -774,6 +801,7 @@ namespace RealisticRivers.Landscape
 
                     ground += wx * wz * h;
                     lake += wx * wz * f;
+                    shore += wx * wz * near;
                     if (smooth && g.Fjords != null)
                     {
                         fjord += wx * wz * g.Linear(g.Fjords, lx, lz);
@@ -784,7 +812,7 @@ namespace RealisticRivers.Landscape
                 }
             }
 
-            return (ground / total, lake / total, relief / total, fjord / total);
+            return (ground / total, lake / total, relief / total, fjord / total, shore / total);
         }
 
         /// <summary>
@@ -909,7 +937,7 @@ namespace RealisticRivers.Landscape
                     float[] fjords = window ? (stored.Length == 2 ? stored[1] : null) : (stored.Length == 3 ? stored[2] : null);
                     double originX = ((double)gx * core - halo) * cell;
                     double originZ = ((double)gz * core - halo) * cell;
-                    return new Grid(size, originX, originZ, stored[0], filled, seed, fjords, alluvium, iceLayer, formLayer, basinParts, window ? null : DrynessGrid(size, originX, originZ, cell), basinFloors);
+                    return new Grid(size, originX, originZ, stored[0], filled, seed, fjords, alluvium, iceLayer, formLayer, basinParts, window ? null : DrynessGrid(size, originX, originZ, cell), basinFloors, LevelShores);
                 }
             }
 

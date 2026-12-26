@@ -44,7 +44,7 @@ namespace RealisticRivers.Tests
         private readonly LandscapeWorld world;
         private readonly Grids grids = new Grids();
 
-        public MeasuredLand(int seed, double temperature)
+        public MeasuredLand(int seed, double temperature, bool levelShores = true)
         {
             this.seed = seed;
             var plates = new Plates(seed, 1, true);
@@ -53,7 +53,7 @@ namespace RealisticRivers.Tests
             var bedrock = new Bedrock(plates, continents, seed, true);
             var glaciers = new Glaciers((x, z) => temperature, WorldHeight / 256.0, true, true);
             var aridity = new Aridity((x, z) => (rainfall.RainAt(x, z), temperature), bedrock, seed);
-            LandOptions options = new WorldRiverSettings().LandOptions(true, true, 1);
+            LandOptions options = new WorldRiverSettings { LevelShores = levelShores }.LandOptions(true, true, 1);
             world = new LandscapeWorld(seed, 1, Sea, options, continents, bedrock, glaciers, aridity, new Scarps(seed, plates, continents, bedrock))
             {
                 Store = grids,
@@ -205,6 +205,65 @@ namespace RealisticRivers.Tests
             return (Quantile(gaps, 0.5), Quantile(gaps, 0.99));
         }
 
+        /// <summary>
+        /// The shores of a tile's lakes above sea level, looked at where lines 8 blocks apart cross them: how many
+        /// crossings there are, and at how many the dry ground lies lower than the water right beside it. Shores where the
+        /// ocean map begins are left out: what holds lakes back there needs the sea's own share (see <see cref="CoastalRims"/>).
+        /// </summary>
+        public (int Crossings, int Low) LakeShores(int tileX, int tileZ)
+        {
+            const int Spacing = 8;
+            int originX = tileX * Tile;
+            int originZ = tileZ * Tile;
+            world.Prepare(originX, originZ, originX + Tile, originZ + Tile, Environment.ProcessorCount);
+            int crossings = 0;
+            int low = 0;
+            Parallel.For(0, Tile / Spacing, row =>
+            {
+                int z = originZ + row * Spacing;
+                for (int x = originX; x + Spacing < originX + Tile; x += Spacing)
+                {
+                    int left = x;
+                    int right = x + Spacing;
+                    (int Ground, int LakeTop, double Ocean, bool Fjord) west = Column(left, z);
+                    (int Ground, int LakeTop, double Ocean, bool Fjord) east = Column(right, z);
+                    bool wetWest = west.LakeTop > west.Ground;
+                    if (wetWest == east.LakeTop > east.Ground)
+                    {
+                        continue;
+                    }
+
+                    // Halve the gap down to the two neighbouring columns the shore runs between.
+                    while (right - left > 1)
+                    {
+                        int middle = (left + right) / 2;
+                        (int Ground, int LakeTop, double Ocean, bool Fjord) column = Column(middle, z);
+                        if (column.LakeTop > column.Ground == wetWest)
+                        {
+                            (left, west) = (middle, column);
+                        }
+                        else
+                        {
+                            (right, east) = (middle, column);
+                        }
+                    }
+
+                    if (west.Ocean > 0 || east.Ocean > 0 || west.Fjord || east.Fjord)
+                    {
+                        continue;
+                    }
+
+                    Interlocked.Increment(ref crossings);
+                    if (wetWest ? east.Ground < west.LakeTop : west.Ground < east.LakeTop)
+                    {
+                        Interlocked.Increment(ref low);
+                    }
+                }
+            });
+
+            return (crossings, low);
+        }
+
         /// <summary>The same where two wide windows meet, through the simulated heights before they are stretched.</summary>
         public (double Median, double Worst) RegionGap(int windowX, int windowZ)
         {
@@ -307,6 +366,17 @@ namespace RealisticRivers.Tests
             return false;
         }
 
+        /// <summary>Ground and lake surface of a column in world blocks (equal where there is no lake), how deep the ocean map is there, and whether it is a fjord.</summary>
+        private (int Ground, int LakeTop, double Ocean, bool Fjord) Column(int x, int z)
+        {
+            (double ground, double lake, _, double fjordShare) = world.ShapedWithFjords(x, z);
+            bool fjord = ground < -LandscapeWorld.FjordDepth && fjordShare > 0.25;
+            double ocean = continents.OceanValueAt(x, z) * OceanBlocksPerUnit;
+            int height = (int)Math.Clamp(Math.Round(SeaLevel + Fit(fjord ? ground : Math.Max(ground, 0)) - ocean), 0.4 * SeaLevel, WorldHeight - Relief.Headroom);
+            int lakeTop = !fjord && lake > Math.Max(ground, 0) ? Math.Max(height, (int)Math.Floor(SeaLevel + Fit(lake))) : height;
+            return (height, lakeTop, ocean, fjord);
+        }
+
         /// <summary>Height above sea level in blocks, or not a number in the open sea.</summary>
         private double HeightAt(double x, double z)
         {
@@ -390,11 +460,7 @@ namespace RealisticRivers.Tests
 
             public GroundColumn At(int x, int z)
             {
-                (double ground, double lake, _, double fjordShare) = land.world.ShapedWithFjords(x, z);
-                bool fjord = ground < -LandscapeWorld.FjordDepth && fjordShare > 0.25;
-                double ocean = land.continents.OceanValueAt(x, z) * OceanBlocksPerUnit;
-                int height = (int)Math.Clamp(Math.Round(SeaLevel + Fit(fjord ? ground : Math.Max(ground, 0)) - ocean), 0.4 * SeaLevel, WorldHeight - Relief.Headroom);
-                int lakeTop = !fjord && lake > Math.Max(ground, 0) ? Math.Max(height, (int)Math.Floor(SeaLevel + Fit(lake))) : height;
+                (int height, int lakeTop, double ocean, bool fjord) = land.Column(x, z);
                 return GroundColumn.OnOwnLand(height, lakeTop, (float)ocean, fjord, false, (int)land.rainfall.RainAt(x, z), SeaLevel, true);
             }
 
