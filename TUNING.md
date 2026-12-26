@@ -165,6 +165,12 @@ made before it. Lengths are in blocks unless a line says otherwise.
 | `BarrierWaveReach` | 0.6 | The same on a barrier island, which stands lower altogether: its whole crest can lie a block above the water. |
 | `CliffTopReach` | 45 | How far inland of a cliff's edge its heath reaches, in blocks. |
 
+### CoastalRims
+
+| Number | Value | What it does |
+| --- | --- | --- |
+| `ShoreCells` | 2 | Cells around drowned ground that hold no lake back: at 64-block cells, about as far as beaches, dunes and cliffs (see `Shores`) change the ground. |
+
 ### DryLand
 
 | Number | Value | What it does |

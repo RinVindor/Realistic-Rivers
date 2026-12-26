@@ -136,6 +136,7 @@ namespace RealisticRivers.Landscape
         private readonly Plates plates;
         private readonly Continents continents;
         private readonly SeaMask seaMask;
+        private readonly CoastalRims.SeaCut seaCut;
         private readonly ConcurrentDictionary<long, Retried<Grid>> windows = new ConcurrentDictionary<long, Retried<Grid>>();
         private readonly ConcurrentDictionary<long, Retried<Grid>> tiles = new ConcurrentDictionary<long, Retried<Grid>>();
         private readonly ConcurrentDictionary<long, Retried<Grid>> regions = new ConcurrentDictionary<long, Retried<Grid>>();
@@ -174,11 +175,17 @@ namespace RealisticRivers.Landscape
         /// streams settle and drawn into steep faces as positions are read. Null gives the land of worlds made before
         /// 0.9.48: none.
         /// </param>
-        public LandscapeWorld(int seed, double landformScale, SeaMask seaMask, LandOptions options = null, Continents continents = null, Bedrock bedrock = null, Glaciers glaciers = null, Aridity aridity = null, Scarps scarps = null)
+        /// <param name="seaCut">
+        /// What the sea leaves of the ground (see <see cref="CoastalRims"/>), so lakes near the coast are held by land that
+        /// stays dry; must be safe to call from several threads. Null levels lakes on the simulated land alone, as on
+        /// worlds made before 0.9.67.
+        /// </param>
+        public LandscapeWorld(int seed, double landformScale, SeaMask seaMask, LandOptions options = null, Continents continents = null, Bedrock bedrock = null, Glaciers glaciers = null, Aridity aridity = null, Scarps scarps = null, CoastalRims.SeaCut seaCut = null)
         {
             options ??= new LandOptions();
             this.seed = seed;
             this.seaMask = seaMask;
+            this.seaCut = seaCut;
             this.continents = continents;
             Bedrock = bedrock;
             Glaciers = glaciers;
