@@ -12,7 +12,7 @@ namespace RealisticRivers.Planner
         public const string SaveKey = "realisticrivers:worldsettings";
 
         /// <summary>Layout version of the stored settings.</summary>
-        public const int CurrentVersion = 69;
+        public const int CurrentVersion = 70;
 
         public int Version { get; set; } = CurrentVersion;
 
@@ -458,6 +458,14 @@ namespace RealisticRivers.Planner
         public bool CoastalRims { get; set; } = true;
 
         /// <summary>
+        /// With <see cref="RaisedLakes"/>, land beside a lake stands no lower than its water. Before 0.9.68 flat ground a
+        /// little under a lake's level stayed dry in some squares of the 64-block land grid and was flooded in others,
+        /// which left square patches of land and straight shores. Changes the built land (land cache letter k). Worlds
+        /// locked before keep them.
+        /// </summary>
+        public bool LevelShores { get; set; } = true;
+
+        /// <summary>
         /// With <see cref="PlateCoasts"/>, hill country stands between the plains far inland (see
         /// <see cref="Landscape.Continents.UplandRateAt"/>). Before 0.9.63 a world on a large continent was plains for tens
         /// of kilometres. Changes the built land (land cache letter p). Worlds locked before keep their plains.
@@ -781,6 +789,12 @@ namespace RealisticRivers.Planner
             {
                 // Locked before coasts wandered: coasts there keep tracing the ocean map.
                 settings.WavyCoasts = false;
+            }
+
+            if (settings.Version < 70)
+            {
+                // Locked before the flats beside lakes were filled: the land there stays as it was built.
+                settings.LevelShores = false;
             }
 
             if (settings.Version < 69)
@@ -1176,6 +1190,7 @@ namespace RealisticRivers.Planner
                 LakeBowls = LakeBowls,
                 RoundLakes = RoundLakes,
                 CoastalRims = CoastalRims,
+                LevelShores = LevelShores,
                 AridForms = AridLandforms,
                 Scarps = PlateRock && Escarpments,
                 Limestone = PlateRock && KarstLandforms,

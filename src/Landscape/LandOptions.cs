@@ -128,6 +128,13 @@ namespace RealisticRivers.Landscape
         public bool CoastalRims { get; init; }
 
         /// <summary>
+        /// With <see cref="Lakes"/>, land beside a lake stands no lower than its water (see
+        /// <see cref="Landscape.Lakes.FillFlats"/>), so shores follow the ground instead of the land grid's lines. False
+        /// gives the land of worlds made before 0.9.68. See <see cref="Planner.WorldRiverSettings.LevelShores"/>.
+        /// </summary>
+        public bool LevelShores { get; init; }
+
+        /// <summary>
         /// Dry land wears into its own landforms (see <see cref="Planner.WorldRiverSettings.AridLandforms"/>): the land
         /// simulation's streams carry less water there (see <see cref="LandscapeWorld"/>'s aridity), flat-lying rock is
         /// stepped into mesas, buttes and cliff-and-bench canyon walls (<see cref="Landscape.Mesas"/>), sand seas carry
@@ -240,6 +247,7 @@ namespace RealisticRivers.Landscape
                 (PlateSea && Uplands, 'p'),
                 (Regional, 'j'),
                 (Lakes && PlateSea && CoastalRims, 'v'),
+                (Lakes && LevelShores, 'k'),
             };
         }
     }

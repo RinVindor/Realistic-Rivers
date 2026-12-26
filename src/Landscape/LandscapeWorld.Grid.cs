@@ -11,7 +11,7 @@ namespace RealisticRivers.Landscape
         {
             private readonly Retried<ValleyNetwork> valleys;
 
-            public Grid(int size, double originX, double originZ, float[] heights, float[] filled, int seed, float[] fjords = null, float[] alluvium = null, float[] ice = null, float[] forms = null, float[] basins = null, float[] dryness = null, float[] basinFloors = null)
+            public Grid(int size, double originX, double originZ, float[] heights, float[] filled, int seed, float[] fjords = null, float[] alluvium = null, float[] ice = null, float[] forms = null, float[] basins = null, float[] dryness = null, float[] basinFloors = null, bool levelShores = false)
             {
                 Basins = basins;
                 BasinFloors = basinFloors;
@@ -34,7 +34,7 @@ namespace RealisticRivers.Landscape
                 OriginZ = originZ;
                 Heights = heights;
                 Filled = filled;
-                valleys = new Retried<ValleyNetwork>(() => ValleyNetwork.Build(size, TileCell, heights, filled, SeaFloor, (x, z) => Smooth(heights, x, z), originX, originZ, seed, alluvium, dryness, sinks));
+                valleys = new Retried<ValleyNetwork>(() => ValleyNetwork.Build(size, TileCell, heights, filled, SeaFloor, (x, z) => Smooth(heights, x, z), originX, originZ, seed, alluvium, dryness, sinks, levelShores));
             }
 
             /// <summary>The square's streams, traced on first use (tiles only: wide windows are never shaped).</summary>
@@ -71,6 +71,35 @@ namespace RealisticRivers.Landscape
                     for (int dx = 0; dx <= 1; dx++)
                     {
                         int i = (z0 + dz) * Size + x0 + dx;
+                        if (Filled[i] > Heights[i] + LakeDepth)
+                        {
+                            level = Math.Max(level, Filled[i]);
+                        }
+                    }
+                }
+
+                return level;
+            }
+
+            /// <summary>
+            /// The highest lake level held by any corner next to a corner of the cell holding a point: that cell's own lake,
+            /// or one whose shore may run along its edge. Negative infinity where there is none.
+            /// </summary>
+            public double LakeLevelNearby(double x, double z)
+            {
+                if (Filled == null)
+                {
+                    return double.NegativeInfinity;
+                }
+
+                int x0 = (int)Math.Clamp(x, 0, Size - 1.0001);
+                int z0 = (int)Math.Clamp(z, 0, Size - 1.0001);
+                double level = double.NegativeInfinity;
+                for (int cz = Math.Max(0, z0 - 1); cz <= Math.Min(Size - 1, z0 + 2); cz++)
+                {
+                    for (int cx = Math.Max(0, x0 - 1); cx <= Math.Min(Size - 1, x0 + 2); cx++)
+                    {
+                        int i = cz * Size + cx;
                         if (Filled[i] > Heights[i] + LakeDepth)
                         {
                             level = Math.Max(level, Filled[i]);

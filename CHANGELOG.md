@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.68
+- No more square patches of land in lakes. Where the ground beside a lake lay a fraction of a block under its water, some 64-block squares were flooded and others stayed dry, with dead straight edges between them and thin slivers of land around them. That ground now stands at the lake's level, so shores follow the shape of the land.
+- Rivers no longer cut their valleys below the level of a lake right at its shore, which left a wall of water up to 13 blocks high beside the lower land. A valley leaving a lake now starts at the lake's level and deepens on the way down.
+  - Needs a new world; worlds whose river settings were locked before 0.9.68 keep their shores (`LevelShores`, settings version 70, land cache letter k).
+
 ## 0.9.66
 - Rivers, ridges and plains carry on across the joins between the 61 km regions the land is made in. Each region used to be worked out on its own, as if lowland lay all around it, so far from the sea its hills and valleys often did not match its neighbour's. Now all of them start from one coarse map of the land for hundreds of kilometres around.
 - High mountains have peaks and ridges again. The highest land was pressed flat just under the height limit, a tenth of all land in one test area of high ranges. Heights are now eased towards the limit so that summits, ridges and valleys keep their differences; the highest ground is somewhat lower for it.

@@ -77,6 +77,9 @@ namespace RealisticRivers.Landscape
         /// <summary>Height, in simulated blocks, that ground beside lower land outside a basin keeps over the lake, so the water does not run out there.</summary>
         private const float RimHeight = 0.3f;
 
+        /// <summary>Water levels closer than this, in simulated blocks, are one lake's.</summary>
+        private const float SameLevel = 0.01f;
+
         /// <summary>Sills tried in each square, best first, until one holds a lake.</summary>
         private const int SitesPerSquare = 3;
 
@@ -576,7 +579,7 @@ namespace RealisticRivers.Landscape
                         }
 
                         int j = nz * n + nx;
-                        if (lake[j] && lakeOf[j] < 0 && Math.Abs(filled[j] - filled[i]) < 0.01f)
+                        if (lake[j] && lakeOf[j] < 0 && Math.Abs(filled[j] - filled[i]) < SameLevel)
                         {
                             lakeOf[j] = id;
                             queue.Enqueue(j);
@@ -604,6 +607,52 @@ namespace RealisticRivers.Landscape
                 {
                     heights[i] = bed;
                     raised++;
+                }
+            }
+
+            return raised;
+        }
+
+        /// <summary>
+        /// Fills the flats around lakes up to the lakes' level, in place, and returns how many cells it raised. Ground a
+        /// little under a lake's level, but too shallow to count as lake, stayed as dry land lying lower than the water
+        /// beside it, so the water ended along the grid's lines and left square patches of land. Silted up to the water's
+        /// level, that ground slopes up out of the lake and the shore runs where it meets the water. The levels and the
+        /// outlets stay as they were.
+        /// </summary>
+        /// <param name="n">Cells per side.</param>
+        /// <param name="heights">Heights in simulated blocks; raised on the flats that join a lake.</param>
+        /// <param name="filled">Water levels (each cell's ground or the level of the water over it).</param>
+        /// <param name="lakeDepth">Least depth of water that makes a cell a lake.</param>
+        public static int FillFlats(int n, float[] heights, float[] filled, double lakeDepth)
+        {
+            var queue = new Queue<int>();
+            for (int i = 0; i < heights.Length; i++)
+            {
+                if (filled[i] > heights[i] + lakeDepth)
+                {
+                    queue.Enqueue(i);
+                }
+            }
+
+            int raised = 0;
+            while (queue.Count > 0)
+            {
+                int i = queue.Dequeue();
+                int x = i % n;
+                int z = i / n;
+                for (int nz = Math.Max(0, z - 1); nz <= Math.Min(n - 1, z + 1); nz++)
+                {
+                    for (int nx = Math.Max(0, x - 1); nx <= Math.Min(n - 1, x + 1); nx++)
+                    {
+                        int j = nz * n + nx;
+                        if (filled[j] > heights[j] && filled[j] <= heights[j] + lakeDepth && Math.Abs(filled[j] - filled[i]) < SameLevel)
+                        {
+                            heights[j] = filled[j];
+                            raised++;
+                            queue.Enqueue(j);
+                        }
+                    }
                 }
             }
 

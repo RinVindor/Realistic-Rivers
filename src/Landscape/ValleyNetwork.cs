@@ -93,6 +93,15 @@ namespace RealisticRivers.Landscape
         /// <summary>How much shorter, as a share, the valley sides' reach is on fully dry land, so canyon walls are steep.</summary>
         public const double DrySteepening = 0.5;
 
+        /// <summary>
+        /// Most that the floor of a valley leaving a lake drops below the lake's level per grid corner by cutting into its
+        /// own fill, in simulated blocks (see <see cref="LakeBases"/>); where the land itself falls faster, the floor does too.
+        /// </summary>
+        private const float OutletCut = 0.5f;
+
+        /// <summary>Corners around a lake over which valley floors stay at its level, so none lies below it at the shore.</summary>
+        private const int LakeRimCells = 2;
+
         /// <summary>Ground this much above its filled level is a lake, not a stream.</summary>
         private const float LakeDepth = 0.75f;
 
@@ -174,7 +183,12 @@ namespace RealisticRivers.Landscape
         /// Corners where water ends on land, or null: the floors and salt lakes of closed basins (see <see cref="Basins"/>).
         /// Streams end there as at the sea, so no valley is cut on through the basin's rim.
         /// </param>
-        public static ValleyNetwork Build(int size, double cell, float[] heights, float[] filled, float seaFloor, Func<double, double, double> surface, double originX, double originZ, int seed, float[] alluvium = null, float[] dryness = null, bool[] sinks = null)
+        /// <param name="levelShores">
+        /// Valley floors stand no lower than the lake their stream flows into, and deepen only gradually away from a lake
+        /// their stream leaves (see <see cref="LakeBases"/>). False lets rivers cut into their fill below a lake's level
+        /// right at its shore, as before 0.9.68.
+        /// </param>
+        public static ValleyNetwork Build(int size, double cell, float[] heights, float[] filled, float seaFloor, Func<double, double, double> surface, double originX, double originZ, int seed, float[] alluvium = null, float[] dryness = null, bool[] sinks = null, bool levelShores = false)
         {
             int count = size * size;
             var outlet = new bool[count];
@@ -254,6 +268,13 @@ namespace RealisticRivers.Landscape
                 }
             }
 
+            // The lake level each stream corner's floor has to stay above: a river cuts no lower than the lake it ends in.
+            float[] lakeBase = levelShores ? LakeBases(size, heights, lakes, outlet, receivers, order) : null;
+            for (int i = 0; lakeBase != null && i < count; i++)
+            {
+                level[i] = Math.Max(level[i], lakeBase[i]);
+            }
+
             // Floor width at each stream corner, from its size and the gradient to the next corner down; lines take
             // their widths from the corners at their two ends, so the floor has no steps where lines join.
             var floorWidth = new float[count];
@@ -307,6 +328,11 @@ namespace RealisticRivers.Landscape
                     {
                         low[r] = low[i];
                     }
+                }
+
+                for (int i = 0; lakeBase != null && i < count; i++)
+                {
+                    low[i] = Math.Max(low[i], lakeBase[i]);
                 }
             }
 
@@ -393,6 +419,65 @@ namespace RealisticRivers.Landscape
             }
 
             return new ValleyNetwork(size, cell, segments, areas, start, list);
+        }
+
+        /// <summary>
+        /// The least height of each corner's valley floor beside lakes, never above the corner's own ground; negative
+        /// infinity where no lake matters. A stream cuts no lower than the lake it flows into, and near any lake no lower
+        /// than its level, less <see cref="OutletCut"/> for each corner further away: a river leaving a lake starts at the
+        /// lake's level, or it would have drained it.
+        /// </summary>
+        private static float[] LakeBases(int size, float[] heights, float[] lakes, bool[] outlet, int[] receivers, int[] order)
+        {
+            var bases = new float[heights.Length];
+            for (int i = 0; i < bases.Length; i++)
+            {
+                bases[i] = !outlet[i] && lakes[i] > heights[i] + LakeDepth ? lakes[i] : float.NegativeInfinity;
+            }
+
+            for (int ring = 0; ring < LakeRimCells; ring++)
+            {
+                var inner = (float[])bases.Clone();
+                for (int i = 0; i < bases.Length; i++)
+                {
+                    bases[i] = HighestAround(size, inner, i, 0);
+                }
+            }
+
+            // Forth and back over the grid: every corner sees the lakes on all sides.
+            for (int i = 0; i < bases.Length; i++)
+            {
+                bases[i] = HighestAround(size, bases, i, OutletCut);
+            }
+
+            for (int i = bases.Length - 1; i >= 0; i--)
+            {
+                bases[i] = HighestAround(size, bases, i, OutletCut);
+            }
+
+            foreach (int i in order)
+            {
+                int r = receivers[i];
+                float below = r < 0 || outlet[i] ? float.NegativeInfinity : bases[r];
+                bases[i] = lakes[i] > heights[i] + LakeDepth ? lakes[i] : Math.Min(Math.Max(bases[i], below), heights[i]);
+            }
+
+            return bases;
+        }
+
+        /// <summary>The highest of a corner's own value and those of the eight around it, theirs less a drop.</summary>
+        private static float HighestAround(int size, float[] values, int i, float drop)
+        {
+            float highest = values[i];
+            for (int z = Math.Max(0, i / size - 1); z <= Math.Min(size - 1, i / size + 1); z++)
+            {
+                for (int x = Math.Max(0, i % size - 1); x <= Math.Min(size - 1, i % size + 1); x++)
+                {
+                    highest = Math.Max(highest, values[z * size + x] - drop);
+                }
+            }
+
+            return highest;
         }
 
         /// <summary>

@@ -372,11 +372,16 @@ namespace RealisticRivers.Landscape
                 {
                     Landscape.Lakes.Bowl(n, sim.Heights, filled, LakeDepth);
                 }
+
+                if (LevelShores)
+                {
+                    Landscape.Lakes.FillFlats(n, sim.Heights, filled, LakeDepth);
+                }
             }
 
             Interlocked.Increment(ref tilesBuilt);
             Interlocked.Add(ref tileMilliseconds, clock.ElapsedMilliseconds);
-            return new Grid(n, originX, originZ, sim.Heights, filled, seed, fjords, alluvium, GlacialForms ? ice : null, forms, basins, dryness, basinFloors);
+            return new Grid(n, originX, originZ, sim.Heights, filled, seed, fjords, alluvium, GlacialForms ? ice : null, forms, basins, dryness, basinFloors, LevelShores);
         }
 
         /// <summary>What the sea leaves of a tile's ground at each corner (see <see cref="CoastalRims.SeaCut"/>), read where the land of the corner ends up.</summary>
