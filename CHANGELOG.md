@@ -5,6 +5,11 @@
 - Rivers no longer cut their valleys below the level of a lake right at its shore, which left a wall of water up to 13 blocks high beside the lower land. A valley leaving a lake now starts at the lake's level and deepens on the way down.
   - Needs a new world; worlds whose river settings were locked before 0.9.68 keep their shores (`LevelShores`, settings version 70, land cache letter k).
 
+## 0.9.67
+- Lakes no longer stand as a wall of water along the coast or on top of sandbars. The mod levelled lakes on its own land before the ocean map laid the sea over it, so a lake could take its level from a ridge that then lay under the sea. In one world a lake several kilometres long stood 6 blocks above the sea beside it, with only a low strip of sand between them. Now the sea is taken off first, and a lake near the coast stands no higher than the land that stays dry between it and the open water. Where no such land is left there is a low coastal plain instead.
+  - Lakes away from the coast are the same as before.
+  - Needs a new world; worlds whose river settings were locked before 0.9.67 keep their lakes (`CoastalRims`, settings version 69, land cache letter v).
+
 ## 0.9.66
 - Rivers, ridges and plains carry on across the joins between the 61 km regions the land is made in. Each region used to be worked out on its own, as if lowland lay all around it, so far from the sea its hills and valleys often did not match its neighbour's. Now all of them start from one coarse map of the land for hundreds of kilometres around.
 - High mountains have peaks and ridges again. The highest land was pressed flat just under the height limit, a tenth of all land in one test area of high ranges. Heights are now eased towards the limit so that summits, ridges and valleys keep their differences; the highest ground is somewhat lower for it.
