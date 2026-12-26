@@ -11,8 +11,9 @@ namespace RealisticRivers.Tests
         public void LandIsKeptUnderTheNamesItAlwaysHad()
         {
             // As written by 0.9.65 for new worlds and for worlds locked in 0.9.31: another name would build all their land again.
-            var world = new WorldRiverSettings { RegionalLand = false };
+            var world = new WorldRiverSettings { RegionalLand = false, CoastalRims = false };
             Assert.Equal("6dcrgtslebmafhioupw6", world.LandOptions(true, true, 1).Signature());
+            Assert.Equal("6dcrgtslebmafhioupjw6", new WorldRiverSettings { CoastalRims = false }.LandOptions(true, true, 1).Signature());
             var old = new WorldRiverSettings { Version = 42 };
             WorldRiverSettings.Migrate(old);
             Assert.Equal("6dcrgtslw6", old.LandOptions(true, false, 1).Signature());
