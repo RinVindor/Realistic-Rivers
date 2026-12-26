@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.68
+- No more square patches of land in lakes. Where the ground beside a lake lay a fraction of a block under its water, some 64-block squares were flooded and others stayed dry, with dead straight edges between them and thin slivers of land around them. That ground now stands at the lake's level, so shores follow the shape of the land.
+- Rivers no longer cut their valleys below the level of a lake right at its shore, which left a wall of water up to 13 blocks high beside the lower land. A valley leaving a lake now starts at the lake's level and deepens on the way down.
+  - Needs a new world; worlds whose river settings were locked before 0.9.68 keep their shores (`LevelShores`, settings version 70, land cache letter k).
+
 ## 0.9.67
 - Lakes no longer stand as a wall of water along the coast or on top of sandbars. The mod levelled lakes on its own land before the ocean map laid the sea over it, so a lake could take its level from a ridge that then lay under the sea. In one world a lake several kilometres long stood 6 blocks above the sea beside it, with only a low strip of sand between them. Now the sea is taken off first, and a lake near the coast stands no higher than the land that stays dry between it and the open water. Where no such land is left there is a low coastal plain instead.
   - Lakes away from the coast are the same as before.

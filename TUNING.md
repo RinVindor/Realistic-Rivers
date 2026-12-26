@@ -297,6 +297,7 @@ made before it. Lengths are in blocks unless a line says otherwise.
 | `BowlKnee` | 0.5f | With bowls (see `Dig`), the share of the room between a lake's level and `MinFloor` down to which a basin keeps the depths it was dug to; deeper than that, depths are drawn together so the deepest point just reaches the lowest floor and the bed slopes on down to it instead of lying flat. |
 | `BowlShoreDepth` | 0.25f | Least depth, in simulated blocks beyond a lake's own least depth, that a bowl keeps under a lake's shore cells (see `Bowl`). |
 | `RimHeight` | 0.3f | Height, in simulated blocks, that ground beside lower land outside a basin keeps over the lake, so the water does not run out there. |
+| `SameLevel` | 0.01f | Water levels closer than this, in simulated blocks, are one lake's. |
 | `SitesPerSquare` | 3 | Sills tried in each square, best first, until one holds a lake. |
 | `Retries` | 2 | Times a basin too big for `MaxCells` is tried again at half the depth. |
 
@@ -467,6 +468,8 @@ made before it. Lengths are in blocks unless a line says otherwise.
 | `FillWidening` | 1.0 | How much wider a floor on thick sediment is, as a share of its width elsewhere. |
 | `DryNarrowing` | 0.6 | How much narrower, as a share, a valley floor is on fully dry land (see `Aridity`): rare floods cut down rather than spread, so dry-land rivers run in canyons and washes instead of across wide floodplains. |
 | `DrySteepening` | 0.5 | How much shorter, as a share, the valley sides' reach is on fully dry land, so canyon walls are steep. |
+| `OutletCut` | 0.5f | Most that the floor of a valley leaving a lake drops below the lake's level per grid corner by cutting into its own fill, in simulated blocks (see `LakeBases`); where the land itself falls faster, the floor does too. |
+| `LakeRimCells` | 2 | Corners around a lake over which valley floors stay at its level, so none lies below it at the shore. |
 | `LakeDepth` | 0.75f | Ground this much above its filled level is a lake, not a stream. |
 
 ### Volcanoes

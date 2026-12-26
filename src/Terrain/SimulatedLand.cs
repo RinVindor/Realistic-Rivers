@@ -364,7 +364,7 @@ namespace RealisticRivers.Terrain
 
         private Built Build(int x, int z, double oceanBlocks, bool shores, bool craterLakes)
         {
-            (double ground, double lake, double relief, double fjordShare) = World.ShapedWithFjords(x, z);
+            (double ground, double lake, double relief, double fjordShare, double lakeNearby) = World.ShapedWithShores(x, z);
             bool fjord = ground < -LandscapeWorld.FjordDepth && fjordShare > FjordShare;
 
             // With coasts from the ocean map, the simulated sea floor (and the dip it leaves in the land beside it) is
@@ -398,6 +398,12 @@ namespace RealisticRivers.Terrain
                 }
 
                 roughness = bumps * Math.Max(0, share) * (1 - 0.75 * wetland.Share);
+                if (ground >= lakeNearby && fitted + roughness < Fit(lakeNearby))
+                {
+                    // The hollows of dry land beside a lake would lie below its water.
+                    roughness = Fit(lakeNearby) - fitted;
+                }
+
                 fitted += roughness;
             }
 
