@@ -122,6 +122,12 @@ namespace RealisticRivers.Landscape
         public bool RoundLakes { get; init; }
 
         /// <summary>
+        /// Lakes are levelled on the ground the sea leaves (see <see cref="CoastalRims"/>). See
+        /// <see cref="Planner.WorldRiverSettings.CoastalRims"/>.
+        /// </summary>
+        public bool CoastalRims { get; init; }
+
+        /// <summary>
         /// Dry land wears into its own landforms (see <see cref="Planner.WorldRiverSettings.AridLandforms"/>): the land
         /// simulation's streams carry less water there (see <see cref="LandscapeWorld"/>'s aridity), flat-lying rock is
         /// stepped into mesas, buttes and cliff-and-bench canyon walls (<see cref="Landscape.Mesas"/>), sand seas carry
@@ -233,6 +239,7 @@ namespace RealisticRivers.Landscape
                 (Lakes && RoundLakes, 'u'),
                 (PlateSea && Uplands, 'p'),
                 (Regional, 'j'),
+                (Lakes && PlateSea && CoastalRims, 'v'),
             };
         }
     }

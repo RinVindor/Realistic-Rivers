@@ -325,6 +325,12 @@ namespace RealisticRivers.Landscape
                     outlet[i] = sim.IsSea[i] || sim.Pinned[i];
                 }
 
+                float[] left = seaCut == null ? null : LeftBySea(n, originX, originZ, sim);
+                if (left != null)
+                {
+                    CoastalRims.Open(n, sim.Heights, left, outlet);
+                }
+
                 int margin = TileBlend / 2;
                 Landscape.Lakes.Dig(n, originX, originZ, TileCell, sim.Heights, outlet, Glaciers != null ? ice : null, seed, TileHalo + margin, TileHalo + TileCore - margin, DeepLakes ? Landscape.Lakes.DeepGain : 1, LakeBowls, dryness, scarped, RoundLakes);
                 float[] levels = null;
@@ -334,7 +340,13 @@ namespace RealisticRivers.Landscape
                     basins = Landscape.Basins.Close(n, originX, originZ, TileCell, sim.Heights, outlet, dryness, sim.Runoff, seed, TileHalo + margin, TileHalo + TileCore - margin, out levels, out basinFloors, scarped, RoundLakes);
                 }
 
-                FlowRouting.Route(n, n, sim.Heights, outlet, false, null, out filled, out _, out _);
+                float[] rims = left == null ? sim.Heights : CoastalRims.Open(n, sim.Heights, left, outlet);
+                FlowRouting.Route(n, n, rims, outlet, false, null, out filled, out _, out _);
+                for (int i = 0; left != null && i < filled.Length; i++)
+                {
+                    filled[i] = Math.Max(filled[i], sim.Heights[i]);
+                }
+
                 if (basins != null)
                 {
                     for (int i = 0; i < filled.Length; i++)
@@ -365,6 +377,23 @@ namespace RealisticRivers.Landscape
             Interlocked.Increment(ref tilesBuilt);
             Interlocked.Add(ref tileMilliseconds, clock.ElapsedMilliseconds);
             return new Grid(n, originX, originZ, sim.Heights, filled, seed, fjords, alluvium, GlacialForms ? ice : null, forms, basins, dryness, basinFloors);
+        }
+
+        /// <summary>What the sea leaves of a tile's ground at each corner (see <see cref="CoastalRims.SeaCut"/>), read where the land of the corner ends up.</summary>
+        private float[] LeftBySea(int n, double originX, double originZ, LandscapeSimulation sim)
+        {
+            var left = new float[n * n];
+            BackgroundWork.For(0, n, z =>
+            {
+                for (int x = 0; x < n; x++)
+                {
+                    int i = z * n + x;
+                    (double blockX, double blockZ) = BlockFor(originX + (double)x * TileCell, originZ + (double)z * TileCell);
+                    left[i] = sim.IsSea[i] || sim.Pinned[i] ? sim.Heights[i] : seaCut(blockX, blockZ, sim.Heights[i]);
+                }
+            });
+
+            return left;
         }
 
         /// <summary>How dry the land is at each corner of a square grid (see <see cref="Landscape.Aridity"/>), or null without <see cref="Aridity"/>.</summary>

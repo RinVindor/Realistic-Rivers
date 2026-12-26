@@ -85,7 +85,7 @@ namespace RealisticRivers.Terrain
             Scarps faces = options.Scarps && bedrock != null ? new Scarps(settings.Seed, plates, settings.PlateOceans, bedrock) : null;
             Glaciers glaciers = options.Fjords ? new Glaciers(SeaLevelTemperature, verticalScale, options.TallLand, options.SpareLowland) : null;
             Aridity aridity = options.AridForms ? new Aridity(SeaLevelClimate, bedrock, settings.Seed) : null;
-            World = new LandscapeWorld(settings.Seed, settings.LandformScale, SeaMask, options, settings.PlateOceans, bedrock, glaciers, aridity, faces);
+            World = new LandscapeWorld(settings.Seed, settings.LandformScale, SeaMask, options, settings.PlateOceans, bedrock, glaciers, aridity, faces, options.CoastalRims && plateOceans != null ? LeftBySea : null);
             if (options.RidgelessFlats && World.Valleys)
             {
                 calmFlats = new GroundSlope((x, z) => Fit(Math.Max(World.At(x, z).Ground, 0)));
@@ -578,12 +578,7 @@ namespace RealisticRivers.Terrain
         {
             (double ground, double lake, _, double fjordShare) = World.ShapedWithFjords(x, z);
             bool wet = lake > ground + 0.01 || (ground < -LandscapeWorld.FjordDepth && fjordShare > FjordShare) || World.BasinAt(x, z) != Basins.Part.None;
-            double ocean = 0;
-            if (plateOceans != null)
-            {
-                (double sx, double sz) = options.WavyCoasts ? OceanWarp.Shifted(x, z, Seed) : (x, z);
-                ocean = plateOceans.OceanValueAt(sx, sz) * oceanBlocksPerUnit;
-            }
+            double ocean = plateOceans == null ? 0 : OceanDepthAt(x, z);
 
             return (Fit(World.DryLand ? Math.Max(ground, 0) : ground) - ocean, wet);
         }
@@ -951,6 +946,26 @@ namespace RealisticRivers.Terrain
             int temperature = (climate >> 16) & 0xFF;
             double rain = landRain != null ? landRain.RainAt(x, z) : (climate >> 8) & 0xFF;
             return (rain, Vintagestory.API.Common.Climate.GetScaledAdjustedTemperatureFloat(temperature, 0));
+        }
+
+        /// <summary>How deep the ocean map lowers the ground at a position, in blocks, read as the terrain filler reads it.</summary>
+        private double OceanDepthAt(double x, double z)
+        {
+            (double sx, double sz) = options.WavyCoasts ? OceanWarp.Shifted(x, z, Seed) : (x, z);
+            return plateOceans.OceanValueAt(sx, sz) * oceanBlocksPerUnit;
+        }
+
+        /// <summary>What the sea leaves of a simulated height (see <see cref="CoastalRims.SeaCut"/>).</summary>
+        private float LeftBySea(double x, double z, float height)
+        {
+            double depth = OceanDepthAt(x, z);
+            if (depth <= 0)
+            {
+                return height;
+            }
+
+            double fitted = Fit(Math.Max(height, 0));
+            return fitted > depth ? (float)(height * (fitted - depth) / fitted) : (float)(fitted - depth);
         }
 
         /// <summary>
