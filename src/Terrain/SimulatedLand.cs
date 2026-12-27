@@ -82,6 +82,7 @@ namespace RealisticRivers.Terrain
             landRain = settings.LandRain;
             var plates = new Plates(settings.Seed, settings.LandformScale, options.Regional);
             Bedrock bedrock = options.PlateRock ? new Bedrock(plates, settings.PlateOceans, settings.Seed, options.Regional) : null;
+            RockLayers = options.PlateStrata && bedrock != null ? new RockLayers(settings.Seed, bedrock, settings.PlateOceans, verticalScale) : null;
             Scarps faces = options.Scarps && bedrock != null ? new Scarps(settings.Seed, plates, settings.PlateOceans, bedrock) : null;
             Glaciers glaciers = options.Fjords ? new Glaciers(SeaLevelTemperature, verticalScale, options.TallLand, options.SpareLowland) : null;
             Aridity aridity = options.AridForms ? new Aridity(SeaLevelClimate, bedrock, settings.Seed) : null;
@@ -157,6 +158,9 @@ namespace RealisticRivers.Terrain
 
         /// <summary>Limestone country's landforms (sinkholes, towers, sinking streams), or null on worlds without them.</summary>
         public Karst Karst { get; }
+
+        /// <summary>The rock the plates lay under the land, or null on worlds that keep the game's strata.</summary>
+        public RockLayers RockLayers { get; }
 
         /// <summary>Dry land's landforms (stepped rock, dunes, closed basins' floors), or null on worlds without them.</summary>
         public DryLand Dry { get; }

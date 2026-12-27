@@ -247,7 +247,7 @@ namespace RealisticRivers.Commands
 
                 if (sample.ActualRockY >= 0 && sample.ActualRockY <= predictedY)
                 {
-                    int[] rocks = planner.Rocks.RockColumn(noise, sample.X, sample.Z, predictedY);
+                    int[] rocks = PredictedRocks(noise, sample.X, sample.Z, predictedY);
                     rockChecked++;
                     if (RockSampler.RockName(api.World, rocks[sample.ActualRockY]) == sample.ActualRock)
                     {
