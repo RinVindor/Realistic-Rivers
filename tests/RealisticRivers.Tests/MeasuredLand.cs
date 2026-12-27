@@ -441,13 +441,15 @@ namespace RealisticRivers.Tests
         }
 
         /// <summary>The land as the river planner reads it.</summary>
-        private sealed class Ground : IGround, IUpstreamGround
+        private sealed class Ground : IGround, IUpstreamGround, IDrainedGround
         {
             private readonly MeasuredLand land;
+            private readonly SharedDrainage drainage;
 
             public Ground(MeasuredLand land)
             {
                 this.land = land;
+                drainage = new SharedDrainage(land.world.RegionAt, land.world.WideAt, (x, z) => PlanningGrid.RainWeight(land.rainfall.RainAt(x, z)), RiverTilePlanner.MinOceanKm2);
             }
 
             public int SeaLevel => MeasuredLand.SeaLevel;
@@ -477,6 +479,16 @@ namespace RealisticRivers.Tests
             public void FillErodibility(int x, int z, int surfaceY, Span<float> layers)
             {
                 throw new NotSupportedException();
+            }
+
+            public SharedDrainage.Crossings FindCrossings(int originX, int originZ, int endX, int endZ, int threads, CancellationToken cancel)
+            {
+                return drainage.Find(originX, originZ, endX, endZ, threads, cancel);
+            }
+
+            public double GroundY(double simulatedHeight)
+            {
+                return SeaLevel + Fit(simulatedHeight);
             }
 
             public List<UpstreamInflow.Entry> FindInflow(int originX, int originZ, int endX, int endZ, int threads, CancellationToken cancel)

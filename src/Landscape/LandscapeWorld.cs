@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Concurrent;
+using System.Linq;
 using System.Threading;
 using RealisticRivers.Core;
 
@@ -985,7 +986,8 @@ namespace RealisticRivers.Landscape
                 if (cache.Count >= capacity)
                 {
                     // Chunks are made near the players, so old far-away grids are rarely needed again; rebuilding one gives the same land.
-                    foreach (long old in cache.Keys)
+                    // The oldest go first: taken in the dictionary's own order, two grids in use at once could push each other out over and over.
+                    foreach ((long old, _) in cache.ToArray().OrderBy(kept => kept.Value.Since))
                     {
                         if (cache.Count < capacity)
                         {

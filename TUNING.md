@@ -395,6 +395,20 @@ made before it. Lengths are in blocks unless a line says otherwise.
 | `DryDepthGain` | 0.5 | How much thicker, as a share, a fill may lie on fully dry land. |
 | `LeastDepth` | 0.05f | Fill thinner than this, in blocks, is left out. |
 
+### SharedDrainage
+
+| Number | Value | What it does |
+| --- | --- | --- |
+| `ClimbCost` | 1000 | Cost of climbing one block of the finished land on the way to the sea, in blocks of distance. The river cuts through what it climbs, so it goes far around before it digs deep. Not in a source: of 0 to 1000, the value that left the shallowest trenches on test worlds. |
+| `DearHeight` | 19 | Height above the sea, in blocks of the finished land, at which a way costs twice what it does at sea level, so water crossing a filled hollow keeps to its low ground. Not in a source: values from half to twice this gave the same rivers on test worlds. |
+| `Stretch` | 2.4 | Blocks of the finished land to a simulated block, for costs only. Not in a source: about what `Relief` gives lowland in a world 384 blocks tall. |
+| `SquareBlocks` | 65536 | Side of the squares the wide layer is routed in, in blocks: 4 river tiles at their default size, which then agree exactly. |
+| `SeaMapMargin` | 32 | Coarse cells the coarse map is routed over beyond each of its squares: 131 km, to reach a sea from the middle of a continent. |
+| `SeaMapSide` | LandscapeWorld.RegionCore + 2 * SeaMapMargin | Cells along each side of the coarse map: one square with its margins. |
+| `MostKept` | 16 | Routed squares kept in memory of each kind; past that all are let go and those needed are routed again. |
+| `CourseFromKm2` | 20 | Smallest basin, in km², of a river whose way is followed upstream (see `Course`). Not in a source. |
+| `CourseCells` | 43 | Wide-layer cells a river's way is followed upstream: about the side of a river tile. |
+
 ### Shores
 
 | Number | Value | What it does |
@@ -567,6 +581,13 @@ made before it. Lengths are in blocks unless a line says otherwise.
 | `ApexWidths` | 12 | Apex distance inland, in river widths at the mouth. Not in the source. |
 | `DischargeExponent` | 0.69 | Exponent linking discharge to drainage area (see `Discharge`). |
 
+### InflowLevels
+
+| Number | Value | What it does |
+| --- | --- | --- |
+| `SamplesPerSide` | 6 | Samples along each side of a wide-layer cell. |
+| `ValleyShare` | 0.25 | Share of a cell's samples that must lie at or under a level for it to count as the valley a river follows there: a pit or pond beside the river is smaller. Not in a source: with 0.1 single ponds pulled rivers down to sea level on a test world, and 0.5 missed the valley itself. |
+
 ### OxbowLakes
 
 | Number | Value | What it does |
@@ -592,6 +613,8 @@ made before it. Lengths are in blocks unless a line says otherwise.
 | `InflowSearchDepth` | 16 | Rows of cells inward from the edge searched, one after another, until one leads into the grid (see `InflowCell`). |
 | `InflowLeadSteps` | 24 | Steps a cell's flow is followed to see that it leads into the grid rather than straight back out of it. |
 | `ValleyWideningPasses` | 2 | How many times wider than one cell the valleys erosion cuts are, each side. Not in the source; two cells (128 blocks) gives valley sides that lean back from the river at hill-like slopes. |
+| `LakeRise` | 30 | How much higher another way out may lie, in blocks, for a river to take it rather than run up into a lake that stands above its ground, where its water would have to stand above the land for kilometres. Not in a source: 10 left more such rivers on test worlds than 30 did, and 30 made them rarer than before `SharedFlow`. |
+| `SharedRiverKm2` | 20 | Basin, in km², from which a river takes the shared way to the sea; smaller streams run to the nearest such river as on any grid. Not in a source: sent the shared way too, small streams on flat land ran side by side for kilometres, and 8 left more of them than 20. |
 | `PitReach` | Landscape.Karst.WidestSwallow * Landscape.Karst.UpstreamStretch | Distance from a hole's middle, in blocks, within which the ground may be the pit's own: its depth is not carried down the trench, which would draw other rivers in. |
 | `ValleyTrench` | 2 | How far below the ground a vanishing stream's valley is laid for routing, in blocks: more than the land's block-scale roughness. |
 | `SwallowReach` | 2.5 | Farthest, in cells, the cell a stream vanishes in may lie from its swallow hole, and the one it returns in from its spring. |

@@ -97,6 +97,10 @@ _Avoid_: region, area, plan
 The coarse grid over a **tile** on which flow is routed and drainage area summed, 64 blocks a cell by default.
 _Avoid_: planning grid cells, heightmap
 
+**Shared drainage**:
+The map of the way to the sea that every **tile** of **own land** takes the direction of its rivers from (`Landscape/SharedDrainage.cs`), worked out over hundreds of kilometres so neighbouring tiles agree.
+_Avoid_: global routing, flow map
+
 **Chain**:
 One unbranched stretch of river on the **routing grid**, from a source or a junction down to where it joins a larger river or reaches water.
 _Avoid_: segment, branch, reach

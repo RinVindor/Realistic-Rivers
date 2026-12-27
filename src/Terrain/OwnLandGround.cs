@@ -11,11 +11,12 @@ namespace RealisticRivers.Terrain
     /// terrain filler (<see cref="OwnTerrainSystem"/>) builds its chunks from the same <see cref="Land"/>. Own land has
     /// its valleys already, so it is not eroded.
     /// </summary>
-    public sealed class OwnLandGround : IGround, IUpstreamGround, IShoreGround, ISinkingGround, IDisposable
+    public sealed class OwnLandGround : IGround, IUpstreamGround, IShoreGround, IDrainedGround, ISinkingGround, IDisposable
     {
         private readonly TerrainSampler sampler;
         private readonly ThreadLocal<WorldgenNoiseSet> noiseSets;
         private readonly int threads;
+        private readonly Lazy<Landscape.SharedDrainage> drainage;
         private readonly bool wholeLakes;
 
         /// <param name="sampler">The game's region maps, for the sea and rain.</param>
@@ -30,6 +31,11 @@ namespace RealisticRivers.Terrain
             WavyCoasts = wavyCoasts;
             this.threads = threads;
             this.wholeLakes = wholeLakes;
+            drainage = new Lazy<Landscape.SharedDrainage>(() =>
+            {
+                Landscape.Rainfall rainfall = sampler.Settings.LandRain;
+                return new Landscape.SharedDrainage(land.World.RegionAt, land.World.WideAt, rainfall == null ? null : (x, z) => PlanningGrid.RainWeight(rainfall.RainAt(x, z)), RiverTilePlanner.MinOceanKm2, land.World.Store);
+            });
             noiseSets = new ThreadLocal<WorldgenNoiseSet>(() => new WorldgenNoiseSet(sampler.Settings), false);
         }
 
@@ -86,6 +92,16 @@ namespace RealisticRivers.Terrain
         public void Prepare(int minX, int minZ, int maxX, int maxZ)
         {
             Land.World.Prepare(minX, minZ, maxX, maxZ, threads);
+        }
+
+        public Landscape.SharedDrainage.Crossings FindCrossings(int originX, int originZ, int endX, int endZ, int threads, CancellationToken cancel)
+        {
+            return drainage.Value.Find(originX, originZ, endX, endZ, threads, cancel);
+        }
+
+        public double GroundY(double simulatedHeight)
+        {
+            return SeaLevel + Land.Fit(simulatedHeight);
         }
 
         public System.Collections.Generic.List<Landscape.UpstreamInflow.Entry> FindInflow(int originX, int originZ, int endX, int endZ, int threads, CancellationToken cancel)

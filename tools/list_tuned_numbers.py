@@ -15,7 +15,7 @@ OUTPUT = os.path.join(ROOT, 'TUNING.md')
 PARTS = [
     ('The land', 'src/Landscape', None),
     ('Rivers', 'src/Planner', {
-        'BraidedReaches', 'ChannelSettler', 'DeltaPlanner', 'OxbowLakes', 'PlanningGrid', 'PlungePools', 'RiverForms',
+        'BraidedReaches', 'ChannelSettler', 'DeltaPlanner', 'InflowLevels', 'OxbowLakes', 'PlanningGrid', 'PlungePools', 'RiverForms',
         'RiverGorges', 'RiverTilePlanner', 'TileStitcher'}),
     ('Rivers: shapes and sizes', 'src/Core', {'ChannelHeads', 'ChannelShape', 'RiverHydraulics', 'StreamPowerErosion'}),
 ]

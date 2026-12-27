@@ -37,6 +37,9 @@ namespace RealisticRivers.Core
             this.clock = clock ?? (() => Environment.TickCount64);
         }
 
+        /// <summary>When this was first asked for, in the system's running milliseconds, so a cache can let go of its oldest entries.</summary>
+        public long Since { get; } = Environment.TickCount64;
+
         /// <summary>Whether the value has been built.</summary>
         public bool IsReady => ready;
 
