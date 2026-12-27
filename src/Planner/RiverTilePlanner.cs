@@ -76,7 +76,13 @@ namespace RealisticRivers.Planner
             grid.Erode(world.ErosionStrength, world.MaxCutDepth, ground.SeaLevel, MinOutletLakeKm2, seed);
             cancel.ThrowIfCancellationRequested();
             List<Landscape.UpstreamInflow.Entry> inflow = null;
-            if (world.WholeBasins && ground is IUpstreamGround upstream)
+            if (world.SharedFlow && world.RegionalLand && world.WholeBasins && ground is IDrainedGround drained)
+            {
+                Landscape.SharedDrainage.Crossings crossings = drained.FindCrossings(originX, originZ, originX + width * cell, originZ + height * cell, threads, cancel);
+                inflow = crossings.Entries;
+                grid.LeaveOnlyAt(crossings.Exits, drained.GroundY, ground.SeaLevel);
+            }
+            else if (world.WholeBasins && ground is IUpstreamGround upstream)
             {
                 inflow = upstream.FindInflow(originX, originZ, originX + width * cell, originZ + height * cell, threads, cancel);
             }
@@ -88,7 +94,7 @@ namespace RealisticRivers.Planner
             var points = new RiverTileBuilder();
             if (world.CarveRivers)
             {
-                PlanRivers(ground, world, seed, grid, tileX * tileSize, tileZ * tileSize, tileSize, points, threads, cancel);
+                PlanRivers(ground, world, seed, grid, tileX * tileSize, tileZ * tileSize, tileSize, inflow, points, threads, cancel);
             }
 
             var tile = new RiverTile(tileX, tileZ, tileSize, grid, points);
@@ -96,7 +102,7 @@ namespace RealisticRivers.Planner
             return tile;
         }
 
-        private static void PlanRivers(IGround ground, WorldRiverSettings world, int seed, PlanningGrid grid, int tileOriginX, int tileOriginZ, int tileSize, RiverTileBuilder points, int threads, CancellationToken cancel)
+        private static void PlanRivers(IGround ground, WorldRiverSettings world, int seed, PlanningGrid grid, int tileOriginX, int tileOriginZ, int tileSize, List<Landscape.UpstreamInflow.Entry> inflow, RiverTileBuilder points, int threads, CancellationToken cancel)
         {
             bool[] heads = world.HillStreams ? ChannelHeads.Find(grid.Width, grid.Heights, grid.Receivers, grid.WetDrainageKm2, grid.Outlets, grid.CellSize, world.HollowHeads) : null;
             if (heads != null && ground is ISinkingGround sinking)
@@ -200,6 +206,7 @@ namespace RealisticRivers.Planner
 
             points.SeaLevel = seaLevel;
             var junctionWater = new int[chains.Count][];
+            int[][] profileY = InflowLevels.Apply(ground, grid, inflow, chains, allLines, groundY);
             for (int i = 0; i < allLines.Count; i++)
             {
                 List<PathPoint> line = allLines[i];
@@ -239,7 +246,7 @@ namespace RealisticRivers.Planner
                     floor = Math.Max(floor, junctionWater[chain.Parent][t < 0.5 ? segment : segment + 1]);
                 }
 
-                WaterProfile.Compute(groundY[i], depths, floor, distributary ? null : lakeY?[i], out int[] waterY, out _);
+                WaterProfile.Compute(profileY[i], depths, floor, distributary ? null : lakeY?[i], out int[] waterY, out _);
                 if (distributary)
                 {
                     // A distributary leaves the main river at its level and never stands above it.

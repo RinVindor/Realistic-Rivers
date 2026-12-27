@@ -99,6 +99,7 @@ namespace RealisticRivers.Planner
             Sea = new bool[width * height];
             Rain = new byte[width * height];
             Sinks = new bool[width * height];
+            lakes = new bool[width * height];
             Cut = new float[width * height];
             AnchorX = new float[width * height];
             AnchorZ = new float[width * height];
@@ -147,6 +148,7 @@ namespace RealisticRivers.Planner
                     GroundColumn column = ground.At(x, z);
                     int cell = cellZ * Width + cellX;
                     Heights[cell] = lakeSurfaces ? column.LakeTop : column.Height;
+                    lakes[cell] = column.InLake;
                     Sea[cell] = column.Height < seaLevel - 1;
                     Rain[cell] = (byte)Math.Clamp(column.Rain, 0, 255);
                     Sinks[cell] = column.Closed && !Sea[cell];
@@ -397,12 +399,12 @@ namespace RealisticRivers.Planner
             bool lead = wideSwallows && sunken != null && sunken.Count > 0;
             List<SunkenStream> led = lead ? new List<SunkenStream>(sunken) : null;
             float[] preference = FlatPreference(seed);
-            FlowRouting.Route(Width, Height, lead ? WithValleysOf(led) : Heights, Outlets, edgesAreOutlets, preference, out float[] filled, out int[] receivers, out int[] order);
+            RouteOver(lead ? WithValleysOf(led) : Heights, edgesAreOutlets, preference, inflows, out float[] filled, out int[] receivers, out int[] order);
             SumOwn(receivers, inflows, out double[] area, out double[] wetArea);
             while (lead && led.RemoveAll(LargeRiverAt(FlowRouting.Accumulate(receivers, order, area))) > 0)
             {
                 // That valley's trench drew a large river out of its own: the stream takes its chance without one.
-                FlowRouting.Route(Width, Height, WithValleysOf(led), Outlets, edgesAreOutlets, preference, out filled, out receivers, out order);
+                RouteOver(WithValleysOf(led), edgesAreOutlets, preference, inflows, out filled, out receivers, out order);
                 SumOwn(receivers, inflows, out area, out wetArea);
             }
 
@@ -417,6 +419,138 @@ namespace RealisticRivers.Planner
 
             DrainageKm2 = FlowRouting.Accumulate(drains, order, area);
             WetDrainageKm2 = FlowRouting.Accumulate(drains, order, wetArea);
+        }
+
+        /// <summary>
+        /// How much higher another way out may lie, in blocks, for a river to take it rather than run up into a lake that
+        /// stands above its ground, where its water would have to stand above the land for kilometres. Not in a source:
+        /// 10 left more such rivers on test worlds than 30 did, and 30 made them rarer than before
+        /// <see cref="WorldRiverSettings.SharedFlow"/>.
+        /// </summary>
+        private const float LakeRise = 30;
+
+        /// <summary>
+        /// Basin, in km², from which a river takes the shared way to the sea; smaller streams run to the nearest such river
+        /// as on any grid. Not in a source: sent the shared way too, small streams on flat land ran side by side for
+        /// kilometres, and 8 left more of them than 20.
+        /// </summary>
+        private const double SharedRiverKm2 = 20;
+
+        /// <summary>Cells under a lake above sea level.</summary>
+        private readonly bool[] lakes;
+
+        /// <summary>Where water leaves the grid (see <see cref="LeaveOnlyAt"/>), or null where every edge is a way out.</summary>
+        private Ways ways;
+
+        /// <summary>
+        /// Makes water leave the grid only over the given stretches of its edge, which lie on the way to the sea of the
+        /// land as a whole, so that this grid and its neighbours lead the same river the same way.
+        /// </summary>
+        /// <param name="groundY">Y of the ground at a simulated height.</param>
+        public void LeaveOnlyAt(IReadOnlyList<Landscape.SharedDrainage.Exit> exits, Func<double, double> groundY, int seaLevel)
+        {
+            const double Half = Landscape.LandscapeWorld.WideCell / 2.0;
+            ways = new Ways(Heights.Length, seaLevel);
+            var nearest = new double[Heights.Length];
+            Array.Fill(nearest, double.MaxValue);
+            foreach (Landscape.SharedDrainage.Exit exit in exits)
+            {
+                for (int cellZ = 0; cellZ < Height; cellZ++)
+                {
+                    bool edgeRow = cellZ == 0 || cellZ == Height - 1;
+                    for (int cellX = 0; cellX < Width; cellX += edgeRow ? 1 : Width - 1)
+                    {
+                        (int x, int z) = SamplePoint(cellX, cellZ);
+                        double alongX = Math.Abs(x - exit.X);
+                        double alongZ = Math.Abs(z - exit.Z);
+                        int cell = cellZ * Width + cellX;
+                        if (alongX <= Half && alongZ <= Half && alongX + alongZ < nearest[cell])
+                        {
+                            nearest[cell] = alongX + alongZ;
+                            ways.Open[cell] = true;
+                            ways.Levels[cell] = (float)groundY(exit.Level);
+                            ways.Costs[cell] = (float)exit.Cost;
+                        }
+                    }
+                }
+            }
+        }
+
+        /// <summary>Routes water over the given heights to the outlets and off the grid, by the ways given or over every edge.</summary>
+        /// <param name="inflows">Drainage from beyond the grid, which decides with the grid's own which rivers are large (see <see cref="SharedRiverKm2"/>).</param>
+        private void RouteOver(float[] heights, bool edgesAreOutlets, float[] preference, IReadOnlyList<Landscape.UpstreamInflow.Entry> inflows, out float[] filled, out int[] receivers, out int[] order)
+        {
+            if (ways == null)
+            {
+                FlowRouting.Route(Width, Height, heights, Outlets, edgesAreOutlets, preference, out filled, out receivers, out order);
+                return;
+            }
+
+            var surface = new float[heights.Length];
+            var ends = new bool[heights.Length];
+            var levels = new float[heights.Length];
+            var steps = new float[heights.Length];
+            for (int i = 0; i < heights.Length; i++)
+            {
+                // Small ponds at sea level are crossed at their surface, not along their floor.
+                surface[i] = Sea[i] ? Math.Max(heights[i], ways.SeaLevel - 1) : heights[i];
+                ends[i] = Outlets[i] || ways.Open[i];
+                levels[i] = Outlets[i] ? surface[i] : ways.Levels[i];
+
+                // The pattern makes some flat ground dearer to cross than other, so rivers wander over it.
+                double wander = 0.1 + 3 * Math.Pow(preference[i], 3);
+                steps[i] = (float)(Landscape.SharedDrainage.StepCost(surface[i] - ways.SeaLevel, CellSize) * wander);
+            }
+
+            var land = new SeawardRouting.Land(Width, surface, steps, (float)Landscape.SharedDrainage.ClimbCost, lakes, LakeRise);
+            SeawardRouting routing = SeawardRouting.Route(land, ends, levels, ways.Costs);
+            SumOwn(routing.Receivers, inflows, out double[] area, out _);
+            double[] basins = FlowRouting.Accumulate(routing.Receivers, routing.Order, area);
+            for (int i = 0; i < ends.Length; i++)
+            {
+                ends[i] |= basins[i] >= SharedRiverKm2;
+            }
+
+            // Smaller streams find their own way to those rivers.
+            FlowRouting.Route(Width, Height, surface, ends, false, preference, out filled, out receivers, out int[] streams);
+            order = new int[streams.Length];
+            int at = 0;
+            foreach (int cell in routing.Order)
+            {
+                if (ends[cell])
+                {
+                    receivers[cell] = routing.Receivers[cell];
+                    order[at++] = cell;
+                }
+            }
+
+            foreach (int cell in streams)
+            {
+                if (!ends[cell])
+                {
+                    order[at++] = cell;
+                }
+            }
+        }
+
+        /// <summary>The edge cells water leaves a grid at, the level it needs there, and what the rest of its way costs.</summary>
+        private sealed class Ways
+        {
+            public Ways(int count, int seaLevel)
+            {
+                SeaLevel = seaLevel;
+                Open = new bool[count];
+                Levels = new float[count];
+                Costs = new float[count];
+            }
+
+            public int SeaLevel { get; }
+
+            public bool[] Open { get; }
+
+            public float[] Levels { get; }
+
+            public float[] Costs { get; }
         }
 
         /// <summary>What each cell sheds itself, in km², plain and weighted by its rain, with what flows into the grid from beyond it.</summary>

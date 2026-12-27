@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.69
+- Large rivers no longer run into each other head-on and stop. Rivers are planned in 16 km tiles, and each tile used to decide for itself where its water leaves. On wide flat land neighbouring tiles picked opposite ways, so two rivers of hundreds of square kilometres could flow towards each other and both end there. Now one map of the way to the sea, worked out over hundreds of kilometres, tells every tile which way its water goes.
+- Rivers keep growing until they reach the sea instead of fading out where tiles disagreed, so the largest are larger than before.
+- A river enters a tile at the level it reached upstream, so it no longer meets itself at a step.
+- Rivers go around a lake that stands above their valley where they can, instead of standing above the land for kilometres to reach it.
+- Planning a river tile could take over a minute instead of a few seconds in rare places, because two pieces of land in use at once kept pushing each other out of memory. The oldest pieces go first now, in every world.
+- On land without a low way out to the sea a large river still cuts a gorge through the higher ground, and in some worlds there are more of these than before.
+  - Needs a new world; worlds whose river settings were locked before 0.9.69 keep their rivers (`SharedFlow`, settings version 71; the land itself is unchanged).
+
 ## 0.9.68
 - No more square patches of land in lakes. Where the ground beside a lake lay a fraction of a block under its water, some 64-block squares were flooded and others stayed dry, with dead straight edges between them and thin slivers of land around them. That ground now stands at the lake's level, so shores follow the shape of the land.
 - Rivers no longer cut their valleys below the level of a lake right at its shore, which left a wall of water up to 13 blocks high beside the lower land. A valley leaving a lake now starts at the lake's level and deepens on the way down.

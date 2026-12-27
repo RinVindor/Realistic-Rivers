@@ -119,6 +119,19 @@ namespace RealisticRivers.Planner
         System.Collections.Generic.List<Landscape.UpstreamInflow.Entry> FindInflow(int originX, int originZ, int endX, int endZ, int threads, System.Threading.CancellationToken cancel);
     }
 
+    /// <summary>
+    /// Ground that knows which way water flows over the wider land, so the rivers of every tile run the same way (see
+    /// <see cref="WorldRiverSettings.SharedFlow"/>).
+    /// </summary>
+    public interface IDrainedGround
+    {
+        /// <summary>Where water from the land around flows into a block rectangle, and where the rectangle's own leaves it.</summary>
+        Landscape.SharedDrainage.Crossings FindCrossings(int originX, int originZ, int endX, int endZ, int threads, System.Threading.CancellationToken cancel);
+
+        /// <summary>Y of the ground where the simulated land stands the given number of blocks above sea level.</summary>
+        double GroundY(double simulatedHeight);
+    }
+
     /// <summary>A stream that vanishes into a swallow hole and comes back up at a spring, in block positions.</summary>
     public readonly struct SunkenStream
     {

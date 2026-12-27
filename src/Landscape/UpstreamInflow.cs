@@ -24,12 +24,13 @@ namespace RealisticRivers.Landscape
         /// <summary>Where drainage from outside crosses into the rectangle.</summary>
         public readonly struct Entry
         {
-            public Entry(double x, double z, double areaKm2, double? wetAreaKm2 = null)
+            public Entry(double x, double z, double areaKm2, double? wetAreaKm2 = null, IReadOnlyList<(double X, double Z)> course = null)
             {
                 X = x;
                 Z = z;
                 AreaKm2 = areaKm2;
                 WetAreaKm2 = wetAreaKm2;
+                Course = course;
             }
 
             /// <summary>Block position on the rectangle's edge (inside it) where the flow crosses.</summary>
@@ -42,6 +43,9 @@ namespace RealisticRivers.Landscape
 
             /// <summary>The same area weighted by the rain falling on each part of it, or null where that was not asked for.</summary>
             public double? WetAreaKm2 { get; }
+
+            /// <summary>The way the river came, as points upstream from the crossing along its largest branch, or null where that is not known.</summary>
+            public IReadOnlyList<(double X, double Z)> Course { get; }
         }
 
         /// <summary>

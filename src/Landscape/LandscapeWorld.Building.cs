@@ -95,7 +95,7 @@ namespace RealisticRivers.Landscape
         /// The ground height the coarse layer gives a block position: what neighbouring windows both start from and stand
         /// on at their edges, so they agree about the rivers and ridges that cross from one into the other.
         /// </summary>
-        private double RegionAt(double x, double z)
+        public double RegionAt(double x, double z)
         {
             return BlendAll(x + RegionShift, z + RegionShift, RegionCell, RegionCore, RegionBlend, RegionGridAt, (gx, gz) => Ready(regions, gx, gz), false).Ground;
         }

@@ -978,7 +978,7 @@ namespace RealisticRivers.Terrain
         /// Simulated height above sea level in blocks to world blocks above sea level: stretched on worlds with taller
         /// land (see <see cref="Relief"/>), scaled to the world's height, peaks eased under the top.
         /// </summary>
-        private double Fit(double height)
+        public double Fit(double height)
         {
             return Relief.Fit(height, options.TallLand, mapSizeY, seaLevel, options.KeenPeaks);
         }
