@@ -21,8 +21,12 @@ Valleys cut into the **vanilla prediction** before rivers are planned. **Own lan
 _Avoid_: reshaping, cut (for the whole process)
 
 **Bedrock**:
-How hard the rock under **own land** is, from the plates (`Landscape/Bedrock.cs`): an erodibility the landscape simulation wears the land by, so streams cut deep into soft rock and leave hard rock standing. Not the rock blocks the game places, which still come from the game's rock layers.
-_Avoid_: rock strata, rock layers (those are the game's)
+How hard the rock under **own land** is, from the plates (`Landscape/Bedrock.cs`): an erodibility the landscape simulation wears the land by, so streams cut deep into soft rock and leave hard rock standing. Not the rock blocks, which are **plate rock**.
+_Avoid_: rock strata, rock layers
+
+**Plate rock**:
+The rock blocks under **own land**, from the same plates as **bedrock** (`Landscape/RockLayers.cs`), laid over the game's rock strata. A place's **geology** is how much of each plate setting it has (range core, folded belt, rift, shield and so on); ores follow it too (`Landscape/OreGround.cs`). Worlds locked before 0.9.70 keep the game's strata.
+_Avoid_: bedrock (that is only the hardness)
 
 **Glaciers**:
 The ice age's glaciers on **own land** (`Landscape/Glaciers.cs`): the snow line at each place comes from the game's sea-level temperature, 7 °C colder. Above it ice builds up and flows down the valleys, cutting them into U-shaped troughs, below sea level near the open sea only. The snow line never falls onto the lowland, however cold it is (worlds locked before 0.9.50: it does, and cold land is worn flat).

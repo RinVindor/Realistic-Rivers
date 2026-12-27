@@ -70,6 +70,13 @@ namespace RealisticRivers.Terrain
             return Land.Read(x, z, oceanBlocks, shores: false);
         }
 
+        /// <summary>Everything the land says about a column, with its shores and limestone landforms, as chunks are filled.</summary>
+        public SimulatedLand.Built ReadWhole(int x, int z)
+        {
+            (float oceanBlocks, _) = sampler.SeaAndRain(noiseSets.Value, x, z, WavyCoasts);
+            return Land.Read(x, z, oceanBlocks);
+        }
+
         public int ShoreHeight(int x, int z)
         {
             return ShoreAt(x, z).Ground;

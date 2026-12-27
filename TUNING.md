@@ -324,6 +324,13 @@ made before it. Lengths are in blocks unless a line says otherwise.
 | `MesaWavelength` | 700 | Length scale, in blocks, of mesas: the larger remnants. |
 | `ButteWavelength` | 240 | Length scale, in blocks, of buttes and spires: the smaller remnants, and the bays in mesas' edges. |
 
+### OreGround
+
+| Number | Value | What it does |
+| --- | --- | --- |
+| `Richest` | 3 | Highest factor given. |
+| `Poorest` | 0.3 | Lowest factor given. |
+
 ### Rainfall
 
 | Number | Value | What it does |
@@ -361,6 +368,22 @@ made before it. Lengths are in blocks unless a line says otherwise.
 | `LeastValleyKm2` | 0.1 | Drainage area, in km², from which a valley without a planned river waters its floor at all. |
 | `FullForest` | 0.8 | Forest density (0 to 1, as in the game's forest map) of a fully watered riverside. |
 | `ClearBank` | 1.5 | Blocks beside the channel left without trees, so trunks do not stand in the water. |
+
+### RockLayers
+
+| Number | Value | What it does |
+| --- | --- | --- |
+| `Cell` | 32 | Spacing of the points the geology is read at, in blocks; between them it is interpolated. |
+| `BedThickness` | 11 | Mean thickness of a flat bed, in blocks of a world 256 high. |
+| `FoldedBeds` | 12 | Beds in one period of a folded belt (`BandPeriod`): the first half are its hard band, the rest its soft one. |
+| `DipRun` | 2.7 | Blocks a folded bed moves towards the range for each block down: about a 20 degree dip. |
+| `PipeSpacing` | 700 | Kimberlite pipes are placed one or none in each square of this side, in blocks. |
+| `PipeShare` | 0.3 | Share of those squares that hold a pipe, on an old continental interior. |
+| `IslandArcReach` | 3 | What the strength of an arc between two oceanic plates is multiplied by to give how far a place belongs to it. Strengths run far below 1 on land (maps of four worlds: half of all island arc under 0.12, continental arcs 0.15 at most, rifts 0.5), where the volcanoes' own chances are raised the same way. |
+| `ContinentalArcReach` | 6 | As `IslandArcReach`, for arcs on a continent. |
+| `RiftReach` | 2 | As `IslandArcReach`, for rifts. |
+| `KeptAcross` | 128 | Readings kept, on a side of the square of places they are kept for: 4 km. |
+| `Beds` | 128 | Flat beds kept, half of them below sea level; more than the tallest world needs. |
 
 ### Scarps
 

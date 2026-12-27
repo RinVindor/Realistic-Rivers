@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.9.70
+- The rock you mine follows the plates on the mod's own land. The game laid its rock in patches that had nothing to do with the land above; now rock and landscape come from the same place:
+  - Mountain cores are granite, with slate and phyllite around it and slivers of old sea floor (peridotite, basalt) where the plates met.
+  - The flanks of ranges are folded: hard beds (sandstone, limestone, conglomerate, chert) and soft beds (shale, claystone, slate) come to the surface as stripes along the range, on the same bands the land was already worn on.
+  - Inland, flat beds of limestone, chalk, sandstone and shale lie on old granite, and here and there the old shield is bare, with a rare kimberlite pipe.
+  - Rifts and coastal plains are filled with sandstone, shale, claystone and conglomerate. Volcanic arcs stand on andesite and basalt, and ocean islands on basalt.
+- Ores go with the rock and the plates. Copper and silver are richest at volcanic arcs, gold, tin and bismuth in mountain cores, coal, lead and zinc in folded belts, iron, chromium, nickel and diamonds on old shields, salt and borax in rifts. Elsewhere each is scarcer, but never missing. The prospecting pick reads all of it, and ores and rock other mods add keep their own places.
+- New command `/realisticrivers rocks`: what lies under you and which ores are commoner or rarer here. `/realisticrivers goto` also finds `rangecore`, `foldbelt`, `riftbasin`, `shield` and `volcanicarc`.
+- `/realisticrivers here` and `verify` predict the rock of such worlds rightly.
+  - Needs a new world; worlds whose river settings were locked before 0.9.70 keep the game's rock and ores (`PlateStrata`, settings version 72; the land itself is unchanged).
+
 ## 0.9.69
 - Large rivers no longer run into each other head-on and stop. Rivers are planned in 16 km tiles, and each tile used to decide for itself where its water leaves. On wide flat land neighbouring tiles picked opposite ways, so two rivers of hundreds of square kilometres could flow towards each other and both end there. Now one map of the way to the sea, worked out over hundreds of kilometres, tells every tile which way its water goes.
 - Rivers keep growing until they reach the sea instead of fading out where tiles disagreed, so the largest are larger than before.

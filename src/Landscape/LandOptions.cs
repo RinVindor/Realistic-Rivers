@@ -156,6 +156,12 @@ namespace RealisticRivers.Landscape
         public bool Limestone { get; init; }
 
         /// <summary>
+        /// With <see cref="PlateRock"/>, the plates lay the rock and place the ores (see
+        /// <see cref="Planner.WorldRiverSettings.PlateStrata"/>). Does not change the land's shape.
+        /// </summary>
+        public bool PlateStrata { get; init; }
+
+        /// <summary>
         /// Swamps, marshes, fens and bogs lie on flat wet land and salt marshes or mangroves on sheltered coasts (see
         /// <see cref="Planner.WorldRiverSettings.WetGround"/>). Only with <see cref="ValleyFloors"/>.
         /// </summary>

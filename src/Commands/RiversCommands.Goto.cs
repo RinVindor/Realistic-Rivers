@@ -76,8 +76,18 @@ namespace RealisticRivers.Commands
             ["bog"] = RealisticRivers.Landscape.Wetlands.Kind.Bog,
         };
 
+        /// <summary>Kinds of geology <c>goto</c> finds, by the name typed, with what they are called and how much of each a place has.</summary>
+        private static readonly Dictionary<string, (string Label, System.Func<RealisticRivers.Landscape.RockLayers.Geology, double> Share)> RockKinds = new Dictionary<string, (string Label, System.Func<RealisticRivers.Landscape.RockLayers.Geology, double> Share)>
+        {
+            ["rangecore"] = ("core of a mountain range", g => g.Core),
+            ["foldbelt"] = ("folded belt", g => g.Flank),
+            ["riftbasin"] = ("rift basin", g => g.Rift),
+            ["shield"] = ("bare shield", g => g.Craton * g.Shield),
+            ["volcanicarc"] = ("volcanic arc", g => g.Arc * 1.5),
+        };
+
         /// <summary>Kinds of place <c>goto</c> takes you to (declared after the shore kinds it lists, which must exist first).</summary>
-        private static readonly string[] GotoKinds = LandformSearch.Names.Concat(ShoreKinds.Keys).Append("lake").Concat(VolcanoKinds).Concat(GlacialKinds.Keys).Concat(AridKinds).Concat(ScarpKinds.Keys).Concat(KarstKinds).Concat(RainKinds).Concat(RiverFormKinds.Keys).Concat(WetlandKinds.Keys).Append(RiversideKind).ToArray();
+        private static readonly string[] GotoKinds = LandformSearch.Names.Concat(ShoreKinds.Keys).Append("lake").Concat(VolcanoKinds).Concat(GlacialKinds.Keys).Concat(AridKinds).Concat(ScarpKinds.Keys).Concat(KarstKinds).Concat(RainKinds).Concat(RiverFormKinds.Keys).Concat(WetlandKinds.Keys).Concat(RockKinds.Keys).Append(RiversideKind).ToArray();
 
         /// <summary>The <c>goto</c> name of a river with woodland along it in dry country.</summary>
         private const string RiversideKind = "riverside";
@@ -184,6 +194,11 @@ namespace RealisticRivers.Commands
             if (WetlandKinds.TryGetValue(kindName, out RealisticRivers.Landscape.Wetlands.Kind wetlandKind))
             {
                 return GotoWetland(args, player, kindName, wetlandKind);
+            }
+
+            if (RockKinds.ContainsKey(kindName))
+            {
+                return GotoRock(args, player, kindName);
             }
 
             var kind = (LandformSearch.Kind)Array.IndexOf(LandformSearch.Names, kindName);

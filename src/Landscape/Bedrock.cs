@@ -77,7 +77,7 @@ namespace RealisticRivers.Landscape
         /// <summary>The shares of each kind of ground at a position, each 0 to 1 (see <see cref="ErodibilityAt"/>).</summary>
         public readonly struct Setting
         {
-            public Setting(double core, double flank, double rift, double oceanic, double craton, double coastal, double bands)
+            public Setting(double core, double flank, double rift, double oceanic, double craton, double coastal, double bands, double boundary)
             {
                 Core = core;
                 Flank = flank;
@@ -86,6 +86,7 @@ namespace RealisticRivers.Landscape
                 Craton = craton;
                 Coastal = coastal;
                 Bands = bands;
+                Boundary = boundary;
             }
 
             /// <summary>Core of a range where plates push together.</summary>
@@ -108,6 +109,12 @@ namespace RealisticRivers.Landscape
 
             /// <summary>Fold bands, -1 (soft band) to 1 (hard band), before they are weighted by <see cref="Flank"/>.</summary>
             public double Bands { get; }
+
+            /// <summary>
+            /// Distance to the boundary the strongest range or folded belt here grew on, bent as its bands are, in blocks:
+            /// one band follows another every <see cref="BandPeriod"/> of it. 0 where no plates push together.
+            /// </summary>
+            public double Boundary { get; }
         }
 
         /// <summary>
@@ -141,7 +148,7 @@ namespace RealisticRivers.Landscape
             log -= 0.35 * s.Oceanic;
 
             // Cratons: bare shield rock in places, flat sedimentary cover elsewhere.
-            double shield = Smooth((ValueNoise.Sample(seed + 503, x, z, 0.7 * plates.Spacing) - 0.45) / 0.2);
+            double shield = ShieldAt(x, z);
             log += s.Craton * (0.12 - 0.42 * shield);
 
             // Granite plutons in ranges and on cratons.
@@ -169,7 +176,7 @@ namespace RealisticRivers.Landscape
         public double FlatLayersAt(double x, double z)
         {
             Setting s = SettingAt(x, z);
-            double shield = Smooth((ValueNoise.Sample(seed + 503, x, z, 0.7 * plates.Spacing) - 0.45) / 0.2);
+            double shield = ShieldAt(x, z);
             double layered = s.Craton * (1 - shield) + 0.8 * s.Rift + 0.75 * s.Coastal + 0.35 * s.Flank * (1 - Math.Abs(s.Bands));
             return Math.Clamp(layered, 0, 1);
         }
@@ -183,8 +190,14 @@ namespace RealisticRivers.Landscape
         public double ShelfRockAt(double x, double z)
         {
             Setting s = SettingAt(x, z);
-            double shield = Smooth((ValueNoise.Sample(seed + 503, x, z, 0.7 * plates.Spacing) - 0.45) / 0.2);
+            double shield = ShieldAt(x, z);
             return Math.Clamp(s.Craton * (1 - shield) + 0.9 * s.Coastal + 0.8 * s.Flank + 0.2 * s.Rift, 0, 1);
+        }
+
+        /// <summary>How far the shield rock of an old continent is bare of its cover at a position, 0 to 1 (it matters by <see cref="Setting.Craton"/>).</summary>
+        public double ShieldAt(double x, double z)
+        {
+            return Smooth((ValueNoise.Sample(seed + 503, x, z, 0.7 * plates.Spacing) - 0.45) / 0.2);
         }
 
         /// <summary>A few words on the rock at a position, for reports: its main kind and its erodibility.</summary>
@@ -260,6 +273,8 @@ namespace RealisticRivers.Landscape
             double rift = 0;
             double bandSum = 0;
             double bandWeight = 0;
+            double boundary = 0;
+            double strongest = 0;
             double bendShift = 600 * 2 * (ValueNoise.Sample(seed + 511, x, z, 4000) - 0.5);
             for (int i = 0; i < Plates.Neighbours; i++)
             {
@@ -302,6 +317,11 @@ namespace RealisticRivers.Landscape
                         double phase = 2 * Math.PI * (toBoundary + bendShift) / BandPeriod;
                         bandSum += belt * Math.Tanh(2.5 * Math.Sin(phase));
                         bandWeight += belt;
+                        if (belt + inner * push > strongest)
+                        {
+                            strongest = belt + inner * push;
+                            boundary = toBoundary + bendShift;
+                        }
                     }
                     else
                     {
@@ -323,11 +343,11 @@ namespace RealisticRivers.Landscape
             // Some stretches of a belt are folded tightly, others hardly at all.
             double folding = Smooth((ValueNoise.Sample(seed + 513, x, z, 6000) - 0.25) / 0.3);
             double bands = bandWeight > 0 ? folding * bandSum / bandWeight : 0;
-            return new Setting(core, flank, rift, oceanic, craton, coastal, bands);
+            return new Setting(core, flank, rift, oceanic, craton, coastal, bands, boundary);
         }
 
         /// <summary>How far a position is inside a pluton: 1 well inside, easing to 0 at its rim.</summary>
-        private double PlutonAt(double x, double z)
+        public double PlutonAt(double x, double z)
         {
             int cellX = (int)Math.Floor(x / PlutonSpacing);
             int cellZ = (int)Math.Floor(z / PlutonSpacing);
