@@ -42,6 +42,7 @@ namespace RealisticRivers.Tests
         private readonly Continents continents;
         private readonly Rainfall rainfall;
         private readonly LandscapeWorld world;
+        private readonly Gullies gullies;
         private readonly Grids grids = new Grids();
 
         public MeasuredLand(int seed, double temperature, bool levelShores = true)
@@ -58,6 +59,7 @@ namespace RealisticRivers.Tests
             {
                 Store = grids,
             };
+            gullies = new Gullies(seed, WorldHeight - Relief.GentleHeadroom - SeaLevel, (x, z) => world.Shaped(x, z).Ground, Fit);
         }
 
         /// <summary>Points on land, share of them carved below sea level, and the spread of heights and slopes.</summary>
@@ -141,7 +143,7 @@ namespace RealisticRivers.Tests
                         land++;
                         heights.Add(here);
                         below += here < -1 ? 1 : 0;
-                        atTheTop += here > WorldHeight - Relief.Headroom - SeaLevel - TopBlocks ? 1 : 0;
+                        atTheTop += here > WorldHeight - Relief.GentleHeadroom - SeaLevel - TopBlocks ? 1 : 0;
                         double slope = Math.Sqrt(Square(ground[z * points + x + 1] - here) + Square(ground[(z + 1) * points + x] - here)) / Step;
                         steep += slope > Math.Tan(Math.PI / 12) ? 1 : 0;
                     }
@@ -372,7 +374,7 @@ namespace RealisticRivers.Tests
             (double ground, double lake, _, double fjordShare) = world.ShapedWithFjords(x, z);
             bool fjord = ground < -LandscapeWorld.FjordDepth && fjordShare > 0.25;
             double ocean = continents.OceanValueAt(x, z) * OceanBlocksPerUnit;
-            int height = (int)Math.Clamp(Math.Round(SeaLevel + Fit(fjord ? ground : Math.Max(ground, 0)) - ocean), 0.4 * SeaLevel, WorldHeight - Relief.Headroom);
+            int height = (int)Math.Clamp(Math.Round(SeaLevel + Fit(fjord ? ground : Math.Max(ground, 0)) - ocean), 0.4 * SeaLevel, WorldHeight - Relief.GentleHeadroom);
             int lakeTop = !fjord && lake > Math.Max(ground, 0) ? Math.Max(height, (int)Math.Floor(SeaLevel + Fit(lake))) : height;
             return (height, lakeTop, ocean, fjord);
         }
@@ -385,8 +387,9 @@ namespace RealisticRivers.Tests
                 return double.NaN;
             }
 
-            (double ground, _, _, double fjord) = world.ShapedWithFjords(x, z);
-            return Fit(ground < -LandscapeWorld.FjordDepth && fjord > 0.25 ? ground : Math.Max(ground, 0));
+            (double ground, _, double relief, double fjord) = world.ShapedWithFjords(x, z);
+            double fitted = Fit(ground < -LandscapeWorld.FjordDepth && fjord > 0.25 ? ground : Math.Max(ground, 0));
+            return fitted - gullies.CutAt(x, z, ground, fitted, relief);
         }
 
         private bool[] Sea(double originX, double originZ, int step, int size)

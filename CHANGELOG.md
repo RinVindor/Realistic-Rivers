@@ -1,9 +1,10 @@
 # Changelog
 
-## 0.9.72
+## 0.9.73
+- Mountain ranges look like mountains: steep flanks cut by gullies with sharp spurs between them, and narrow crests that rise and fall between peaks and saddles. High ground used to be pressed against the top of the world into smooth, broad, icy tables. Peaks may now stand up to 8 blocks under the top of the world instead of 16.
+- Taller worlds have taller mountains, not higher plains. Above a world height of 384 the added room goes to the ranges; plains and hills keep their height above the sea, so they are no colder.
 - Land far inland stands lower, so it is no longer much colder than its climate. Hills and mountains were made taller by raising all higher ground, plains far from the sea too, and the game's air cools by 1 °C every 6.4 blocks. Now ordinary inland ground keeps about its height and only the hills and ranges above it are raised.
-- Fewer broad, flat, icy tops. High ground used to be pressed together from halfway between the sea and the top of the world; now that starts much higher, so summits keep more of their shape.
-  - Needs a new world; worlds whose river settings were locked before 0.9.72 keep their land (`GentleHeights`, settings version 74, land cache letter q).
+  - All of this needs a new world; worlds whose river settings were locked before 0.9.73 keep their land (`GentleHeights`, settings version 74, land cache letter q).
 
 ## 0.9.70
 - The rock you mine follows the plates on the mod's own land. The game laid its rock in patches that had nothing to do with the land above; now rock and landscape come from the same place:

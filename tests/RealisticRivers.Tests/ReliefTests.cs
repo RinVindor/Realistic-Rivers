@@ -1,3 +1,4 @@
+using System;
 using RealisticRivers.Landscape;
 using Xunit;
 
@@ -79,9 +80,11 @@ namespace RealisticRivers.Tests
         [Theory]
         [InlineData(256, 110)]
         [InlineData(384, 165)]
+        [InlineData(512, 220)]
+        [InlineData(1024, 440)]
         public void GentleHeightsKeepPlainsLowAndLeaveRoomForSummits(int mapSizeY, int seaLevel)
         {
-            double room = mapSizeY - Relief.Headroom - seaLevel;
+            double room = mapSizeY - Relief.GentleHeadroom - seaLevel;
             double Keen(double height) => Relief.Fit(height, true, mapSizeY, seaLevel, true);
             double Gentle(double height) => Relief.Fit(height, true, mapSizeY, seaLevel, true, true);
 
@@ -89,14 +92,25 @@ namespace RealisticRivers.Tests
             Assert.True(Gentle(28) < 0.7 * Keen(28));
 
             // Neighbouring summits differ more in height.
-            Assert.True(Gentle(70) - Gentle(55) > 1.5 * (Keen(70) - Keen(55)));
+            Assert.True(Gentle(85) - Gentle(70) > 1.5 * (Keen(85) - Keen(70)));
 
-            // Always rising and never over the top.
+            // Always rising, without a step or a kink (taller worlds climb more to each block), and never over the top.
+            double bend = 0.35 * Math.Max(1, room / 211);
             for (double h = 0.5; h < 200; h += 0.5)
             {
-                Assert.True(Gentle(h) > Gentle(h - 0.5));
+                double rise = Gentle(h) - Gentle(h - 0.5);
+                Assert.True(rise > 0);
                 Assert.True(Gentle(h) < room);
+                Assert.InRange(Gentle(h + 0.5) - Gentle(h) - rise, -bend, bend);
             }
+        }
+
+        [Fact]
+        public void TallerWorldsRaiseTheRangesAndNotThePlains()
+        {
+            double At(double height, int mapSizeY, int seaLevel) => Relief.Fit(height, true, mapSizeY, seaLevel, true, true);
+            Assert.Equal(At(28, 384, 165), At(28, 512, 220), 9);
+            Assert.True(At(100, 512, 220) > 1.3 * At(100, 384, 165));
         }
 
         [Fact]

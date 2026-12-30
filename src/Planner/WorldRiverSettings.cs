@@ -579,8 +579,9 @@ namespace RealisticRivers.Planner
 
         /// <summary>
         /// With <see cref="TallLand"/>, plains far inland stand lower, so they are not colder than their climate, and high
-        /// ranges get more room under the top of the world, so fewer of them end in broad flat tops (see
-        /// <see cref="Landscape.Relief.Stretch"/>). Worlds whose settings were locked before 0.9.72 keep their heights.
+        /// ranges climb over all the room up to the top of the world (see <see cref="Landscape.Relief.Fit"/>), with
+        /// gullies cut into their flanks and saddles into their crests (<see cref="Landscape.Gullies"/>). Worlds whose
+        /// settings were locked before 0.9.73 keep their heights.
         /// </summary>
         public bool GentleHeights { get; set; } = true;
 
