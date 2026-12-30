@@ -250,6 +250,22 @@ namespace RealisticRivers.Tests
             Assert.InRange(trees, 7000, 10000);
         }
 
+        [Theory]
+        [InlineData(12, 0.25, 0.5)]
+        [InlineData(18, 0.25, 0.5)]
+        [InlineData(26, 0, 0)]
+        [InlineData(-1, 0, 0)]
+        public void WillowsAreAShareOfASwampsTrees(double temperature, double least, double most)
+        {
+            int willows = 0;
+            for (int i = 0; i < 40000; i++)
+            {
+                willows += WetlandPlants.WillowAt(Seed, 3 * (i % 200), 3 * (i / 200), temperature) ? 1 : 0;
+            }
+
+            Assert.InRange(willows / 40000.0, least, most);
+        }
+
         [Fact]
         public void PlantsFitTheirWetland()
         {
