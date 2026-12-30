@@ -37,6 +37,12 @@ namespace RealisticRivers.Landscape
         /// <summary>Blocks beside the channel left without trees, so trunks do not stand in the water.</summary>
         public const double ClearBank = 1.5;
 
+        /// <summary>Share of a river's strip (see <see cref="ReachFor"/>) that floods keep wet enough for willows.</summary>
+        public const double WatersideShare = 0.5;
+
+        /// <summary>Height above the river's water, in blocks, from which the ground is too dry for willows.</summary>
+        public const double WatersideHeight = 5;
+
         /// <summary>Width of a river's strip on each side, in blocks from the channel's edge, for the river's half width.</summary>
         public static double ReachFor(double halfWidth)
         {
@@ -57,6 +63,20 @@ namespace RealisticRivers.Landscape
             double reach = ReachFor(halfWidth) * (0.7 + 0.6 * ValueNoise.Sample(seed + 1701, x, z, 70));
             double across = 1 - Smooth((fromEdge - 0.45 * reach) / (0.55 * reach));
             double up = 1 - Smooth((aboveWater - WetHeight) / (DryHeight - WetHeight));
+            return across * up;
+        }
+
+        /// <summary>
+        /// How close to the water a spot beside a river stands for its trees: 1 at the channel's edge and level with the
+        /// water, 0 on the drier ground behind and above.
+        /// </summary>
+        /// <param name="fromEdge">Distance beyond the channel's edge, in blocks.</param>
+        /// <param name="aboveWater">Height above the river's water, in blocks.</param>
+        /// <param name="halfWidth">Half the river's width, in blocks.</param>
+        public static double Waterside(double fromEdge, double aboveWater, double halfWidth)
+        {
+            double across = 1 - Smooth(fromEdge / (WatersideShare * ReachFor(halfWidth)));
+            double up = 1 - Smooth((aboveWater - 1) / (WatersideHeight - 1));
             return across * up;
         }
 

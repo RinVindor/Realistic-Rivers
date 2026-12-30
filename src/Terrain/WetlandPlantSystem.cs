@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using RealisticRivers.Core;
+using RealisticRivers.Gen;
 using RealisticRivers.Landscape;
+using RealisticRivers.Planner;
 using Vintagestory.API.Common;
 using Vintagestory.API.MathTools;
 using Vintagestory.API.Server;
@@ -11,8 +13,8 @@ namespace RealisticRivers.Terrain
 {
     /// <summary>
     /// Plants the wetlands <see cref="WetlandGroundSystem"/> laid, right after the game's own trees and plants: reeds,
-    /// sedge, lilies, ferns, heather and berries (<see cref="WetlandPlants"/>), bald cypress or river birch in
-    /// swamps, stunted trees on bogs and mangroves (<see cref="MangroveTree"/>) on warm coasts.
+    /// sedge, lilies, ferns, heather and berries (<see cref="WetlandPlants"/>), bald cypress, river birch or
+    /// black willow in swamps, stunted trees on bogs and mangroves (<see cref="MangroveTree"/>) on warm coasts.
     /// </summary>
     public class WetlandPlantSystem : ModSystem
     {
@@ -22,6 +24,7 @@ namespace RealisticRivers.Terrain
         private ICoreServerAPI sapi;
         private IWorldGenBlockAccessor blockAccessor;
         private WetlandGroundSystem ground;
+        private RiverPlannerSystem planner;
         private MangroveTree mangrove;
         private LCGRandom random;
         private int failuresLogged;
@@ -56,6 +59,7 @@ namespace RealisticRivers.Terrain
         private void Resolve()
         {
             ground ??= sapi.ModLoader.GetModSystem<WetlandGroundSystem>();
+            planner ??= sapi.ModLoader.GetModSystem<RiverPlannerSystem>();
             random = new LCGRandom(sapi.WorldManager.Seed + 1767);
             mangrove = new MangroveTree(sapi);
             plants.Clear();
@@ -214,6 +218,12 @@ namespace RealisticRivers.Terrain
 
                 kind = random.NextFloat() < 0.6f ? "dwarfbirch" : "scotspine";
                 size = 0.3f + 0.15f * random.NextFloat();
+            }
+            else if (planner.World.TreesByWater && RiversideForestSystem.HasWillow(sapi)
+                && WetlandPlants.WillowAt(sapi.WorldManager.Seed, groundPos.X, groundPos.Z, column.Temperature))
+            {
+                kind = RiversideTrees.WillowCode;
+                size = 0.55f + 0.4f * random.NextFloat();
             }
             else if (column.Temperature >= WetlandPlants.CypressTemperature)
             {

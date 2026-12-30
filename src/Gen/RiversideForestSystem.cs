@@ -201,7 +201,7 @@ namespace RealisticRivers.Gen
 
                 int x = request.ChunkX * ChunkSize + localX;
                 int z = request.ChunkZ * ChunkSize + localZ;
-                double share = water.At(x, z, y, out double fromEdge);
+                double share = water.At(x, z, y, out double fromEdge, out _);
 
                 // The edge of the grass is ragged, not a line.
                 if (share < SoilShare + 0.4 * (ValueNoise.Sample(seed + 1741, x, z, 6) - 0.5) || water.OnBeach(x, z, y))
@@ -315,7 +315,7 @@ namespace RealisticRivers.Gen
                 return;
             }
 
-            double share = water.At(pos.X, pos.Z, y, out double fromEdge);
+            double share = water.At(pos.X, pos.Z, y, out double fromEdge, out double waterside);
             if (share <= 0 || fromEdge < Riverside.ClearBank || water.OnBeach(pos.X, pos.Z, y))
             {
                 return;
@@ -329,7 +329,9 @@ namespace RealisticRivers.Gen
                 return;
             }
 
-            RiversideTrees.Kind kind = RiversideTrees.Pick(spot.Temperature, spot.Rain, kindRoll, shrub);
+            RiversideTrees.Kind kind = shrub || !planner.World.TreesByWater
+                ? RiversideTrees.Pick(spot.Temperature, spot.Rain, kindRoll, shrub)
+                : RiversideTrees.PickByWater(spot.Temperature, spot.Rain, kindRoll, waterside, HasWillow(sapi));
             if (kind == null || !sapi.World.TreeGenerators.TryGetValue(new AssetLocation("game", kind.Code), out ITreeGenerator generator))
             {
                 return;
@@ -351,6 +353,13 @@ namespace RealisticRivers.Gen
             };
             generator.GrowTree(blockAccessor, pos, growth, random);
             Interlocked.Increment(ref kind.Shrub ? ref shrubsGrown : ref treesGrown);
+        }
+
+        /// <summary>Whether this version of the game has black willow.</summary>
+        internal static bool HasWillow(ICoreServerAPI api)
+        {
+            // Q14: black willow came with 1.23.
+            return api.World.TreeGenerators.ContainsKey(new AssetLocation("game", RiversideTrees.WillowCode));
         }
 
         private static bool Loose(EnumBlockMaterial material)
@@ -387,11 +396,13 @@ namespace RealisticRivers.Gen
 
             /// <summary>
             /// How watered a column is, 0 to 1, by the nearest river or by its own valley, whichever waters it more; and its
-            /// distance from the nearest channel's edge (very far without one).
+            /// distance from the nearest channel's edge (very far without one) and how close to that river's water it
+            /// stands (see <see cref="Riverside.Waterside"/>).
             /// </summary>
-            public double At(int x, int z, int groundY, out double fromEdge)
+            public double At(int x, int z, int groundY, out double fromEdge, out double waterside)
             {
                 double share = 0;
+                waterside = 0;
                 fromEdge = double.MaxValue;
                 if (rivers)
                 {
@@ -400,6 +411,7 @@ namespace RealisticRivers.Gen
                     {
                         fromEdge = river.DistanceFromEdge;
                         share = Riverside.RiverShare(seed, x, z, fromEdge, groundY - river.WaterY, river.HalfWidth);
+                        waterside = Riverside.Waterside(fromEdge, groundY - river.WaterY, river.HalfWidth);
                     }
                 }
 

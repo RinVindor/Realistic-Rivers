@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.71
+- Black willows grow along rivers on game 1.23, where they stand in nature: at the water's edge and on the low ground floods reach, and in groups in swamps, in cool to warm climates (mean 1 to 23 °C). Game 1.22 has no willow and keeps the trees it has.
+- Riverside trees stand in order from the water, on 1.22 too. River birch and other birches grow right down to it, while oak and walnut, which stand floods less well, are commoner on the drier ground behind and above.
+  - Needs a new world; worlds whose river settings were locked before 0.9.71 keep their mix of trees (`TreesByWater`, settings version 73; the land itself is unchanged).
+
 ## 0.9.70
 - The rock you mine follows the plates on the mod's own land. The game laid its rock in patches that had nothing to do with the land above; now rock and landscape come from the same place:
   - Mountain cores are granite, with slate and phyllite around it and slivers of old sea floor (peridotite, basalt) where the plates met.

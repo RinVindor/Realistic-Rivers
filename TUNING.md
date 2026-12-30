@@ -368,6 +368,15 @@ made before it. Lengths are in blocks unless a line says otherwise.
 | `LeastValleyKm2` | 0.1 | Drainage area, in km², from which a valley without a planned river waters its floor at all. |
 | `FullForest` | 0.8 | Forest density (0 to 1, as in the game's forest map) of a fully watered riverside. |
 | `ClearBank` | 1.5 | Blocks beside the channel left without trees, so trunks do not stand in the water. |
+| `WatersideShare` | 0.5 | Share of a river's strip (see `ReachFor`) that floods keep wet enough for willows. |
+| `WatersideHeight` | 5 | Height above the river's water, in blocks, from which the ground is too dry for willows. |
+
+### RiversideTrees
+
+| Number | Value | What it does |
+| --- | --- | --- |
+| `WillowColdest` | 1 | Lowest mean temperature black willow grows at, in °C: about that of Manitoba. |
+| `WillowWarmest` | 23 | Highest mean temperature black willow grows at, in °C: about that of southern Texas. |
 
 ### RockLayers
 
@@ -534,6 +543,7 @@ made before it. Lengths are in blocks unless a line says otherwise.
 | --- | --- | --- |
 | `CypressTemperature` | 13 | Temperature, in °C, from which swamps grow bald cypress; colder ones grow river birch. |
 | `PapyrusTemperature` | 23 | Temperature, in °C, from which papyrus takes over from the reeds of milder climates. |
+| `WillowShare` | 0.35 | Share of a swamp's trees that are black willow, in games that have it. |
 | `SwampSpacing` | 7 | Spacing of the points a swamp's trees may stand at, in blocks. |
 | `MangroveSpacing` | 6 | Spacing of the points a mangrove's trees may stand at, in blocks. |
 | `BogSpacing` | 13 | Spacing of the points a bog's few stunted trees may stand at, in blocks. |
