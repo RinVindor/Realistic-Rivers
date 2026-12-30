@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -46,6 +47,9 @@ namespace RealisticRivers.Testing
         private bool finished;
         private int beachColumns;
         private int treesOnBeaches;
+
+        /// <summary>Every tree found, as CSV: where it stands, its wood and its distance band.</summary>
+        private readonly StringBuilder list = new StringBuilder();
 
         public PlantTestRun(RiverPlannerSystem planner, ICoreServerAPI api, int radiusChunks, Action<string> report, Action onFinished)
         {
@@ -109,6 +113,8 @@ namespace RealisticRivers.Testing
             var trees = new Dictionary<string, int>();
             var plants = new Dictionary<string, int>();
             var bandTrees = new int[Bands.Length + 1];
+            list.Clear();
+            list.Append("x,y,z,wood,band\n");
             var bandLand = new int[Bands.Length + 1];
             var heights = new int[side * side];
             var colours = new (byte R, byte G, byte B)[side * side];
@@ -133,7 +139,8 @@ namespace RealisticRivers.Testing
             string summary = Describe(side, trees, plants, bandTrees, bandLand);
             PngWriter.Write(path + ".png", side, side, rgb);
             File.WriteAllText(path + ".txt", summary);
-            report(summary.TrimEnd() + $"\nMap and report: {path}.png/.txt");
+            File.WriteAllText(path + ".csv", list.ToString());
+            report(summary.TrimEnd() + $"\nMap and report: {path}.png/.txt/.csv");
             onFinished?.Invoke();
         }
 
@@ -180,6 +187,7 @@ namespace RealisticRivers.Testing
                     string wood = standing.Variant["wood"] ?? code;
                     trees[wood] = trees.GetValueOrDefault(wood) + 1;
                     bandTrees[band]++;
+                    list.Append(CultureInfo.InvariantCulture, $"{x},{pos.Y},{z},{wood},{band}\n");
                     treesOnBeaches += beach ? 1 : 0;
                 }
             }

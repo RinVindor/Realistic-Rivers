@@ -19,6 +19,9 @@ namespace RealisticRivers.Landscape
         /// <summary>Temperature, in °C, from which papyrus takes over from the reeds of milder climates.</summary>
         public const double PapyrusTemperature = 23;
 
+        /// <summary>Share of a swamp's trees that are black willow, in games that have it.</summary>
+        public const double WillowShare = 0.35;
+
         /// <summary>Spacing of the points a swamp's trees may stand at, in blocks.</summary>
         public const int SwampSpacing = 7;
 
@@ -162,6 +165,21 @@ namespace RealisticRivers.Landscape
             int atX = cellX * spacing + (int)(ValueNoise.Hash(seed + 1757, cellX, cellZ) * (spacing - 1));
             int atZ = cellZ * spacing + (int)(ValueNoise.Hash(seed + 1759, cellX, cellZ) * (spacing - 1));
             return x == atX && z == atZ && ValueNoise.Hash(seed + 1761, cellX, cellZ) < share;
+        }
+
+        /// <summary>
+        /// Whether a tree standing in a swamp is a black willow, where the game has it. Willows need full light and come up
+        /// together, so they stand in groups between the river birch and cypress.
+        /// </summary>
+        public static bool WillowAt(int seed, int x, int z, double temperature)
+        {
+            if (temperature <= RiversideTrees.WillowColdest || temperature >= RiversideTrees.WillowWarmest)
+            {
+                return false;
+            }
+
+            double group = ValueNoise.Sample(seed + 1771, x, z, 45) - 0.5;
+            return ValueNoise.Hash(seed + 1773, x, z) < WillowShare + 1.5 * group;
         }
 
         private static Plant InWater(int seed, int x, int z, Wetlands.Column column, double chance, double reeds, double lilies)

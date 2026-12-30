@@ -88,6 +88,43 @@ namespace RealisticRivers.Tests
         }
 
         [Fact]
+        public void WillowStandsByTheWaterAndOakAndWalnutBehind()
+        {
+            double Share(string code, double waterside, bool willows, double temperature = 12)
+            {
+                return Enumerable.Range(0, 1000).Count(i => RiversideTrees.PickByWater(temperature, 0.5, i / 1000.0, waterside, willows).Code == code) / 1000.0;
+            }
+
+            Assert.InRange(Share("willow", 1, true), 0.4, 0.75);
+            Assert.InRange(Share("willow", 0.3, true), 0.1, 0.4);
+            Assert.Equal(0, Share("willow", 0, true));
+            Assert.Equal(0, Share("willow", 1, false));
+            Assert.Equal(0, Share("willow", 1, true, 27));
+            Assert.Equal(0, Share("willow", 1, true, -2));
+            Assert.True(Share("englishoak", 0, true) > 5 * Share("englishoak", 1, true));
+            Assert.True(Share("walnut", 0, false) > 5 * Share("walnut", 1, false));
+        }
+
+        [Fact]
+        public void TheWatersideEndsBehindAndAboveTheBank()
+        {
+            Assert.InRange(Riverside.Waterside(2, 1, 10), 0.9, 1);
+            Assert.True(Riverside.Waterside(12, 1, 20) > Riverside.Waterside(12, 1, 3));
+            Assert.Equal(0, Riverside.Waterside(60, 1, 20));
+            Assert.Equal(0, Riverside.Waterside(2, Riverside.WatersideHeight, 20));
+        }
+
+        [Fact]
+        public void OnlyWorldsMadeWithItOrderTheirTreesByTheWater()
+        {
+            var old = new WorldRiverSettings { Version = 72 };
+            WorldRiverSettings.Migrate(old);
+            Assert.False(old.TreesByWater);
+            Assert.True(old.RiversideForest);
+            Assert.True(new WorldRiverSettings().TreesByWater);
+        }
+
+        [Fact]
         public void NoTreeStandsOnIceAndShrubsAreShrubs()
         {
             Assert.Null(RiversideTrees.Pick(-20, 0.5, 0.5));
