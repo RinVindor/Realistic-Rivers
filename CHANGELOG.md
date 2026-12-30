@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.72
+- Land far inland stands lower, so it is no longer much colder than its climate. Hills and mountains were made taller by raising all higher ground, plains far from the sea too, and the game's air cools by 1 °C every 6.4 blocks. Now ordinary inland ground keeps about its height and only the hills and ranges above it are raised.
+- Fewer broad, flat, icy tops. High ground used to be pressed together from halfway between the sea and the top of the world; now that starts much higher, so summits keep more of their shape.
+  - Needs a new world; worlds whose river settings were locked before 0.9.72 keep their land (`GentleHeights`, settings version 74, land cache letter q).
+
 ## 0.9.70
 - The rock you mine follows the plates on the mod's own land. The game laid its rock in patches that had nothing to do with the land above; now rock and landscape come from the same place:
   - Mountain cores are granite, with slate and phyllite around it and slivers of old sea floor (peridotite, basalt) where the plates met.

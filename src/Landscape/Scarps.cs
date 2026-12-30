@@ -78,6 +78,7 @@ namespace RealisticRivers.Landscape
         private readonly Plates plates;
         private readonly Continents continents;
         private readonly Bedrock bedrock;
+        private readonly bool gentle;
         private readonly ConcurrentDictionary<long, Retried<Scarp[]>> candidates = new ConcurrentDictionary<long, Retried<Scarp[]>>();
         private readonly ConcurrentDictionary<long, Retried<Scarp[]>> placed = new ConcurrentDictionary<long, Retried<Scarp[]>>();
         private readonly ConcurrentDictionary<long, Scarp[]> patches = new ConcurrentDictionary<long, Scarp[]>();
@@ -86,8 +87,10 @@ namespace RealisticRivers.Landscape
         /// <param name="plates">The world's plates: faults run along their boundaries.</param>
         /// <param name="continents">The world's continents, or null if the plates do not make them (no escarpments then).</param>
         /// <param name="bedrock">The world's rock: says where faults and flat layers are.</param>
-        public Scarps(int seed, Plates plates, Continents continents, Bedrock bedrock)
+        /// <param name="gentle">The land's heights are stretched gently (see <see cref="Relief.Stretch"/>).</param>
+        public Scarps(int seed, Plates plates, Continents continents, Bedrock bedrock, bool gentle = false)
         {
+            this.gentle = gentle;
             this.seed = seed;
             this.plates = plates ?? throw new ArgumentNullException(nameof(plates));
             this.continents = continents;
@@ -298,7 +301,7 @@ namespace RealisticRivers.Landscape
                 if (lift[i] > 0)
                 {
                     // The lift is in the world's blocks: high ground is stretched taller there, so it takes less.
-                    double raised = Relief.Unstretch(Relief.Stretch(heights[i]) + lift[i]) - heights[i];
+                    double raised = Relief.Unstretch(Relief.Stretch(heights[i], gentle) + lift[i], gentle) - heights[i];
                     heights[i] += (float)Math.Min(raised, room[i]);
                 }
             }

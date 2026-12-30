@@ -13,9 +13,13 @@ made before it. Lengths are in blocks unless a line says otherwise.
 | Number | Value | What it does |
 | --- | --- | --- |
 | `DoublingHeight` | 25 | Height above sea level, in simulated blocks, at which ground is stretched to twice its height. |
+| `GentleFrom` | 10 | Height above sea level, in simulated blocks, up to which ground keeps its height with gentle heights: coasts, plains and most valley floors. |
+| `GentleFull` | 30 | Height above sea level, in simulated blocks, from which ground is stretched at the full `GentleSteepness` with gentle heights. |
+| `GentleSteepness` | 2.5 | Times steeper high ground is made with gentle heights; it stays the same however high the ground is. |
 | `Headroom` | 16 | Blocks kept free between the highest peak and the top of the world. |
 | `KneeShare` | 0.6 | Share of the room above sea level that land keeps its simulated height in; higher land is eased down to fit. |
 | `KeenKneeShare` | 0.5 | The same where peaks keep their shapes: easing starts lower, which leaves them room to differ in height. |
+| `GentleKneeShare` | 0.75 | The same with gentle heights, which leave most summits below it. |
 
 ### LandscapeWorld
 

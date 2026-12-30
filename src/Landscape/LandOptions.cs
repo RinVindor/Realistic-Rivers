@@ -85,6 +85,12 @@ namespace RealisticRivers.Landscape
         public bool KeenPeaks { get; init; }
 
         /// <summary>
+        /// With <see cref="TallLand"/>, inland ground stays low and summits keep more of their shape (see
+        /// <see cref="Planner.WorldRiverSettings.GentleHeights"/>).
+        /// </summary>
+        public bool GentleHeights { get; init; }
+
+        /// <summary>
         /// Rivers lay down the sediment they carry out of the mountains (see <see cref="Landscape.Sediment"/>): alluvial
         /// fans where streams leave their ranges, valley floors filled flat with alluvium in the lowlands, and terraces
         /// where rivers have cut back down into their fill. False gives the land of worlds made before 0.9.25. See
@@ -254,6 +260,7 @@ namespace RealisticRivers.Landscape
                 (Regional, 'j'),
                 (Lakes && PlateSea && CoastalRims, 'v'),
                 (Lakes && LevelShores, 'k'),
+                (TallLand && GentleHeights, 'q'),
             };
         }
     }

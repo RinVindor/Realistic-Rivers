@@ -51,10 +51,10 @@ namespace RealisticRivers.Tests
             continents = new Continents(plates, seed, Landcover, 1, null, true, true);
             rainfall = new Rainfall(plates, continents, seed, Landcover);
             var bedrock = new Bedrock(plates, continents, seed, true);
-            var glaciers = new Glaciers((x, z) => temperature, WorldHeight / 256.0, true, true);
+            var glaciers = new Glaciers((x, z) => temperature, WorldHeight / 256.0, true, true, true);
             var aridity = new Aridity((x, z) => (rainfall.RainAt(x, z), temperature), bedrock, seed);
             LandOptions options = new WorldRiverSettings { LevelShores = levelShores }.LandOptions(true, true, 1);
-            world = new LandscapeWorld(seed, 1, Sea, options, continents, bedrock, glaciers, aridity, new Scarps(seed, plates, continents, bedrock))
+            world = new LandscapeWorld(seed, 1, Sea, options, continents, bedrock, glaciers, aridity, new Scarps(seed, plates, continents, bedrock, true))
             {
                 Store = grids,
             };
@@ -406,7 +406,7 @@ namespace RealisticRivers.Tests
 
         private static double Fit(double height)
         {
-            return Relief.Fit(height, true, WorldHeight, SeaLevel, true);
+            return Relief.Fit(height, true, WorldHeight, SeaLevel, true, true);
         }
 
         private static double Square(double value)

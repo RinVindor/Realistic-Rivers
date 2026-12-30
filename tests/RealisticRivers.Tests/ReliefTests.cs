@@ -64,6 +64,56 @@ namespace RealisticRivers.Tests
         }
 
         [Fact]
+        public void GentleStretchIsSmoothAndCanBeUndone()
+        {
+            for (double h = -30; h <= 200; h += 0.5)
+            {
+                double s = Relief.Stretch(h, true);
+                Assert.Equal(h, Relief.Unstretch(s, true), 9);
+                double rise = Relief.Stretch(h + 0.5, true) - s;
+                Assert.InRange(rise, 0.5 - 1e-9, 0.5 * Relief.GentleSteepness + 1e-9);
+                Assert.InRange(rise - (s - Relief.Stretch(h - 0.5, true)), -1e-9, 0.05);
+            }
+        }
+
+        [Theory]
+        [InlineData(256, 110)]
+        [InlineData(384, 165)]
+        public void GentleHeightsKeepPlainsLowAndLeaveRoomForSummits(int mapSizeY, int seaLevel)
+        {
+            double room = mapSizeY - Relief.Headroom - seaLevel;
+            double Keen(double height) => Relief.Fit(height, true, mapSizeY, seaLevel, true);
+            double Gentle(double height) => Relief.Fit(height, true, mapSizeY, seaLevel, true, true);
+
+            // Inland plains lie at about 25 to 30 simulated blocks: they come down by about a third.
+            Assert.True(Gentle(28) < 0.7 * Keen(28));
+
+            // Neighbouring summits differ more in height.
+            Assert.True(Gentle(70) - Gentle(55) > 1.5 * (Keen(70) - Keen(55)));
+
+            // Always rising and never over the top.
+            for (double h = 0.5; h < 200; h += 0.5)
+            {
+                Assert.True(Gentle(h) > Gentle(h - 0.5));
+                Assert.True(Gentle(h) < room);
+            }
+        }
+
+        [Fact]
+        public void WorldsLockedEarlierKeepTheirHeights()
+        {
+            var old = new RealisticRivers.Planner.WorldRiverSettings { Version = 72 };
+            RealisticRivers.Planner.WorldRiverSettings.Migrate(old);
+            Assert.False(old.GentleHeights);
+            Assert.True(old.PlateStrata);
+            LandOptions before = old.LandOptions(true, true, 1);
+            LandOptions now = new RealisticRivers.Planner.WorldRiverSettings().LandOptions(true, true, 1);
+            Assert.False(before.GentleHeights);
+            Assert.True(now.GentleHeights);
+            Assert.NotEqual(before.Signature(), now.Signature());
+        }
+
+        [Fact]
         public void WorldsLockedEarlierKeepTheirRegionsAndTops()
         {
             var old = new RealisticRivers.Planner.WorldRiverSettings { Version = 67 };

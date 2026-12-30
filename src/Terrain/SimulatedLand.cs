@@ -83,8 +83,8 @@ namespace RealisticRivers.Terrain
             var plates = new Plates(settings.Seed, settings.LandformScale, options.Regional);
             Bedrock bedrock = options.PlateRock ? new Bedrock(plates, settings.PlateOceans, settings.Seed, options.Regional) : null;
             RockLayers = options.PlateStrata && bedrock != null ? new RockLayers(settings.Seed, bedrock, settings.PlateOceans, verticalScale) : null;
-            Scarps faces = options.Scarps && bedrock != null ? new Scarps(settings.Seed, plates, settings.PlateOceans, bedrock) : null;
-            Glaciers glaciers = options.Fjords ? new Glaciers(SeaLevelTemperature, verticalScale, options.TallLand, options.SpareLowland) : null;
+            Scarps faces = options.Scarps && bedrock != null ? new Scarps(settings.Seed, plates, settings.PlateOceans, bedrock, options.TallLand && options.GentleHeights) : null;
+            Glaciers glaciers = options.Fjords ? new Glaciers(SeaLevelTemperature, verticalScale, options.TallLand, options.SpareLowland, options.GentleHeights) : null;
             Aridity aridity = options.AridForms ? new Aridity(SeaLevelClimate, bedrock, settings.Seed) : null;
             World = new LandscapeWorld(settings.Seed, settings.LandformScale, SeaMask, options, settings.PlateOceans, bedrock, glaciers, aridity, faces, options.CoastalRims && plateOceans != null ? LeftBySea : null);
             if (options.RidgelessFlats && World.Valleys)
@@ -984,7 +984,7 @@ namespace RealisticRivers.Terrain
         /// </summary>
         public double Fit(double height)
         {
-            return Relief.Fit(height, options.TallLand, mapSizeY, seaLevel, options.KeenPeaks);
+            return Relief.Fit(height, options.TallLand, mapSizeY, seaLevel, options.KeenPeaks, options.GentleHeights);
         }
 
         /// <summary>Share of the ridge detail the ground at a column carries, by its slope: all of it on worlds locked before <see cref="Planner.WorldRiverSettings.CalmFlats"/>.</summary>
