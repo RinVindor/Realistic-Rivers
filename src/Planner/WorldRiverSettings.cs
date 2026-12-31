@@ -12,7 +12,7 @@ namespace RealisticRivers.Planner
         public const string SaveKey = "realisticrivers:worldsettings";
 
         /// <summary>Layout version of the stored settings.</summary>
-        public const int CurrentVersion = 76;
+        public const int CurrentVersion = 77;
 
         public int Version { get; set; } = CurrentVersion;
 
@@ -607,6 +607,14 @@ namespace RealisticRivers.Planner
         public bool SeamlessGullies { get; set; } = true;
 
         /// <summary>
+        /// The gullies of <see cref="GentleHeights"/> are cut no deeper than the stream, lake or sea they drain to (see
+        /// <see cref="Landscape.ValleyNetwork.WaterBelow"/>), and the ground's roughness grows with its height above that
+        /// water. Worlds whose settings were locked before 0.9.79 keep the
+        /// straight-edged blocks of uncut ground they have beside some valleys, or new chunks would not meet the old ones.
+        /// </summary>
+        public bool GulliesEndAtWater { get; set; } = true;
+
+        /// <summary>
         /// On the mod's own land with shaped valleys (<see cref="ValleyFloors"/>), flat wet ground is waterlogged (see
         /// <see cref="Landscape.Wetlands"/>): swamps, marshes and fens on river floors, bogs with peat on cool flat land,
         /// salt marshes and mangroves on sheltered coasts. Laid over the built land, which stays the same (no land cache
@@ -836,6 +844,12 @@ namespace RealisticRivers.Planner
             {
                 // Locked before coasts wandered: coasts there keep tracing the ocean map.
                 settings.WavyCoasts = false;
+            }
+
+            if (settings.Version < 77)
+            {
+                // Locked before gullies ended at the water below them: new chunks there must meet the old ones.
+                settings.GulliesEndAtWater = false;
             }
 
             if (settings.Version < 76)
@@ -1270,6 +1284,7 @@ namespace RealisticRivers.Planner
                 GentleHeights = GentleHeights,
                 BoldRanges = TallLand && GentleHeights && BoldRanges,
                 SeamlessGullies = SeamlessGullies,
+                GulliesEndAtWater = GulliesEndAtWater,
                 Sediment = Sediment,
                 Lakes = RaisedLakes,
                 DeepWater = DeepWater,

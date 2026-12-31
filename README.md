@@ -98,6 +98,9 @@ For a test server only: a file `ModConfig/realisticrivers-autotest.json` contain
 
 GitHub runs both on every pull request, with the standards check and a build for each supported game version.
 
+## Working on the mod
+[CONTRIBUTING.md](CONTRIBUTING.md) says where the mod stands, how to change and test it, and what is still open.
+
 ## Rules for changes
 Read [standards.md](standards.md) and run `python3 tools/check_standards.py` before every build that will be shared. Every change bumps the version in `resources/modinfo.json` and adds a `CHANGELOG.md` entry.
 

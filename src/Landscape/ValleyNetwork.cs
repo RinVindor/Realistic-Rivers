@@ -131,8 +131,12 @@ namespace RealisticRivers.Landscape
         // Drainage area of each line's river, in km².
         private readonly float[] areas;
 
-        private ValleyNetwork(int size, double cell, List<float>[] segments, List<float> areas, int[] cellStart, int[] cellSegments)
+        // For each corner, the level of the stream, lake or sea its ground drains to (see WaterBelow).
+        private readonly float[] waters;
+
+        private ValleyNetwork(int size, double cell, List<float>[] segments, List<float> areas, int[] cellStart, int[] cellSegments, float[] waters)
         {
+            this.waters = waters;
             this.areas = areas.ToArray();
             this.size = size;
             this.cell = cell;
@@ -418,7 +422,52 @@ namespace RealisticRivers.Landscape
                 list[start[c] + fill[c]++] = s;
             }
 
-            return new ValleyNetwork(size, cell, segments, areas, start, list);
+            return new ValleyNetwork(size, cell, segments, areas, start, list, WaterLevels(size, heights, lakes, outlet, receivers, order, i => IsStream(i) ? level[i] : float.NegativeInfinity));
+        }
+
+        /// <summary>
+        /// The level of the water each corner's ground drains to, never above the corner itself: a stream's floor, a lake
+        /// or the sea. Beside water it is the highest water level next to the corner, as a steep stream's next corner down
+        /// lies well below the stretch beside it.
+        /// </summary>
+        /// <param name="stream">Level of the stream's floor at a corner, or negative infinity where no stream runs.</param>
+        private static float[] WaterLevels(int size, float[] heights, float[] lakes, bool[] outlet, int[] receivers, int[] order, Func<int, float> stream)
+        {
+            var own = new float[heights.Length];
+            for (int i = 0; i < own.Length; i++)
+            {
+                own[i] = outlet[i] ? heights[i] : lakes[i] > heights[i] + LakeDepth ? lakes[i] : stream(i);
+            }
+
+            var waters = new float[heights.Length];
+            foreach (int i in order)
+            {
+                int r = receivers[i];
+                bool wet = !float.IsNegativeInfinity(own[i]);
+                float down = r < 0 ? heights[i] : waters[r];
+                waters[i] = wet ? own[i] : Math.Min(heights[i], Math.Max(down, HighestAround(size, own, i, 0)));
+            }
+
+            return waters;
+        }
+
+        /// <summary>
+        /// The level of the water the ground drains to at a point, in the grid's height units: the floor of the stream
+        /// below, or a lake or the sea. It has no steps, unlike the relief of <see cref="Shape"/>, which jumps where a
+        /// valley's reach ends.
+        /// </summary>
+        /// <param name="x">Position in grid cells.</param>
+        /// <param name="z">Position in grid cells.</param>
+        public double WaterBelow(double x, double z)
+        {
+            int cx = Math.Clamp((int)Math.Floor(x), 0, size - 2);
+            int cz = Math.Clamp((int)Math.Floor(z), 0, size - 2);
+            double fx = Math.Clamp(x - cx, 0, 1);
+            double fz = Math.Clamp(z - cz, 0, 1);
+            int c = cz * size + cx;
+            double top = waters[c] + (waters[c + 1] - waters[c]) * fx;
+            double bottom = waters[c + size] + (waters[c + size + 1] - waters[c + size]) * fx;
+            return top + (bottom - top) * fz;
         }
 
         /// <summary>

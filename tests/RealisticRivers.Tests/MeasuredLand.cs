@@ -387,9 +387,9 @@ namespace RealisticRivers.Tests
                 return double.NaN;
             }
 
-            (double ground, _, double relief, double fjord) = world.ShapedWithFjords(x, z);
+            (double ground, _, _, double fjord, _, double aboveWater) = world.ShapedWithShores(x, z);
             double fitted = Fit(ground < -LandscapeWorld.FjordDepth && fjord > 0.25 ? ground : Math.Max(ground, 0));
-            return fitted - gullies.CutAt(x, z, ground, fitted, relief);
+            return fitted - gullies.CutAt(x, z, ground, fitted, aboveWater);
         }
 
         private bool[] Sea(double originX, double originZ, int step, int size)

@@ -92,7 +92,7 @@ How **own land**'s simulated heights are raised before they are fitted to the wo
 _Avoid_: exaggeration, vertical scale (that is the world height / 256 factor applied after it)
 
 **Gully**:
-A cut that runs down the flank of a high range on **own land**, with sharp spurs beside it (`Landscape/Gullies.cs`), added as columns are built, finer than the simulation's cells. The low places it leaves in a crest are saddles. Only with `GentleHeights`; without steps between them since 0.9.78 (`SeamlessGullies`).
+A cut that runs down the flank of a high range on **own land**, with sharp spurs beside it (`Landscape/Gullies.cs`), added as columns are built, finer than the simulation's cells. The low places it leaves in a crest are saddles. Only with `GentleHeights`; without steps between them since 0.9.78 (`SeamlessGullies`), and cut no deeper than the water they drain to since 0.9.79 (`GulliesEndAtWater`).
 _Avoid_: valley (those are simulated), crag, ravine (the game's own ravines are caves)
 
 ## Rivers

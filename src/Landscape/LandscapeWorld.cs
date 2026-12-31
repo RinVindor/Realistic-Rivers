@@ -322,15 +322,16 @@ namespace RealisticRivers.Landscape
         /// </summary>
         public (double Ground, double Lake, double Relief, double Fjord) ShapedWithFjords(double x, double z)
         {
-            (double ground, double lake, double relief, double fjord, _) = ShapedWithShores(x, z);
+            (double ground, double lake, double relief, double fjord, _, _) = ShapedWithShores(x, z);
             return (ground, lake, relief, fjord);
         }
 
         /// <summary>
         /// <see cref="ShapedWithFjords"/>, and the level of the lake whose shore may be near (with
-        /// <see cref="LevelShores"/>), in blocks above sea level, or negative infinity where there is none.
+        /// <see cref="LevelShores"/>), in blocks above sea level, or negative infinity where there is none, and the
+        /// ground's height above the water it drains to (see <see cref="ValleyNetwork.WaterBelow"/>).
         /// </summary>
-        public (double Ground, double Lake, double Relief, double Fjord, double Shore) ShapedWithShores(double x, double z)
+        public (double Ground, double Lake, double Relief, double Fjord, double Shore, double AboveWater) ShapedWithShores(double x, double z)
         {
             (x, z) = Warped(x, z);
             return BlendAll(x, z, TileCell, TileCore, TileBlend, TileAt, (gx, gz) => Ready(tiles, gx, gz), true);
@@ -727,9 +728,10 @@ namespace RealisticRivers.Landscape
             return BlendAll(x, z, WideCell, WideCore, WideBlend, WindowAt, (gx, gz) => Ready(windows, gx, gz), false).Ground;
         }
 
-        private (double Ground, double Lake, double Relief, double Fjord, double Shore) BlendAll(double x, double z, int cell, int core, int blend, Func<int, int, Grid> grid, Func<int, int, bool> ready, bool smooth)
+        private (double Ground, double Lake, double Relief, double Fjord, double Shore, double AboveWater) BlendAll(double x, double z, int cell, int core, int blend, Func<int, int, Grid> grid, Func<int, int, bool> ready, bool smooth)
         {
             double relief = 0;
+            double aboveWater = 0;
             double fjord = 0;
             double span = (double)cell * core;
             double half = cell * blend / 2.0;
@@ -811,11 +813,12 @@ namespace RealisticRivers.Landscape
                     }
 
                     relief += wx * wz * r;
+                    aboveWater += wx * wz * (smooth && Valleys ? Math.Max(0, h - g.Valleys.WaterBelow(lx, lz)) : ValleyNetwork.OpenRelief);
                     total += wx * wz;
                 }
             }
 
-            return (ground / total, lake / total, relief / total, fjord / total, shore / total);
+            return (ground / total, lake / total, relief / total, fjord / total, shore / total, aboveWater / total);
         }
 
         /// <summary>

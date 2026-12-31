@@ -51,6 +51,7 @@ namespace RealisticRivers.Terrain
         private readonly Rainfall landRain;
         private readonly GroundSlope calmFlats;
         private readonly Gullies gullies;
+        private readonly bool gulliesEndAtWater;
         private readonly System.Collections.Concurrent.ConcurrentDictionary<long, int> craterLevels = new System.Collections.Concurrent.ConcurrentDictionary<long, int>();
         private readonly System.Collections.Concurrent.ConcurrentDictionary<long, double> volcanoFloors = new System.Collections.Concurrent.ConcurrentDictionary<long, double>();
 
@@ -88,6 +89,7 @@ namespace RealisticRivers.Terrain
             Glaciers glaciers = options.Fjords ? new Glaciers(SeaLevelTemperature, Relief.Scale(mapSizeY, Gentle), options.TallLand, options.SpareLowland, options.GentleHeights) : null;
             Aridity aridity = options.AridForms ? new Aridity(SeaLevelClimate, bedrock, settings.Seed) : null;
             World = new LandscapeWorld(settings.Seed, settings.LandformScale, SeaMask, options, settings.PlateOceans, bedrock, glaciers, aridity, faces, options.CoastalRims && plateOceans != null ? LeftBySea : null);
+            gulliesEndAtWater = options.GulliesEndAtWater;
             if (Gentle && World.Valleys)
             {
                 gullies = new Gullies(settings.Seed, mapSizeY - Headroom - seaLevel, (x, z) => World.Shaped(x, z).Ground, Fit, options.BoldRanges, options.SeamlessGullies);
@@ -374,7 +376,7 @@ namespace RealisticRivers.Terrain
 
         private Built Build(int x, int z, double oceanBlocks, bool shores, bool craterLakes)
         {
-            (double ground, double lake, double relief, double fjordShare, double lakeNearby) = World.ShapedWithShores(x, z);
+            (double ground, double lake, double relief, double fjordShare, double lakeNearby, double aboveWater) = World.ShapedWithShores(x, z);
             bool fjord = ground < -LandscapeWorld.FjordDepth && fjordShare > FjordShare;
 
             // With coasts from the ocean map, the simulated sea floor (and the dip it leaves in the land beside it) is
@@ -382,7 +384,8 @@ namespace RealisticRivers.Terrain
             // keep their floor below sea level.
             double fitted = Fit(World.DryLand && !fjord ? Math.Max(ground, 0) : ground);
             double roughness = 0;
-            fitted -= gullies?.CutAt(x, z, ground, fitted, relief) ?? 0;
+            double above = gulliesEndAtWater ? aboveWater : relief;
+            fitted -= gullies?.CutAt(x, z, ground, fitted, above) ?? 0;
 
             // Wetlands lie on smooth ground, so their pools spread instead of filling single holes.
             Wetlands.Column wetland = default;
@@ -399,8 +402,8 @@ namespace RealisticRivers.Terrain
                 if (World.Valleys)
                 {
                     // Valley floors stay smooth; the roughness, and a little ridge detail, grow with height above the floor.
-                    share = Math.Min(share, relief / ReliefForFullDetail);
-                    double ridges = Math.Min(1, relief / (4 * ReliefForFullDetail)) * RidgeShare(x, z);
+                    share = Math.Min(share, above / ReliefForFullDetail);
+                    double ridges = Math.Min(1, above / (4 * ReliefForFullDetail)) * RidgeShare(x, z);
                     if (ridges > 0)
                     {
                         double ridge = 1 - Math.Abs(2 * ValueNoise.Sample(Seed + 613, x, z, 52) - 1);
@@ -593,12 +596,12 @@ namespace RealisticRivers.Terrain
         /// <inheritdoc/>
         (double Height, bool Wet) Karst.IKarstGround.Look(double x, double z)
         {
-            (double ground, double lake, double relief, double fjordShare) = World.ShapedWithFjords(x, z);
+            (double ground, double lake, double relief, double fjordShare, _, double aboveWater) = World.ShapedWithShores(x, z);
             bool wet = lake > ground + 0.01 || (ground < -LandscapeWorld.FjordDepth && fjordShare > FjordShare) || World.BasinAt(x, z) != Basins.Part.None;
             double ocean = plateOceans == null ? 0 : OceanDepthAt(x, z);
 
             double fitted = Fit(World.DryLand ? Math.Max(ground, 0) : ground);
-            return (fitted - (gullies?.CutAt(x, z, ground, fitted, relief) ?? 0) - ocean, wet);
+            return (fitted - (gullies?.CutAt(x, z, ground, fitted, gulliesEndAtWater ? aboveWater : relief) ?? 0) - ocean, wet);
         }
 
         /// <inheritdoc/>
