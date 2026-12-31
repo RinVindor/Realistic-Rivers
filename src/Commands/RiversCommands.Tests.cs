@@ -148,7 +148,7 @@ namespace RealisticRivers.Commands
                     return TextCommandResult.Success(profiler.Status());
                 case "start":
                     return profiler.Start()
-                        ? TextCommandResult.Success("The gameplay profiler is recording the server's ticks, chunk generation and every player's render frames. Play as usual, then '/realisticrivers profile stop'.")
+                        ? TextCommandResult.Success("The gameplay profiler is recording the server's ticks, chunk generation and every player's render frames. Play as usual, then '/rw profile stop'.")
                         : TextCommandResult.Success("The gameplay profiler is already recording. " + profiler.Status());
                 case "stop":
                     return profiler.Stop(out string path)

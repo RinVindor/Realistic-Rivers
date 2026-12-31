@@ -1012,7 +1012,7 @@ namespace RealisticRivers.Testing
             var culture = CultureInfo.InvariantCulture;
             int mapHeight = api.WorldManager.MapSizeY;
             OwnTerrainSystem own = api.ModLoader.GetModSystem<OwnTerrainSystem>();
-            lines.AppendLine(culture, $"World map {name}, made {DateTime.Now:yyyy-MM-dd HH:mm} local time by Realistic Rivers {api.ModLoader.GetMod(RealisticRiversSystem.ModId)?.Info?.Version}.");
+            lines.AppendLine(culture, $"World map {name}, made {DateTime.Now:yyyy-MM-dd HH:mm} local time by Realistic World {api.ModLoader.GetMod(RealisticRiversSystem.ModId)?.Info?.Version}.");
             lines.AppendLine(culture, $"Seed {VanillaSeed.WorldgenSeed(api)}; world {api.World.BlockAccessor.MapSizeX} x {api.World.BlockAccessor.MapSizeZ} blocks, height {mapHeight}, sea level {seaLevel}.");
             lines.AppendLine(own != null && own.Active ? "Terrain: the mod's own land." : $"Terrain: the game's own ({own?.InactiveReason ?? "own terrain system missing"}).");
             lines.AppendLine(culture, $"Area: x {originX} to {originX + side - 1}, z {originZ} to {originZ + side - 1} ({side} x {side} blocks) {(explored ? "covering every generated map region found from the spawn and the players" : $"around x {centreX}, z {centreZ}")}.");

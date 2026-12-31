@@ -135,6 +135,7 @@ namespace RealisticRivers.Landscape
         private readonly int pace;
         private readonly int widePace;
         private readonly Plates plates;
+        private readonly bool boldRanges;
         private readonly Continents continents;
         private readonly SeaMask seaMask;
         private readonly CoastalRims.SeaCut seaCut;
@@ -205,6 +206,7 @@ namespace RealisticRivers.Landscape
             RoundLakes = Lakes && options.RoundLakes;
             LevelShores = Lakes && options.LevelShores;
             Regional = options.Regional;
+            boldRanges = options.BoldRanges;
             plates = new Plates(seed, landformScale, options.Regional);
         }
 

@@ -4,7 +4,7 @@ using Xunit;
 
 namespace RealisticRivers.Tests
 {
-    /// <summary>The search behind <c>/realisticrivers goto</c> on hand-made ground.</summary>
+    /// <summary>The search behind <c>/rw goto</c> on hand-made ground.</summary>
     public class LandformSearchTests
     {
         private const int Size = 81;

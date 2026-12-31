@@ -25,7 +25,7 @@ namespace RealisticRivers.Tests
             string commands = Read("src", "Commands", "RiversCommands.cs");
             List<string> names = Regex.Matches(commands, "BeginSubCommand\\(\"(\\w+)\"\\)").Select(m => m.Groups[1].Value).ToList();
             Assert.NotEmpty(names);
-            Assert.Equal(string.Empty, string.Join(", ", names.Where(name => !readme.Contains("`/realisticrivers " + name))));
+            Assert.Equal(string.Empty, string.Join(", ", names.Where(name => !readme.Contains("`/rw " + name))));
         }
 
         [Fact]

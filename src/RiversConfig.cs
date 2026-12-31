@@ -94,21 +94,21 @@ namespace RealisticRivers
 
         /// <summary>
         /// For testing: new worlds start with river water tinted light magenta, so rivers are easy to spot in game and
-        /// on the world map. Each world keeps its own setting, switched with "/realisticrivers tint".
+        /// on the world map. Each world keeps its own setting, switched with "/rw tint".
         /// </summary>
         public bool DebugTintRivers { get; set; }
 
         /// <summary>Smallest drainage area, in km², drawn as a river on the detail map.</summary>
         public double MapMinRiverKm2 { get; set; } = 0.5;
 
-        /// <summary>Side length, in km, of the detail map drawn by "/realisticrivers map detail".</summary>
+        /// <summary>Side length, in km, of the detail map drawn by "/rw map detail".</summary>
         public int DetailMapSizeKm { get; set; } = 8;
 
         /// <summary>
         /// Records where time goes while playing, from the moment a world loads: the server's ticks, every world
         /// generation step and each player's render frames, with the slow ones broken down. Saved to
         /// RealisticRivers/profile in the game's data folder every few minutes and when the world closes. Also started and
-        /// stopped with "/realisticrivers profile". Not locked into the world.
+        /// stopped with "/rw profile". Not locked into the world.
         /// </summary>
         public bool ProfileGameplay { get; set; }
 

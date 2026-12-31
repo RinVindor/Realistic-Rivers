@@ -125,7 +125,7 @@ namespace RealisticRivers.Profiling
             watch = null;
             if (tellPlayer && path != null)
             {
-                capi.ShowChatMessage($"Realistic Rivers: frame profile saved to {path}");
+                capi.ShowChatMessage($"Realistic World: frame profile saved to {path}");
             }
         }
 
@@ -188,7 +188,7 @@ namespace RealisticRivers.Profiling
         {
             TickRecorder recorder = watch.Recorder;
             var report = new StringBuilder();
-            report.AppendLine($"Realistic Rivers {Mod.Info.Version} gameplay profile, client side. Game {GameVersion.ShortGameVersion}, {Environment.ProcessorCount} logical processors.");
+            report.AppendLine($"Realistic World {Mod.Info.Version} gameplay profile, client side. Game {GameVersion.ShortGameVersion}, {Environment.ProcessorCount} logical processors.");
             report.AppendLine($"Recording {name}, started {recorder.StartedAt:yyyy-MM-dd HH:mm:ss}, saved {DateTime.Now:HH:mm:ss}. Frames while the game was paused are left out.");
             report.AppendLine("A frame's breakdown starts with \"sleep\", the wait for the frame-rate cap, which is not lag; mouse clicks are handled between frames and show as time outside the game's sections.");
             report.AppendLine("The server's ticks and world generation are in the matching _server.txt (in this folder in single player).");
