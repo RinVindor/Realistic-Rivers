@@ -1,3 +1,4 @@
+using System;
 using RealisticRivers.Landscape;
 using Xunit;
 
@@ -61,6 +62,69 @@ namespace RealisticRivers.Tests
             }
 
             Assert.Equal(Relief.Fit(12, true, mapSizeY, seaLevel), Keen(12), 9);
+        }
+
+        [Fact]
+        public void GentleStretchIsSmoothAndCanBeUndone()
+        {
+            for (double h = -30; h <= 200; h += 0.5)
+            {
+                double s = Relief.Stretch(h, true);
+                Assert.Equal(h, Relief.Unstretch(s, true), 9);
+                double rise = Relief.Stretch(h + 0.5, true) - s;
+                Assert.InRange(rise, 0.5 - 1e-9, 0.5 * Relief.GentleSteepness + 1e-9);
+                Assert.InRange(rise - (s - Relief.Stretch(h - 0.5, true)), -1e-9, 0.05);
+            }
+        }
+
+        [Theory]
+        [InlineData(256, 110)]
+        [InlineData(384, 165)]
+        [InlineData(512, 220)]
+        [InlineData(1024, 440)]
+        public void GentleHeightsKeepPlainsLowAndLeaveRoomForSummits(int mapSizeY, int seaLevel)
+        {
+            double room = mapSizeY - Relief.GentleHeadroom - seaLevel;
+            double Keen(double height) => Relief.Fit(height, true, mapSizeY, seaLevel, true);
+            double Gentle(double height) => Relief.Fit(height, true, mapSizeY, seaLevel, true, true);
+
+            // Inland plains lie at about 25 to 30 simulated blocks: they come down by about a third.
+            Assert.True(Gentle(28) < 0.7 * Keen(28));
+
+            // Neighbouring summits differ more in height.
+            Assert.True(Gentle(85) - Gentle(70) > 1.5 * (Keen(85) - Keen(70)));
+
+            // Always rising, without a step or a kink (taller worlds climb more to each block), and never over the top.
+            double bend = 0.35 * Math.Max(1, room / 211);
+            for (double h = 0.5; h < 200; h += 0.5)
+            {
+                double rise = Gentle(h) - Gentle(h - 0.5);
+                Assert.True(rise > 0);
+                Assert.True(Gentle(h) < room);
+                Assert.InRange(Gentle(h + 0.5) - Gentle(h) - rise, -bend, bend);
+            }
+        }
+
+        [Fact]
+        public void TallerWorldsRaiseTheRangesAndNotThePlains()
+        {
+            double At(double height, int mapSizeY, int seaLevel) => Relief.Fit(height, true, mapSizeY, seaLevel, true, true);
+            Assert.Equal(At(28, 384, 165), At(28, 512, 220), 9);
+            Assert.True(At(100, 512, 220) > 1.3 * At(100, 384, 165));
+        }
+
+        [Fact]
+        public void WorldsLockedEarlierKeepTheirHeights()
+        {
+            var old = new RealisticRivers.Planner.WorldRiverSettings { Version = 72 };
+            RealisticRivers.Planner.WorldRiverSettings.Migrate(old);
+            Assert.False(old.GentleHeights);
+            Assert.True(old.PlateStrata);
+            LandOptions before = old.LandOptions(true, true, 1);
+            LandOptions now = new RealisticRivers.Planner.WorldRiverSettings().LandOptions(true, true, 1);
+            Assert.False(before.GentleHeights);
+            Assert.True(now.GentleHeights);
+            Assert.NotEqual(before.Signature(), now.Signature());
         }
 
         [Fact]

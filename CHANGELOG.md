@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.74
+- Mountain ranges look like mountains: steep flanks cut by gullies with sharp spurs between them, and narrow crests that rise and fall between peaks and saddles. High ground used to be pressed against the top of the world into smooth, broad, icy tables. Peaks may now stand up to 8 blocks under the top of the world instead of 16.
+- Taller worlds have taller mountains, not higher plains. Above a world height of 384 the added room goes to the ranges; plains and hills keep their height above the sea, so they are no colder.
+- Land far inland stands lower, so it is no longer much colder than its climate. Hills and mountains were made taller by raising all higher ground, plains far from the sea too, and the game's air cools by 1 °C every 6.4 blocks. Now ordinary inland ground keeps about its height and only the hills and ranges above it are raised.
+  - All of this needs a new world; worlds whose river settings were locked before 0.9.73 keep their land (`GentleHeights`, settings version 74, land cache letter q).
+
 ## 0.9.71
 - Black willows grow along rivers on game 1.23, where they stand in nature: at the water's edge and on the low ground floods reach, and in groups in swamps, in cool to warm climates (mean 1 to 23 °C). Game 1.22 has no willow and keeps the trees it has.
 - Riverside trees stand in order from the water, on 1.22 too. River birch and other birches grow right down to it, while oak and walnut, which stand floods less well, are commoner on the drier ground behind and above.

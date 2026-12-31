@@ -61,6 +61,7 @@ namespace RealisticRivers.Landscape
         private readonly Func<double, double, double> seaLevelTemperature;
         private readonly double verticalScale;
         private readonly bool stretched;
+        private readonly bool gentle;
         private readonly bool spareLowland;
         private readonly ConcurrentDictionary<long, float> lattice = new ConcurrentDictionary<long, float>();
 
@@ -78,8 +79,10 @@ namespace RealisticRivers.Landscape
         /// glaciers, which wear it down to a flat, drowned plain any distance from the sea. False gives the land of worlds
         /// made before 0.9.50.
         /// </param>
-        public Glaciers(Func<double, double, double> seaLevelTemperature, double verticalScale = 1, bool stretched = false, bool spareLowland = false)
+        /// <param name="gentle">With <paramref name="stretched"/>, the heights are stretched gently (see <see cref="Relief.Stretch"/>).</param>
+        public Glaciers(Func<double, double, double> seaLevelTemperature, double verticalScale = 1, bool stretched = false, bool spareLowland = false, bool gentle = false)
         {
+            this.gentle = gentle;
             this.spareLowland = spareLowland;
             this.stretched = stretched;
             this.seaLevelTemperature = seaLevelTemperature ?? throw new ArgumentNullException(nameof(seaLevelTemperature));
@@ -136,7 +139,7 @@ namespace RealisticRivers.Landscape
             double line = cold / LapseRate / verticalScale;
             if (stretched && line < NoIce)
             {
-                line = Relief.Unstretch(line);
+                line = Relief.Unstretch(line, gentle);
             }
 
             return (float)Math.Clamp(line, spareLowland ? SparedLowlandLine : LowestIceLine, NoIce);

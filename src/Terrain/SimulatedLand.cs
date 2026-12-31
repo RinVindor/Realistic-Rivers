@@ -50,6 +50,7 @@ namespace RealisticRivers.Terrain
         private readonly Continents plateOceans;
         private readonly Rainfall landRain;
         private readonly GroundSlope calmFlats;
+        private readonly Gullies gullies;
         private readonly System.Collections.Concurrent.ConcurrentDictionary<long, int> craterLevels = new System.Collections.Concurrent.ConcurrentDictionary<long, int>();
         private readonly System.Collections.Concurrent.ConcurrentDictionary<long, double> volcanoFloors = new System.Collections.Concurrent.ConcurrentDictionary<long, double>();
 
@@ -83,10 +84,15 @@ namespace RealisticRivers.Terrain
             var plates = new Plates(settings.Seed, settings.LandformScale, options.Regional);
             Bedrock bedrock = options.PlateRock ? new Bedrock(plates, settings.PlateOceans, settings.Seed, options.Regional) : null;
             RockLayers = options.PlateStrata && bedrock != null ? new RockLayers(settings.Seed, bedrock, settings.PlateOceans, verticalScale) : null;
-            Scarps faces = options.Scarps && bedrock != null ? new Scarps(settings.Seed, plates, settings.PlateOceans, bedrock) : null;
-            Glaciers glaciers = options.Fjords ? new Glaciers(SeaLevelTemperature, verticalScale, options.TallLand, options.SpareLowland) : null;
+            Scarps faces = options.Scarps && bedrock != null ? new Scarps(settings.Seed, plates, settings.PlateOceans, bedrock, options.TallLand && options.GentleHeights) : null;
+            Glaciers glaciers = options.Fjords ? new Glaciers(SeaLevelTemperature, Relief.Scale(mapSizeY, Gentle), options.TallLand, options.SpareLowland, options.GentleHeights) : null;
             Aridity aridity = options.AridForms ? new Aridity(SeaLevelClimate, bedrock, settings.Seed) : null;
             World = new LandscapeWorld(settings.Seed, settings.LandformScale, SeaMask, options, settings.PlateOceans, bedrock, glaciers, aridity, faces, options.CoastalRims && plateOceans != null ? LeftBySea : null);
+            if (Gentle && World.Valleys)
+            {
+                gullies = new Gullies(settings.Seed, mapSizeY - Headroom - seaLevel, (x, z) => World.Shaped(x, z).Ground, Fit);
+            }
+
             if (options.RidgelessFlats && World.Valleys)
             {
                 calmFlats = new GroundSlope((x, z) => Fit(Math.Max(World.At(x, z).Ground, 0)));
@@ -274,7 +280,7 @@ namespace RealisticRivers.Terrain
                 floor = seaLevel + 1 - oceanBlocks;
             }
 
-            return (int)Math.Clamp(Math.Round(floor), seaLevel * DeepestFloorShare, mapSizeY - Relief.Headroom);
+            return (int)Math.Clamp(Math.Round(floor), seaLevel * DeepestFloorShare, mapSizeY - Headroom);
         }
 
         /// <summary>
@@ -376,6 +382,7 @@ namespace RealisticRivers.Terrain
             // keep their floor below sea level.
             double fitted = Fit(World.DryLand && !fjord ? Math.Max(ground, 0) : ground);
             double roughness = 0;
+            fitted -= gullies?.CutAt(x, z, ground, fitted, relief) ?? 0;
 
             // Wetlands lie on smooth ground, so their pools spread instead of filling single holes.
             Wetlands.Column wetland = default;
@@ -510,7 +517,7 @@ namespace RealisticRivers.Terrain
                 }
             }
 
-            int groundY = (int)Math.Clamp(Math.Round(floor), seaLevel * DeepestFloorShare, mapSizeY - Relief.Headroom);
+            int groundY = (int)Math.Clamp(Math.Round(floor), seaLevel * DeepestFloorShare, mapSizeY - Headroom);
             int lakeTop = groundY;
             if (World.Lakes ? lake > ground && lake > 0 && !seaWater : lake > ground + 0.75 && ground > 0)
             {
@@ -586,11 +593,12 @@ namespace RealisticRivers.Terrain
         /// <inheritdoc/>
         (double Height, bool Wet) Karst.IKarstGround.Look(double x, double z)
         {
-            (double ground, double lake, _, double fjordShare) = World.ShapedWithFjords(x, z);
+            (double ground, double lake, double relief, double fjordShare) = World.ShapedWithFjords(x, z);
             bool wet = lake > ground + 0.01 || (ground < -LandscapeWorld.FjordDepth && fjordShare > FjordShare) || World.BasinAt(x, z) != Basins.Part.None;
             double ocean = plateOceans == null ? 0 : OceanDepthAt(x, z);
 
-            return (Fit(World.DryLand ? Math.Max(ground, 0) : ground) - ocean, wet);
+            double fitted = Fit(World.DryLand ? Math.Max(ground, 0) : ground);
+            return (fitted - (gullies?.CutAt(x, z, ground, fitted, relief) ?? 0) - ocean, wet);
         }
 
         /// <inheritdoc/>
@@ -721,7 +729,7 @@ namespace RealisticRivers.Terrain
         /// </summary>
         private double EaseUnderTop(double y)
         {
-            double room = mapSizeY - Relief.Headroom - seaLevel;
+            double room = mapSizeY - Headroom - seaLevel;
             double knee = VolcanoKneeShare * room;
             double h = y - seaLevel;
             if (h <= knee)
@@ -836,7 +844,7 @@ namespace RealisticRivers.Terrain
             // A volcano needs room under the top of the world: on high land it stands lower, and where even half of it
             // would not fit it is left out.
             double baseHeight = Fit(Math.Max(ground, 0)) - plateOceans.OceanValueAt(volcano.X, volcano.Z) * oceanBlocksPerUnit;
-            double room = VolcanoKneeShare * (mapSizeY - Relief.Headroom - seaLevel) - baseHeight;
+            double room = VolcanoKneeShare * (mapSizeY - Headroom - seaLevel) - baseHeight;
             if (!Landscape.Volcanoes.FitUnder(volcano, room))
             {
                 return false;
@@ -978,13 +986,19 @@ namespace RealisticRivers.Terrain
             return fitted > depth ? (float)(height * (fitted - depth) / fitted) : (float)(fitted - depth);
         }
 
+        /// <summary>Whether this world has the gentle heights (see <see cref="Relief.Fit"/>).</summary>
+        private bool Gentle => options.TallLand && options.GentleHeights;
+
+        /// <summary>Blocks kept free above the highest peak.</summary>
+        private int Headroom => Relief.HeadroomFor(Gentle);
+
         /// <summary>
         /// Simulated height above sea level in blocks to world blocks above sea level: stretched on worlds with taller
         /// land (see <see cref="Relief"/>), scaled to the world's height, peaks eased under the top.
         /// </summary>
         public double Fit(double height)
         {
-            return Relief.Fit(height, options.TallLand, mapSizeY, seaLevel, options.KeenPeaks);
+            return Relief.Fit(height, options.TallLand, mapSizeY, seaLevel, options.KeenPeaks, options.GentleHeights);
         }
 
         /// <summary>Share of the ridge detail the ground at a column carries, by its slope: all of it on worlds locked before <see cref="Planner.WorldRiverSettings.CalmFlats"/>.</summary>
@@ -1049,6 +1063,7 @@ namespace RealisticRivers.Terrain
         {
             noiseSets.Dispose();
             calmFlats?.Dispose();
+            gullies?.Dispose();
         }
     }
 }

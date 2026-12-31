@@ -13,9 +13,17 @@ made before it. Lengths are in blocks unless a line says otherwise.
 | Number | Value | What it does |
 | --- | --- | --- |
 | `DoublingHeight` | 25 | Height above sea level, in simulated blocks, at which ground is stretched to twice its height. |
+| `GentleFrom` | 10 | Height above sea level, in simulated blocks, up to which ground keeps its height with gentle heights: coasts, plains and most valley floors. |
+| `GentleFull` | 30 | Height above sea level, in simulated blocks, from which ground is stretched at the full `GentleSteepness` with gentle heights. |
+| `GentleSteepness` | 2.5 | Times steeper high ground is made with gentle heights; it stays the same however high the ground is. |
 | `Headroom` | 16 | Blocks kept free between the highest peak and the top of the world. |
 | `KneeShare` | 0.6 | Share of the room above sea level that land keeps its simulated height in; higher land is eased down to fit. |
 | `KeenKneeShare` | 0.5 | The same where peaks keep their shapes: easing starts lower, which leaves them room to differ in height. |
+| `GentleHeadroom` | 8 | Blocks kept free above the highest peak with gentle heights: enough to stand and build a little on a summit. |
+| `PlainsWorldHeight` | 384 | Height of world, in blocks, above which only ranges use the added room with gentle heights: plains and hills stand as high above the sea as in a world of this height, so they are no colder in a taller one. |
+| `RangeHeight` | 100 | Simulated height above sea level, in blocks, of a range's crest with gentle heights; great ranges' summits stand higher and are eased under the top. |
+| `RangeShare` | 0.95 | Share of the room above sea level that ground at `RangeHeight` reaches with gentle heights. |
+| `RangeTurn` | 14 | Simulated blocks over which the hills' steepness turns into the ranges' above `GentleFull`. |
 
 ### LandscapeWorld
 
@@ -259,6 +267,23 @@ made before it. Lengths are in blocks unless a line says otherwise.
 | `Spacing` | 16 | Distance between lattice points, in blocks; it divides the planning grid's cells, whose corners then need one point each. |
 | `Reach` | 24 | Distance on each side of a lattice point over which its slope is measured, in blocks. |
 | `Remembered` | 1024 | Lattice points each thread remembers; a power of two. |
+
+### Gullies
+
+| Number | Value | What it does |
+| --- | --- | --- |
+| `Spacing` | 260 | Distance between neighbouring large gullies, in blocks. |
+| `DepthShare` | 0.22 | Depth of the largest gullies, as a share of the room above sea level. |
+| `Sets` | 3 | Sets of gullies, each smaller than the one before it. |
+| `SetDepth` | 0.42 | Depth of each set as a share of the one before it. |
+| `SetSpacing` | 0.45 | Spacing of each set as a share of the one before it. |
+| `MostCut` | 0.6 | Share of its height above the valley floor that one set of gullies takes from ground near the floor: all sets together take less than the whole, so gullies end above the valley they run into. |
+| `CrestSlope` | 0.01 | Slope of the simulated land, as rise over run, up to which ground is crest or flat and has no gullies. |
+| `FlankSlope` | 0.06 | Slope from which gullies are cut to their full depth. |
+| `SaddleDepth` | 0.45 | Depth of the saddles in crests, as a share of the largest gullies' depth. |
+| `SaddleSpacing` | 170 | Distance over which crests rise and fall between peaks and saddles, in blocks. |
+| `Lattice` | 16 | Distance between the points whose heights give the land's slope, in blocks; the planning grid's cells are a multiple of it. |
+| `Remembered` | 16384 | Points each thread remembers; a power of two, enough for several rows of a planning grid, so its corners are read once. |
 
 ### Karst
 

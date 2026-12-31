@@ -22,3 +22,4 @@ River science and algorithms the mod's numbers and methods come from:
 - Doing, H. (1985). Coastal fore-dune zonation and succession in various parts of the world. *Vegetatio* 61, 65-75. Used for the belts of plants on sandy coasts.
 - Hesp, P. (2002). Foredunes and blowouts: initiation, geomorphology and dynamics. *Geomorphology* 48, 245-268. Used for dune grass standing thickest on the dunes it builds.
 - Leopold, L. B., Wolman, M. G. and Miller, J. P. (1964). *Fluvial Processes in Geomorphology*. W. H. Freeman. Used for floodplain widths of several channel widths on gentle reaches.
+- John, C. (2018). "Eroded Terrain Noise" (Shadertoy), and Tricard, T. et al. (2019). Procedural phasor noise. *ACM Transactions on Graphics* 38(4). The idea of waves whose crests run down the slope, used for the gullies in mountain flanks; the code is the mod's own.
