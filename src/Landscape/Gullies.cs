@@ -16,7 +16,7 @@ namespace RealisticRivers.Landscape
     /// writing on it, and phasor noise (Tricard et al. 2019, "Procedural Phasor Noise", ACM Transactions on Graphics 38(4));
     /// written anew here from the idea. Sizes are tuned for game heights on previews.
     /// </remarks>
-    public sealed class Gullies : IDisposable
+    public sealed class Gullies
     {
         /// <summary>Distance between neighbouring large gullies, in blocks.</summary>
         public const double Spacing = 260;
@@ -45,6 +45,9 @@ namespace RealisticRivers.Landscape
         /// <summary>Depth of the saddles in crests, as a share of the largest gullies' depth.</summary>
         private const double SaddleDepth = 0.45;
 
+        /// <summary>The same with <see cref="LandOptions.BoldRanges"/>, whose ranges have broader tops.</summary>
+        private const double BoldSaddleDepth = 0.8;
+
         /// <summary>Distance over which crests rise and fall between peaks and saddles, in blocks.</summary>
         private const double SaddleSpacing = 170;
 
@@ -60,18 +63,22 @@ namespace RealisticRivers.Landscape
         private readonly Func<double, double, double> ground;
         private readonly Func<double, double> fit;
         private readonly double foot;
+        private readonly double saddleDepth;
+        /// <summary>Not disposed by hand: a world map export may still read land while the server stops, and it is freed with this object.</summary>
         private readonly ThreadLocal<Memory> memories = new ThreadLocal<Memory>(() => new Memory());
 
         /// <param name="seed">World seed.</param>
         /// <param name="room">Blocks between the sea level and the highest peak there can be.</param>
         /// <param name="ground">Simulated ground height at a block position; must be safe to call from several threads.</param>
         /// <param name="fit">World blocks above sea level of a simulated height (see <see cref="Relief.Fit"/>).</param>
-        public Gullies(int seed, double room, Func<double, double, double> ground, Func<double, double> fit)
+        /// <param name="boldRanges">Whether the land has <see cref="LandOptions.BoldRanges"/>.</param>
+        public Gullies(int seed, double room, Func<double, double, double> ground, Func<double, double> fit, bool boldRanges = false)
         {
             this.seed = seed;
             this.room = room;
             this.ground = ground ?? throw new ArgumentNullException(nameof(ground));
             this.fit = fit ?? throw new ArgumentNullException(nameof(fit));
+            saddleDepth = boldRanges ? BoldSaddleDepth : SaddleDepth;
             foot = fit(Relief.GentleFull);
             steepness = (fit(Relief.RangeHeight) - foot) / (Relief.RangeHeight - Relief.GentleFull);
         }
@@ -101,7 +108,7 @@ namespace RealisticRivers.Landscape
             (double slopeX, double slopeZ) = SlopeAt(x, z);
             double steep = Math.Sqrt(slopeX * slopeX + slopeZ * slopeZ) + 1e-9;
             double flank = Ramp(steep, CrestSlope, FlankSlope);
-            double saddle = SaddleDepth * Ramp(ValueNoise.Sample(seed + 1901, x, z, SaddleSpacing), 0.3, 0.8);
+            double saddle = saddleDepth * Ramp(ValueNoise.Sample(seed + 1901, x, z, SaddleSpacing), 0.3, 0.8);
             double alongX = slopeX;
             double alongZ = slopeZ;
             double spacing = Spacing;
@@ -214,11 +221,6 @@ namespace RealisticRivers.Landscape
         {
             double t = Math.Clamp((value - from) / (full - from), 0, 1);
             return t * t * (3 - 2 * t);
-        }
-
-        public void Dispose()
-        {
-            memories.Dispose();
         }
 
         private sealed class Memory

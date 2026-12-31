@@ -11,10 +11,10 @@ namespace RealisticRivers.Tests
         public void LandIsKeptUnderTheNamesItAlwaysHad()
         {
             // As written by 0.9.65 for new worlds and for worlds locked in 0.9.31: another name would build all their land again.
-            var world = new WorldRiverSettings { RegionalLand = false, CoastalRims = false, LevelShores = false, GentleHeights = false };
+            var world = new WorldRiverSettings { RegionalLand = false, CoastalRims = false, LevelShores = false, GentleHeights = false, BoldRanges = false };
             Assert.Equal("6dcrgtslebmafhioupw6", world.LandOptions(true, true, 1).Signature());
-            Assert.Equal("6dcrgtslebmafhioupjw6", new WorldRiverSettings { CoastalRims = false, LevelShores = false, GentleHeights = false }.LandOptions(true, true, 1).Signature());
-            Assert.Equal("6dcrgtslebmafhioupjvw6", new WorldRiverSettings { LevelShores = false, GentleHeights = false }.LandOptions(true, true, 1).Signature());
+            Assert.Equal("6dcrgtslebmafhioupjw6", new WorldRiverSettings { CoastalRims = false, LevelShores = false, GentleHeights = false, BoldRanges = false }.LandOptions(true, true, 1).Signature());
+            Assert.Equal("6dcrgtslebmafhioupjvw6", new WorldRiverSettings { LevelShores = false, GentleHeights = false, BoldRanges = false }.LandOptions(true, true, 1).Signature());
             var locked = new WorldRiverSettings { Version = 72 };
             WorldRiverSettings.Migrate(locked);
             Assert.Equal("6dcrgtslebmafhioupjvkw6", locked.LandOptions(true, true, 1).Signature());

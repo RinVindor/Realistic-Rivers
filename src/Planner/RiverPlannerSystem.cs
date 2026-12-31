@@ -451,7 +451,7 @@ namespace RealisticRivers.Planner
                 return;
             }
 
-            Settings.LandRain = new Rainfall(plates, Settings.PlateOceans, Settings.Seed, Settings.Landcover, Settings.RainMul);
+            Settings.LandRain = new Rainfall(plates, Settings.PlateOceans, Settings.Seed, Settings.Landcover, Settings.RainMul, World.TallLand && World.GentleHeights && World.BoldRanges);
             maps.climateGen = new LandRainLayer(Settings.Seed + 1, maps.climateGen, Settings.LandRain);
         }
 

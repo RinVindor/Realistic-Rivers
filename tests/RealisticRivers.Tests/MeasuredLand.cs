@@ -50,7 +50,7 @@ namespace RealisticRivers.Tests
             this.seed = seed;
             var plates = new Plates(seed, 1, true);
             continents = new Continents(plates, seed, Landcover, 1, null, true, true);
-            rainfall = new Rainfall(plates, continents, seed, Landcover);
+            rainfall = new Rainfall(plates, continents, seed, Landcover, 1, true);
             var bedrock = new Bedrock(plates, continents, seed, true);
             var glaciers = new Glaciers((x, z) => temperature, WorldHeight / 256.0, true, true, true);
             var aridity = new Aridity((x, z) => (rainfall.RainAt(x, z), temperature), bedrock, seed);
@@ -59,7 +59,7 @@ namespace RealisticRivers.Tests
             {
                 Store = grids,
             };
-            gullies = new Gullies(seed, WorldHeight - Relief.GentleHeadroom - SeaLevel, (x, z) => world.Shaped(x, z).Ground, Fit);
+            gullies = new Gullies(seed, WorldHeight - Relief.GentleHeadroom - SeaLevel, (x, z) => world.Shaped(x, z).Ground, Fit, true);
         }
 
         /// <summary>Points on land, share of them carved below sea level, and the spread of heights and slopes.</summary>

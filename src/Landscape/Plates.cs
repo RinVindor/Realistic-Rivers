@@ -36,6 +36,12 @@ namespace RealisticRivers.Landscape
         /// <summary>Highest relative uplift rate, reached where belts meet. Not in a source.</summary>
         public const double MaxRate = 1.4;
 
+        /// <summary>Uplift rate of the belt between two plates that push together fast, with bold ranges (see <see cref="BoldRatesAt"/>).</summary>
+        public const double BoldBelt = 1.25;
+
+        /// <summary>Closing speed at which such a belt rises at about two thirds of that rate; plates close at up to about 2.</summary>
+        public const double BoldClosing = 0.5;
+
         private readonly int seed;
         private readonly double spacing;
         private readonly double beltWidth;
@@ -64,6 +70,33 @@ namespace RealisticRivers.Landscape
         /// </summary>
         public double UpliftAt(double x, double z)
         {
+            (double interior, double belts) = RatesAt(x, z, false);
+
+            // Belts that add up where plates meet level off instead of growing without limit.
+            return MaxRate * Math.Tanh(Math.Max(0, interior + belts) / MaxRate);
+        }
+
+        /// <summary>
+        /// The two parts of the uplift rate with bold ranges: the plates' own slow rise, and the belts between plates
+        /// (negative in rifts). Any two plates that push together at more than a crawl then build a full range; at the
+        /// plain rate only the few that meet head on do, and most boundaries leave no more than a swell. Together they
+        /// stay under <see cref="MaxRate"/>.
+        /// </summary>
+        public (double Interior, double Belts) BoldRatesAt(double x, double z)
+        {
+            (double interior, double belts) = RatesAt(x, z, true);
+            double room = MaxRate - interior;
+            return (interior, belts <= 0 ? belts : room * Math.Tanh(belts / room));
+        }
+
+        /// <summary>Rate of a belt where two plates push together at a speed, with bold ranges.</summary>
+        private static double BoldRate(double closing)
+        {
+            return BoldBelt * (1 - Math.Exp(-closing / BoldClosing));
+        }
+
+        private (double Interior, double Belts) RatesAt(double x, double z, bool bold)
+        {
             Span<double> distances = stackalloc double[Neighbours];
             Around(x, z, distances, out int cellX, out int cellZ, out double best);
 
@@ -90,6 +123,8 @@ namespace RealisticRivers.Landscape
             }
 
             rate /= weights;
+            // Without bold ranges both parts are summed in one go, to the last bit as in worlds made before.
+            double belts = bold ? 0 : rate;
             for (int i = 0; i < 25; i++)
             {
                 if (distances[i] - best > 6 * reach)
@@ -121,12 +156,11 @@ namespace RealisticRivers.Landscape
                     double closing = ((vax - vbx) * nx + (vaz - vbz) * nz) / length;
                     double toBoundary = Math.Abs(distances[j] - distances[i]) / 2;
                     double belt = Math.Exp(-(toBoundary / beltWidth) * (toBoundary / beltWidth)) * Math.Exp(-pairNear / reach);
-                    rate += (closing > 0 ? 0.65 * closing : 0.4 * closing) * belt;
+                    belts += (closing > 0 ? bold ? BoldRate(closing) : 0.65 * closing : 0.4 * closing) * belt;
                 }
             }
 
-            // Belts that add up where plates meet level off instead of growing without limit.
-            return MaxRate * Math.Tanh(Math.Max(0, rate) / MaxRate);
+            return (bold ? rate : 0, belts);
         }
 
         /// <summary>Plate cells looked at around a position: the 5 by 5 block of cells around the one it falls in.</summary>

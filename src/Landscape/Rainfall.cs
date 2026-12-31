@@ -108,6 +108,7 @@ namespace RealisticRivers.Landscape
         private readonly Continents continents;
         private readonly int seed;
         private readonly double rainScale;
+        private readonly bool boldRanges;
         private readonly double inlandMoisture;
         private readonly (double X, double Z)[] winds;
         private readonly double seaStep;
@@ -125,12 +126,14 @@ namespace RealisticRivers.Landscape
         /// <param name="seed">World seed: sets the prevailing wind.</param>
         /// <param name="landcover">Share of the world that is land, 0 to 1 (the game's landcover world setting).</param>
         /// <param name="rainScale">The game's precipitation world setting, 1 by default.</param>
-        public Rainfall(Plates plates, Continents continents, int seed, double landcover, double rainScale = 1)
+        /// <param name="boldRanges">Whether ranges stand inland too (see <see cref="LandOptions.BoldRanges"/>).</param>
+        public Rainfall(Plates plates, Continents continents, int seed, double landcover, double rainScale = 1, bool boldRanges = false)
         {
             this.plates = plates ?? throw new ArgumentNullException(nameof(plates));
             this.continents = continents ?? throw new ArgumentNullException(nameof(continents));
             this.seed = seed;
             this.rainScale = Math.Max(0, rainScale);
+            this.boldRanges = boldRanges;
             buildGround = BuildGround;
             buildRain = BuildRain;
             double dryWorld = Math.Clamp((landcover - PlentyOfSea) / (1 - PlentyOfSea), 0, 1);
@@ -252,6 +255,13 @@ namespace RealisticRivers.Landscape
 
             // Inland the ranges rise more slowly but also wear down less, so they stand lower than on the coast by about the
             // square root of that share (measured on simulated land). Air crosses lowland without being lifted much.
+            if (land > 0 && boldRanges)
+            {
+                (double interior, double belts) = plates.BoldRatesAt(x, z);
+                double rise = interior * Math.Sqrt(continents.UpliftShareAt(x, z)) + belts * Math.Sqrt(continents.RangeShareAt(x, z));
+                return new Ground((float)(land * Math.Max(0, rise - LowlandUplift) / (1 - LowlandUplift)), (float)land);
+            }
+
             double range = land <= 0 ? 0 : Math.Max(0, plates.UpliftAt(x, z) - LowlandUplift) / (1 - LowlandUplift);
             double height = range <= 0 ? 0 : land * range * Math.Sqrt(continents.UpliftShareAt(x, z));
             return new Ground((float)height, (float)land);

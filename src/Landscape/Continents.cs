@@ -49,6 +49,9 @@ namespace RealisticRivers.Landscape
         /// <summary>Share of the plates' uplift rate that the land keeps deep inside a continent (see <see cref="UpliftAt"/>).</summary>
         public const double InteriorUpliftShare = 0.3;
 
+        /// <summary>The same share for the ranges where plates push together, with bold ranges (see <see cref="RangeShareAt"/>).</summary>
+        public const double InlandRangeShare = 0.85;
+
         /// <summary>Distance from the open sea, in blocks, from which the land rises more slowly.</summary>
         public const double InlandFrom = 3000;
 
@@ -253,6 +256,20 @@ namespace RealisticRivers.Landscape
         public double UpliftShareAt(double x, double z)
         {
             return 1 - (1 - InteriorUpliftShare) * InteriorAt(x, z);
+        }
+
+        /// <summary>
+        /// Share of their rate at which the belts between plates rise with bold ranges (see <see cref="Plates.BoldRatesAt"/>):
+        /// nearly all of it deep inside a continent too, while the plains between them rise slowly. A belt is a few
+        /// kilometres wide, so water soon runs off it onto the low plains beside it and can cut it into valleys.
+        /// </summary>
+        /// <remarks>
+        /// The highest ranges on Earth stand inside a continent, where two collided (e.g. Kearey, Klepeis and Vine,
+        /// "Global Tectonics", 3rd ed., 2009); the number is tuned on previews.
+        /// </remarks>
+        public double RangeShareAt(double x, double z)
+        {
+            return 1 - (1 - InlandRangeShare) * InteriorAt(x, z);
         }
 
         /// <summary>
