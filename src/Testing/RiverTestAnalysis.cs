@@ -198,7 +198,7 @@ namespace RealisticRivers.Testing
             }
 
             var summary = new StringBuilder();
-            summary.AppendLine($"Realistic Rivers test run around x {centreX}, z {centreZ}: {generated} of {side * side} columns generated.");
+            summary.AppendLine($"Realistic World test run around x {centreX}, z {centreZ}: {generated} of {side * side} columns generated.");
             summary.AppendLine(channelColumns > 0
                 ? $"Planned channel on land: {channelColumns} columns, {100.0 * channelWithWater / channelColumns:0.#}% hold water at the planned level ({channelCovered} of them under trees, plants or snow), {channelWrongLevel} hold water at another level, {channelColumns - channelWithWater - channelWrongLevel} are dry.{levelSpots}"
                 : "Planned channel on land: none in this area.");

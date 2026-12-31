@@ -203,7 +203,7 @@ namespace RealisticRivers.Testing
             var summary = new StringBuilder();
             double total = lines.Sum(line => line.Seconds);
             double mine = lines.Where(line => line.Mine).Sum(line => line.Seconds);
-            summary.AppendLine($"World generation steps: {total:0.0} s in all, summed over every thread; Realistic Rivers' own steps {mine:0.0} s of it ({100 * mine / Math.Max(total, 1e-9):0}%).");
+            summary.AppendLine($"World generation steps: {total:0.0} s in all, summed over every thread; Realistic World's own steps {mine:0.0} s of it ({100 * mine / Math.Max(total, 1e-9):0}%).");
             foreach ((string name, double seconds, long calls, _, StepTotals now, StepTotals before) in lines.OrderByDescending(line => line.Seconds))
             {
                 summary.AppendLine(Line(name, seconds, calls, now, before, since != null));

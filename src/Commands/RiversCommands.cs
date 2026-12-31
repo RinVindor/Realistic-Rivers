@@ -13,7 +13,7 @@ using Vintagestory.API.Server;
 
 namespace RealisticRivers.Commands
 {
-    /// <summary>Admin and test commands under /realisticrivers.</summary>
+    /// <summary>Admin and test commands under /rw.</summary>
     public sealed partial class RiversCommands
     {
         /// <summary>Subcommand that switches the river water debug tint.</summary>
@@ -22,7 +22,7 @@ namespace RealisticRivers.Commands
         /// <summary>Subcommand that starts, stops and saves the gameplay profiler.</summary>
         private const string ProfileCommand = "profile";
 
-        public const string RootCommand = "realisticrivers";
+        public const string RootCommand = "rw";
         public const string DataFolder = "RealisticRivers";
         private const int DetailCellSize = 32;
         private readonly RiverPlannerSystem planner;
@@ -38,7 +38,7 @@ namespace RealisticRivers.Commands
         {
             CommandArgumentParsers parsers = api.ChatCommands.Parsers;
             api.ChatCommands.Create(RootCommand)
-                .WithDescription("Realistic Rivers planner tools")
+                .WithDescription("Realistic World tools")
                 .RequiresPrivilege(Privilege.controlserver)
                 .BeginSubCommand("status")
                     .WithDescription("Shows whether the river planner is running, this world's river settings and planned tiles")
@@ -82,7 +82,7 @@ namespace RealisticRivers.Commands
                     .HandleWith(OnMouth)
                 .EndSubCommand()
                 .BeginSubCommand("goto")
-                    .WithDescription("Teleports you to the nearest mountain summit, plateau, valley floor or fjord shore around you, or (on worlds with coasts shaped by waves) the nearest beach, sea cliff, barrier island, lagoon or estuary, or the shore of the nearest lake above sea level, or (on worlds with volcanoes) the nearest volcano, caldera or cinder cone field, or (on worlds with glacial landforms) the nearest cirque, hanging valley, moraine, drumlin or esker, or (on worlds with them) the nearest mesa, butte, canyon, dune, playa, salt lake, fault scarp, cuesta or escarpment, or (on worlds with limestone country) the nearest sinkhole, limestone tower, swallow hole or spring, or (on worlds whose rain follows the land) the nearest wet coast or rain shadow, or (on worlds with river landforms) the nearest gorge, waterfall, braided reach or oxbow lake, or (on worlds with wetlands) the nearest swamp, marsh, fen, bog, salt marsh or mangrove, or the nearest coastal dunes or a wooded riverside in dry country, or (on worlds whose rock comes from the plates) the nearest core of a range, folded belt, rift basin, bare shield or volcanic arc, searching out to this many km (the land there is built first, a few seconds for each new 16 km tile)")
+                    .WithDescription("Teleports you to the nearest mountain summit, plateau, valley floor or fjord shore around you, the edge of the nearest ocean, or (on worlds with coasts shaped by waves) the nearest beach, sea cliff, barrier island, lagoon or estuary, or the shore of the nearest lake above sea level, or (on worlds with volcanoes) the nearest volcano, caldera or cinder cone field, or (on worlds with glacial landforms) the nearest cirque, hanging valley, moraine, drumlin or esker, or (on worlds with them) the nearest mesa, butte, canyon, dune, playa, salt lake, fault scarp, cuesta or escarpment, or (on worlds with limestone country) the nearest sinkhole, limestone tower, swallow hole or spring, or (on worlds whose rain follows the land) the nearest wet coast or rain shadow, or (on worlds with river landforms) the nearest gorge, waterfall, braided reach or oxbow lake, or (on worlds with wetlands) the nearest swamp, marsh, fen, bog, salt marsh or mangrove, or the nearest coastal dunes or a wooded riverside in dry country, or (on worlds whose rock comes from the plates) the nearest core of a range, folded belt, rift basin, bare shield or volcanic arc, searching out to this many km (the land there is built first, a few seconds for each new 16 km tile)")
                     .RequiresPlayer()
                     .WithArgs(parsers.WordRange("kind", GotoKinds), parsers.OptionalInt("radiusKm", 4))
                     .HandleWith(OnGoto)
@@ -451,6 +451,15 @@ namespace RealisticRivers.Commands
         /// <summary>Runs a search from the world's spawn in the background, then teleports the calling player to the spot it found.</summary>
         private TextCommandResult TeleportFromSpawn(TextCommandCallingArgs args, string started, System.Func<ShoreFinder, int, int, (ShoreFinder.Spot? Spot, string Message)> search)
         {
+            Vintagestory.API.Common.Entities.EntityPos spawn = api.World.DefaultSpawnPosition;
+            int x = spawn != null ? (int)spawn.X : api.WorldManager.MapSizeX / 2;
+            int z = spawn != null ? (int)spawn.Z : api.WorldManager.MapSizeZ / 2;
+            return TeleportFrom(args, x, z, started, search);
+        }
+
+        /// <summary>Runs a search from a start point in the background, then teleports the calling player to the spot it found.</summary>
+        private TextCommandResult TeleportFrom(TextCommandCallingArgs args, int x, int z, string started, System.Func<ShoreFinder, int, int, (ShoreFinder.Spot? Spot, string Message)> search)
+        {
             planner.TryStart();
             if (planner.UnavailableReason != null)
             {
@@ -464,9 +473,6 @@ namespace RealisticRivers.Commands
             }
 
             int groupId = args.Caller.FromChatGroupId;
-            Vintagestory.API.Common.Entities.EntityPos spawn = api.World.DefaultSpawnPosition;
-            int x = spawn != null ? (int)spawn.X : planner.Settings.MapSizeX / 2;
-            int z = spawn != null ? (int)spawn.Z : planner.Settings.MapSizeZ / 2;
             Vec3d target = null;
             planner.RunInBackground(() =>
             {

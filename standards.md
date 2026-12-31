@@ -1,6 +1,6 @@
 # Code standards
 
-Standards · version 2026-12-10.1 (generic) · applies to Realistic Rivers
+Standards · version 2026-12-10.1 (generic) · applies to Realistic World
 
 ## Building it is not enough
 

@@ -6,7 +6,7 @@ using Vintagestory.API.Server;
 
 namespace RealisticRivers
 {
-    /// <summary>Entry point of Realistic Rivers: sets up Harmony and the per-side systems.</summary>
+    /// <summary>Entry point of Realistic World: sets up Harmony and the per-side systems.</summary>
     public class RealisticRiversSystem : ModSystem
     {
         public const string ModId = "realisticrivers";

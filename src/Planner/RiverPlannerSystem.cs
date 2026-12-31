@@ -284,14 +284,14 @@ namespace RealisticRivers.Planner
             switch (state)
             {
                 case WorldSettingsStore.State.Newer:
-                    return $"it was last played with a newer version of Realistic Rivers (world settings version {stored.Version}; this version knows up to {WorldRiverSettings.CurrentVersion}). Install that version or a later one";
+                    return $"it was last played with a newer version of Realistic World (world settings version {stored.Version}; this version knows up to {WorldRiverSettings.CurrentVersion}). Install that version or a later one";
                 case WorldSettingsStore.State.Unreadable:
                     return "its stored river settings are damaged. Restore a backup of the world";
             }
 
             if (stored != null && stored.OwnTerrain && OwnTerrainSystem.TerrainStepIndex(sapi, out _) < 0)
             {
-                return "its land is made by Realistic Rivers in place of the game's terrain generator, which was not found. Another mod probably replaces it; remove that mod";
+                return "its land is made by Realistic World in place of the game's terrain generator, which was not found. Another mod probably replaces it; remove that mod";
             }
 
             return null;

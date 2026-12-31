@@ -150,7 +150,7 @@ namespace RealisticRivers.Profiling
         {
             if (watch == null)
             {
-                return "The gameplay profiler is not recording. '/realisticrivers profile start' starts it; the ProfileGameplay setting starts it with every world.";
+                return "The gameplay profiler is not recording. '/rw profile start' starts it; the ProfileGameplay setting starts it with every world.";
             }
 
             TickRecorder recorder = watch.Recorder;
@@ -256,7 +256,7 @@ namespace RealisticRivers.Profiling
             TickRecorder recorder = watch.Recorder;
             RiverPlannerSystem planner = sapi.ModLoader.GetModSystem<RiverPlannerSystem>();
             var report = new StringBuilder();
-            report.AppendLine($"Realistic Rivers {Mod.Info.Version} gameplay profile, server side. Game {GameVersion.ShortGameVersion}, {Environment.ProcessorCount} logical processors.");
+            report.AppendLine($"Realistic World {Mod.Info.Version} gameplay profile, server side. Game {GameVersion.ShortGameVersion}, {Environment.ProcessorCount} logical processors.");
             report.AppendLine($"Recording {name}, started {recorder.StartedAt:yyyy-MM-dd HH:mm:ss}, saved {DateTime.Now:HH:mm:ss}. World seed {Vanilla.VanillaSeed.WorldgenSeed(sapi)}; river settings: {planner?.World?.ToString() ?? "planner off"}.");
             report.AppendLine("Each player's render frames are in the matching _client.txt in the same folder (on that player's computer).");
             report.AppendLine();

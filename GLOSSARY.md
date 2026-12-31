@@ -1,4 +1,4 @@
-# Realistic Rivers
+# Realistic World
 
 The words this mod uses for the land it plans on, the rivers it plans, and what it builds into each chunk.
 

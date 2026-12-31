@@ -77,7 +77,7 @@ namespace RealisticRivers.Compat
             logger = log;
             var patcher = new Harmony(HarmonyId);
             patcher.Patch(onOpened, prefix: new HarmonyMethod(typeof(FarseerTableFix), nameof(OnOpenedPrefix)));
-            log.Notification("[realisticrivers] Farseer was made for game 1.22 and would not create its region table on this game version; Realistic Rivers creates it for Farseer.");
+            log.Notification("[realisticrivers] Farseer was made for game 1.22 and would not create its region table on this game version; Realistic World creates it for Farseer.");
             return patcher;
         }
 

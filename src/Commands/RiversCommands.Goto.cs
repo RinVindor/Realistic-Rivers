@@ -87,7 +87,13 @@ namespace RealisticRivers.Commands
         };
 
         /// <summary>Kinds of place <c>goto</c> takes you to (declared after the shore kinds it lists, which must exist first).</summary>
-        private static readonly string[] GotoKinds = LandformSearch.Names.Concat(ShoreKinds.Keys).Append("lake").Concat(VolcanoKinds).Concat(GlacialKinds.Keys).Concat(AridKinds).Concat(ScarpKinds.Keys).Concat(KarstKinds).Concat(RainKinds).Concat(RiverFormKinds.Keys).Concat(WetlandKinds.Keys).Concat(RockKinds.Keys).Append(RiversideKind).ToArray();
+        private static readonly string[] GotoKinds = LandformSearch.Names.Concat(ShoreKinds.Keys).Append("lake").Concat(VolcanoKinds).Concat(GlacialKinds.Keys).Concat(AridKinds).Concat(ScarpKinds.Keys).Concat(KarstKinds).Concat(RainKinds).Concat(RiverFormKinds.Keys).Concat(WetlandKinds.Keys).Concat(RockKinds.Keys).Append(RiversideKind).Append(OceanKind).ToArray();
+
+        /// <summary>The <c>goto</c> name of the edge of the sea.</summary>
+        private const string OceanKind = "ocean";
+
+        /// <summary>How far <c>goto ocean</c> looks, in km, when no radius is given: the search is quick and the sea can be far.</summary>
+        private const int OceanKm = 200;
 
         /// <summary>The <c>goto</c> name of a river with woodland along it in dry country.</summary>
         private const string RiversideKind = "riverside";
@@ -126,6 +132,20 @@ namespace RealisticRivers.Commands
             return tiles;
         }
 
+        /// <summary>Takes the player to dry land at the edge of the sea nearest to them, on either kind of land.</summary>
+        private TextCommandResult GotoOcean(TextCommandCallingArgs args)
+        {
+            int maxKm = args.Parsers[1].IsMissing ? OceanKm : Math.Clamp((int)args[1], 1, 1000);
+            BlockPos pos = args.Caller.Pos.AsBlockPos;
+            return TeleportFrom(args, pos.X, pos.Z, "Searching for the nearest ocean.", (finder, x, z) =>
+            {
+                ShoreFinder.Spot? spot = finder.NearestCoast(x, z, maxKm * 1000);
+                return spot == null
+                    ? (null, $"No ocean within {maxKm} km of you.")
+                    : (spot, $"Teleporting {spot.Value.Distance / 1000:0.#} km to the edge of the ocean, at x {spot.Value.X}, z {spot.Value.Z}. If the land there is not generated yet it is made as it loads.");
+            });
+        }
+
         private TextCommandResult OnGoto(TextCommandCallingArgs args)
         {
             string kindName = (string)args[0];
@@ -144,6 +164,11 @@ namespace RealisticRivers.Commands
             if (ShoreKinds.TryGetValue(kindName, out RealisticRivers.Landscape.Shores.Feature shoreKind))
             {
                 return GotoShore(args, player, kindName, shoreKind);
+            }
+
+            if (kindName == OceanKind)
+            {
+                return GotoOcean(args);
             }
 
             if (kindName == RiversideKind)

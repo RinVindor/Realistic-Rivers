@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.76
+- The mod is now called Realistic World, as it shapes far more than rivers. Existing worlds and settings carry on as they are: the mod id (`realisticrivers`), the zip's file name, `ModConfig/realisticrivers.json` and the `VintagestoryData/RealisticRivers` folder keep their names.
+- Every command starts with `/rw` instead of `/realisticrivers`, for example `/rw worldmap` or `/rw goto mountain`. The words after it are the same, and the old command is gone.
+- New: `/rw goto ocean` takes you to the edge of the sea nearest to you.
+
 ## 0.9.74
 - Mountain ranges look like mountains: steep flanks cut by gullies with sharp spurs between them, and narrow crests that rise and fall between peaks and saddles. High ground used to be pressed against the top of the world into smooth, broad, icy tables. Peaks may now stand up to 8 blocks under the top of the world instead of 16.
 - Taller worlds have taller mountains, not higher plains. Above a world height of 384 the added room goes to the ranges; plains and hills keep their height above the sea, so they are no colder.

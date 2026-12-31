@@ -54,7 +54,7 @@
   </ItemGroup>
 
   <!-- After a Release build, zip the mod as realisticrivers_<version>.zip (version from modinfo.json)
-       and put it in the game's Mods folder, removing any older Realistic Rivers zips there first. -->
+       and put it in the game's Mods folder, removing any older Realistic World zips there first. -->
   <Target Name="PackageMod" AfterTargets="Build" Condition="'$(Configuration)' == 'Release'">
     <PropertyGroup>
       <PackDir>$(ProjectDir)bin\package\</PackDir>

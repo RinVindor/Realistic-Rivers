@@ -54,7 +54,7 @@ namespace RealisticRivers.Gen
             api.Logger.Error("[realisticrivers] {0}: chunk column {1}, {2} (block {3}, {4}) and perhaps others within {5} blocks. {6}", what, chunkX, chunkZ, chunkX * ChunkSize, chunkZ * ChunkSize, AreaChunks * ChunkSize, detail);
             if (Interlocked.Exchange(ref told, 1) == 0)
             {
-                string message = $"[Realistic Rivers] Some land near block {chunkX * ChunkSize}, {chunkZ * ChunkSize} could not be made as planned. The server log (server-main.log) lists the places.";
+                string message = $"[Realistic World] Some land near block {chunkX * ChunkSize}, {chunkZ * ChunkSize} could not be made as planned. The server log (server-main.log) lists the places.";
                 api.Event.EnqueueMainThreadTask(() => api.BroadcastMessageToAllGroups(message, EnumChatType.Notification), "realisticrivers-failures");
             }
         }
