@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.9.77
+- Closing the game while new land is being made no longer leaves chunks without rivers. When planning the rivers of a new area took more than 10 seconds at that moment, the game saved the chunk being made as it was: without its rivers, with only a rough shape, or as a flat square at sea level, for good. Now such a chunk is left out of the save and made properly the next time the world is played. Chunks already saved that way stay as they are.
+
 ## 0.9.76
 - The mod is now called Realistic World, as it shapes far more than rivers. Existing worlds and settings carry on as they are: the mod id (`realisticrivers`), the zip's file name, `ModConfig/realisticrivers.json` and the `VintagestoryData/RealisticRivers` folder keep their names.
 - Every command starts with `/rw` instead of `/realisticrivers`, for example `/rw worldmap` or `/rw goto mountain`. The words after it are the same, and the old command is gone.

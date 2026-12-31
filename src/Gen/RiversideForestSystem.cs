@@ -111,7 +111,7 @@ namespace RealisticRivers.Gen
         }
 
         /// <summary>The river plan of a chunk's tile where riversides are grown, or null.</summary>
-        private RiverTile TileFor(IChunkColumnGenerateRequest request)
+        private RiverTile TileFor(IChunkColumnGenerateRequest request, bool terrainPass)
         {
             TileCache tiles = planner?.Tiles;
             if (tiles == null || !tiles.World.RiversideForest || !tiles.World.CarveRivers || !TerraGenConfig.GenerateVegetation)
@@ -125,7 +125,9 @@ namespace RealisticRivers.Gen
             }
             catch (Exception e)
             {
-                if (Interlocked.Increment(ref failuresLogged) <= 3)
+                // Cut short in the terrain pass by the game closing: the column is made again next time.
+                bool madeAgain = terrainPass && planner.Failures.Stopping;
+                if (!madeAgain && Interlocked.Increment(ref failuresLogged) <= 3)
                 {
                     sapi.Logger.Error("[realisticrivers] Planning the rivers for chunk {0}, {1} failed; it gets no riverside plants: {2}", request.ChunkX, request.ChunkZ, e.GetBaseException());
                 }
@@ -151,7 +153,7 @@ namespace RealisticRivers.Gen
 
         private void OnTerrain(IChunkColumnGenerateRequest request)
         {
-            RiverTile tile = TileFor(request);
+            RiverTile tile = TileFor(request, true);
             if (tile == null || richGrassId == 0 || poorGrassId == 0)
             {
                 return;
@@ -269,7 +271,7 @@ namespace RealisticRivers.Gen
 
         private void OnVegetation(IChunkColumnGenerateRequest request)
         {
-            RiverTile tile = TileFor(request);
+            RiverTile tile = TileFor(request, false);
             if (tile == null || blockAccessor == null)
             {
                 return;
