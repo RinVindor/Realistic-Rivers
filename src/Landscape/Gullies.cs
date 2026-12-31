@@ -51,6 +51,9 @@ namespace RealisticRivers.Landscape
         /// <summary>Distance over which crests rise and fall between peaks and saddles, in blocks.</summary>
         private const double SaddleSpacing = 170;
 
+        /// <summary>Distance from its middle at which a patch of waves has faded out, as a share of the spacing: where the weight in <see cref="Waves"/> reaches 0.</summary>
+        private const double PatchReach = 1.5;
+
         /// <summary>Distance between the points whose heights give the land's slope, in blocks; the planning grid's cells are a multiple of it.</summary>
         private const int Lattice = 16;
 
@@ -64,6 +67,8 @@ namespace RealisticRivers.Landscape
         private readonly Func<double, double> fit;
         private readonly double foot;
         private readonly double saddleDepth;
+        private readonly bool allPatches;
+
         /// <summary>Not disposed by hand: a world map export may still read land while the server stops, and it is freed with this object.</summary>
         private readonly ThreadLocal<Memory> memories = new ThreadLocal<Memory>(() => new Memory());
 
@@ -72,12 +77,14 @@ namespace RealisticRivers.Landscape
         /// <param name="ground">Simulated ground height at a block position; must be safe to call from several threads.</param>
         /// <param name="fit">World blocks above sea level of a simulated height (see <see cref="Relief.Fit"/>).</param>
         /// <param name="boldRanges">Whether the land has <see cref="LandOptions.BoldRanges"/>.</param>
-        public Gullies(int seed, double room, Func<double, double, double> ground, Func<double, double> fit, bool boldRanges = false)
+        /// <param name="seamless">Whether the land has <see cref="LandOptions.SeamlessGullies"/>.</param>
+        public Gullies(int seed, double room, Func<double, double, double> ground, Func<double, double> fit, bool boldRanges = false, bool seamless = true)
         {
             this.seed = seed;
             this.room = room;
             this.ground = ground ?? throw new ArgumentNullException(nameof(ground));
             this.fit = fit ?? throw new ArgumentNullException(nameof(fit));
+            allPatches = seamless;
             saddleDepth = boldRanges ? BoldSaddleDepth : SaddleDepth;
             foot = fit(Relief.GentleFull);
             steepness = (fit(Relief.RangeHeight) - foot) / (Relief.RangeHeight - Relief.GentleFull);
@@ -117,7 +124,7 @@ namespace RealisticRivers.Landscape
             for (int set = 0; set < Sets; set++)
             {
                 double along = Math.Sqrt(alongX * alongX + alongZ * alongZ) + 1e-9;
-                (double wave, double side) = Waves(seed + 1910 + 3 * set, x, z, alongX / along, alongZ / along, spacing);
+                (double wave, double side) = Waves(seed + 1910 + 3 * set, x, z, alongX / along, alongZ / along, spacing, allPatches);
                 cut += size * (flank * (1 - wave) / 2 + (1 - flank) * saddle);
 
                 // The sides of these gullies turn the next, finer ones into them.
@@ -135,18 +142,23 @@ namespace RealisticRivers.Landscape
         /// Waves whose crests run along a direction, -1 in the gullies to 1 on the spurs, and how they lean sideways. Waves
         /// from randomly placed patches are blended, so gullies join and split where the slope turns.
         /// </summary>
-        private static (double Wave, double Side) Waves(int seed, double x, double z, double alongX, double alongZ, double spacing)
+        private static (double Wave, double Side) Waves(int seed, double x, double z, double alongX, double alongZ, double spacing, bool allPatches)
         {
             double u = x / spacing;
             double v = z / spacing;
-            int cellX = (int)Math.Floor(u);
-            int cellZ = (int)Math.Floor(v);
+
+            // A patch lies anywhere in its cell, so those within reach can be up to two cells away. Older worlds read the
+            // nearest cells only, which leaves straight steps in the ground where a patch is dropped at a cell's edge.
+            int firstX = allPatches ? (int)Math.Ceiling(u - PatchReach - 1) : (int)Math.Floor(u) - 1;
+            int firstZ = allPatches ? (int)Math.Ceiling(v - PatchReach - 1) : (int)Math.Floor(v) - 1;
+            int lastX = (int)Math.Floor(allPatches ? u + PatchReach : u + 1);
+            int lastZ = (int)Math.Floor(allPatches ? v + PatchReach : v + 1);
             double cosine = 0;
             double sine = 0;
             double weights = 0;
-            for (int j = cellZ - 1; j <= cellZ + 1; j++)
+            for (int j = firstZ; j <= lastZ; j++)
             {
-                for (int i = cellX - 1; i <= cellX + 1; i++)
+                for (int i = firstX; i <= lastX; i++)
                 {
                     double dx = u - i - ValueNoise.Hash(seed, i, j);
                     double dz = v - j - ValueNoise.Hash(seed + 1, i, j);

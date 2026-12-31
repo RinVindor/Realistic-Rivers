@@ -97,6 +97,12 @@ namespace RealisticRivers.Landscape
         public bool BoldRanges { get; init; }
 
         /// <summary>
+        /// Gullies run on without steps (see <see cref="Planner.WorldRiverSettings.SeamlessGullies"/>). Only the columns
+        /// differ, not the simulated grids, so it has no letter in <see cref="Signature"/>.
+        /// </summary>
+        public bool SeamlessGullies { get; init; }
+
+        /// <summary>
         /// Rivers lay down the sediment they carry out of the mountains (see <see cref="Landscape.Sediment"/>): alluvial
         /// fans where streams leave their ranges, valley floors filled flat with alluvium in the lowlands, and terraces
         /// where rivers have cut back down into their fill. False gives the land of worlds made before 0.9.25. See

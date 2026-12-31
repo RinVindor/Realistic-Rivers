@@ -25,6 +25,20 @@ namespace RealisticRivers.Tests
         }
 
         [Fact]
+        public void WorldsLockedEarlierKeepTheirGullies()
+        {
+            var old = new WorldRiverSettings { Version = 75 };
+            WorldRiverSettings.Migrate(old);
+            Assert.False(old.LandOptions(true, true, 1).SeamlessGullies);
+            Assert.True(old.BoldRanges);
+
+            // The simulated grids are the same, so both read the same files.
+            LandOptions now = new WorldRiverSettings().LandOptions(true, true, 1);
+            Assert.True(now.SeamlessGullies);
+            Assert.Equal(old.LandOptions(true, true, 1).Signature(), now.Signature());
+        }
+
+        [Fact]
         public void OptionsThatNeedAnotherAreOffWithoutIt()
         {
             LandOptions flat = new WorldRiverSettings { Fjords = false, PlateRock = false, ValleyFloors = false }.LandOptions(true, true, 1);

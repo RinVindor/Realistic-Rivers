@@ -286,6 +286,7 @@ made before it. Lengths are in blocks unless a line says otherwise.
 | `SaddleDepth` | 0.45 | Depth of the saddles in crests, as a share of the largest gullies' depth. |
 | `BoldSaddleDepth` | 0.8 | The same with `BoldRanges`, whose ranges have broader tops. |
 | `SaddleSpacing` | 170 | Distance over which crests rise and fall between peaks and saddles, in blocks. |
+| `PatchReach` | 1.5 | Distance from its middle at which a patch of waves has faded out, as a share of the spacing: where the weight in `Waves` reaches 0. |
 | `Lattice` | 16 | Distance between the points whose heights give the land's slope, in blocks; the planning grid's cells are a multiple of it. |
 | `Remembered` | 16384 | Points each thread remembers; a power of two, enough for several rows of a planning grid, so its corners are read once. |
 
