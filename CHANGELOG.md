@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.79
+- No more straight-edged blocks of land, up to 20 blocks high, beside mountain valleys, and no more level plains around mountain lakes where a slope should run down to the shore. Gullies were cut deeper than the stream or lake they run into, except right beside a stream, where the ground was left standing. Now they end at the level of the water they drain to.
+  - Needs a new world; worlds whose river settings were locked before 0.9.79 keep their land (`GulliesEndAtWater`, settings version 77).
+
 ## 0.9.78
 - Mountainsides no longer have straight steps in them. The gullies cut into high ranges since 0.9.74 broke off along straight lines every 260 blocks (finer ones every 117), so steep country looked as if it were put together from large squares. They now run on without a break.
   - Needs a new world; worlds whose river settings were locked before 0.9.78 keep their land, steps included, so new chunks still meet the old ones (`SeamlessGullies`, settings version 76).

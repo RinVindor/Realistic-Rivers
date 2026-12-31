@@ -30,12 +30,23 @@ namespace RealisticRivers.Tests
             var old = new WorldRiverSettings { Version = 75 };
             WorldRiverSettings.Migrate(old);
             Assert.False(old.LandOptions(true, true, 1).SeamlessGullies);
+            Assert.False(old.LandOptions(true, true, 1).GulliesEndAtWater);
             Assert.True(old.BoldRanges);
 
             // The simulated grids are the same, so both read the same files.
             LandOptions now = new WorldRiverSettings().LandOptions(true, true, 1);
-            Assert.True(now.SeamlessGullies);
+            Assert.True(now.SeamlessGullies && now.GulliesEndAtWater);
             Assert.Equal(old.LandOptions(true, true, 1).Signature(), now.Signature());
+        }
+
+        [Fact]
+        public void WorldsFromBeforeGulliesEndedAtWaterKeepTheirs()
+        {
+            var old = new WorldRiverSettings { Version = 76 };
+            WorldRiverSettings.Migrate(old);
+            LandOptions land = old.LandOptions(true, true, 1);
+            Assert.True(land.SeamlessGullies);
+            Assert.False(land.GulliesEndAtWater);
         }
 
         [Fact]

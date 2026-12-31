@@ -80,6 +80,32 @@ namespace RealisticRivers.Tests
         }
 
         [Fact]
+        public void HeightAboveTheWaterBelowHasNoSteps()
+        {
+            LandscapeSimulation sim = SimulatedSquare(23);
+            float[] heights = sim.Heights;
+            ValleyNetwork valleys = ValleyNetwork.Build(Size, Cell, heights, sim.Filled, LandscapeWorld.SeaFloor, (x, z) => Bilinear(heights, x, z), 0, 0, 23);
+            const double Step = 0.001;
+            double steepest = heights.Zip(heights.Skip(1), (one, next) => (double)Math.Abs(next - one)).Max();
+            double highest = 0;
+            double jump = 0;
+            for (double z = 1.25; z < Size - 2; z += 1)
+            {
+                double before = 0;
+                for (double x = 1; x < Size - 2; x += Step)
+                {
+                    double above = valleys.Shape(x, z, Bilinear(heights, x, z)).Ground - valleys.WaterBelow(x, z);
+                    jump = x > 1 ? Math.Max(jump, Math.Abs(above - before)) : jump;
+                    highest = Math.Max(highest, above);
+                    before = above;
+                }
+            }
+
+            Assert.True(highest > 5, $"at most {highest:0.0} above the water");
+            Assert.True(jump < Math.Max(1, steepest) * Step * 20, $"a step of {jump:0.000}");
+        }
+
+        [Fact]
         public void FloorsWidenWithSizeAndNarrowOnSteepReaches()
         {
             Assert.True(ValleyNetwork.FloorHalfWidth(100, ValleyNetwork.GentleSlope) > ValleyNetwork.FloorHalfWidth(1, ValleyNetwork.GentleSlope));
