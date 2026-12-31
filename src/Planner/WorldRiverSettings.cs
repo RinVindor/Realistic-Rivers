@@ -12,7 +12,7 @@ namespace RealisticRivers.Planner
         public const string SaveKey = "realisticrivers:worldsettings";
 
         /// <summary>Layout version of the stored settings.</summary>
-        public const int CurrentVersion = 75;
+        public const int CurrentVersion = 76;
 
         public int Version { get; set; } = CurrentVersion;
 
@@ -600,6 +600,13 @@ namespace RealisticRivers.Planner
         public bool BoldRanges { get; set; } = true;
 
         /// <summary>
+        /// The gullies of <see cref="GentleHeights"/> run on smoothly over the whole land (see
+        /// <see cref="Landscape.Gullies"/>). Worlds whose settings were locked before 0.9.78 keep the straight steps they
+        /// have every 260 blocks, or new chunks would not meet the old ones.
+        /// </summary>
+        public bool SeamlessGullies { get; set; } = true;
+
+        /// <summary>
         /// On the mod's own land with shaped valleys (<see cref="ValleyFloors"/>), flat wet ground is waterlogged (see
         /// <see cref="Landscape.Wetlands"/>): swamps, marshes and fens on river floors, bogs with peat on cool flat land,
         /// salt marshes and mangroves on sheltered coasts. Laid over the built land, which stays the same (no land cache
@@ -829,6 +836,12 @@ namespace RealisticRivers.Planner
             {
                 // Locked before coasts wandered: coasts there keep tracing the ocean map.
                 settings.WavyCoasts = false;
+            }
+
+            if (settings.Version < 76)
+            {
+                // Locked before gullies ran on without steps: new chunks there must meet the old ones.
+                settings.SeamlessGullies = false;
             }
 
             if (settings.Version < 75)
@@ -1256,6 +1269,7 @@ namespace RealisticRivers.Planner
                 KeenPeaks = KeenPeaks,
                 GentleHeights = GentleHeights,
                 BoldRanges = TallLand && GentleHeights && BoldRanges,
+                SeamlessGullies = SeamlessGullies,
                 Sediment = Sediment,
                 Lakes = RaisedLakes,
                 DeepWater = DeepWater,

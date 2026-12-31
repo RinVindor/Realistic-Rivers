@@ -51,6 +51,25 @@ namespace RealisticRivers.Tests
             Assert.True(least < 4);
         }
 
+        [Theory]
+        [InlineData(true, 0)]
+        [InlineData(false, 1)]
+        public void OnlyOldGulliesHaveStepsAtTheEdgesOfTheirCells(bool seamless, int least)
+        {
+            // A slope as steep as a range's flank, turned from the axes and far from its top and foot.
+            double Slope(double x, double z) => 70 + 0.08 * (x - 2600) + 0.05 * (z - 2600);
+            var gullies = new Gullies(7, Room, Slope, Fit, true, seamless);
+            double CutAt(double x, double z) => gullies.CutAt(x, z, 70, Fit(70), ValleyNetwork.OpenRelief);
+            double widest = 0;
+            for (int along = 0; along < 2600; along += 5)
+            {
+                widest = Math.Max(widest, Math.Abs(CutAt(2600 + 1e-6, 1300 + along) - CutAt(2600 - 1e-6, 1300 + along)));
+                widest = Math.Max(widest, Math.Abs(CutAt(1300 + along, 2600 + 1e-6) - CutAt(1300 + along, 2600 - 1e-6)));
+            }
+
+            Assert.True(seamless ? widest < 0.001 : widest > least, $"a step of {widest:0.###} blocks");
+        }
+
         [Fact]
         public void TheCutDependsOnThePlaceAloneNotOnWhatWasReadBefore()
         {
