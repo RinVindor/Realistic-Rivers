@@ -574,6 +574,7 @@ namespace RealisticRivers.Planner
                 sapi.Event.UnregisterGameTickListener(prefetchListener);
             }
 
+            Failures?.Stop();
             cancel?.Cancel();
             cancel = null;
             Compatibility = null;

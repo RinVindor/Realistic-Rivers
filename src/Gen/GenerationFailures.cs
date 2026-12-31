@@ -26,6 +26,7 @@ namespace RealisticRivers.Gen
         private int logged;
         private int told;
         private long count;
+        private bool stopping;
 
         public GenerationFailures(ICoreServerAPI api)
         {
@@ -35,6 +36,18 @@ namespace RealisticRivers.Gen
         /// <summary>Times this session that a chunk column went without something planned for it.</summary>
         public long Count => Interlocked.Read(ref count);
 
+        /// <summary>
+        /// Whether the game is closing. What fails from then on was only cut short, and <see cref="UnfinishedColumnSystem"/>
+        /// keeps it out of the save, so it is not reported.
+        /// </summary>
+        public bool Stopping => Volatile.Read(ref stopping);
+
+        /// <summary>Marks the game as closing. Call it before anything that generation needs is let go.</summary>
+        public void Stop()
+        {
+            Volatile.Write(ref stopping, true);
+        }
+
         /// <summary>Records one chunk column. Safe to call from any thread.</summary>
         /// <param name="what">What went wrong and what the chunk column gets instead, as a clause.</param>
         /// <param name="chunkX">Chunk x of the column.</param>
@@ -42,6 +55,11 @@ namespace RealisticRivers.Gen
         /// <param name="error">The last error.</param>
         public void Report(string what, int chunkX, int chunkZ, Exception error)
         {
+            if (Stopping)
+            {
+                return;
+            }
+
             Interlocked.Increment(ref count);
             if (!areas.TryAdd((what, chunkX / AreaChunks, chunkZ / AreaChunks), true))
             {
