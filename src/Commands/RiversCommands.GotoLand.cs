@@ -577,53 +577,53 @@ namespace RealisticRivers.Commands
                     return column.Arid == RealisticRivers.Landscape.DryLand.Form.Dune && column.SandDepth > 6;
                 case "mesa":
                 case "butte":
-                {
-                    if (column.Arid != RealisticRivers.Landscape.DryLand.Form.Stepped || column.LakeTop > column.Ground)
                     {
-                        return false;
-                    }
-
-                    // A flat top standing clear of the land around it: a butte is narrow (the land drops within 64 blocks
-                    // on every side), a mesa is broad (it drops on some sides only).
-                    int drops = 0;
-                    for (int k = 0; k < 8; k++)
-                    {
-                        double angle = k * Math.PI / 4;
-                        int reach = kindName == "butte" ? 48 : 160;
-                        int around = own.At(x + (int)(reach * Math.Cos(angle)), z + (int)(reach * Math.Sin(angle))).Height;
-                        if (around <= column.Ground - 8)
+                        if (column.Arid != RealisticRivers.Landscape.DryLand.Form.Stepped || column.LakeTop > column.Ground)
                         {
-                            drops++;
+                            return false;
                         }
-                    }
 
-                    return kindName == "butte" ? drops == 8 : drops >= 3 && drops < 8;
-                }
+                        // A flat top standing clear of the land around it: a butte is narrow (the land drops within 64 blocks
+                        // on every side), a mesa is broad (it drops on some sides only).
+                        int drops = 0;
+                        for (int k = 0; k < 8; k++)
+                        {
+                            double angle = k * Math.PI / 4;
+                            int reach = kindName == "butte" ? 48 : 160;
+                            int around = own.At(x + (int)(reach * Math.Cos(angle)), z + (int)(reach * Math.Sin(angle))).Height;
+                            if (around <= column.Ground - 8)
+                            {
+                                drops++;
+                            }
+                        }
+
+                        return kindName == "butte" ? drops == 8 : drops >= 3 && drops < 8;
+                    }
 
                 case "canyon":
-                {
-                    // A dry stream's bed with walls at least 20 blocks high close on both sides.
-                    (double distance, double area) = own.Land.World.StreamAt(x, z);
-                    if (distance > 8 || area < 2 || own.Land.World.Aridity.DrynessAt(x, z) < 0.4)
                     {
-                        return false;
-                    }
-
-                    int walls = 0;
-                    for (int k = 0; k < 4; k++)
-                    {
-                        double angle = k * Math.PI / 4;
-                        (double sx, double sz) = (Math.Cos(angle), Math.Sin(angle));
-                        int a = own.At(x + (int)(64 * sx), z + (int)(64 * sz)).Height;
-                        int b = own.At(x - (int)(64 * sx), z - (int)(64 * sz)).Height;
-                        if (a >= column.Ground + 20 && b >= column.Ground + 20)
+                        // A dry stream's bed with walls at least 20 blocks high close on both sides.
+                        (double distance, double area) = own.Land.World.StreamAt(x, z);
+                        if (distance > 8 || area < 2 || own.Land.World.Aridity.DrynessAt(x, z) < 0.4)
                         {
-                            walls++;
+                            return false;
                         }
-                    }
 
-                    return walls > 0;
-                }
+                        int walls = 0;
+                        for (int k = 0; k < 4; k++)
+                        {
+                            double angle = k * Math.PI / 4;
+                            (double sx, double sz) = (Math.Cos(angle), Math.Sin(angle));
+                            int a = own.At(x + (int)(64 * sx), z + (int)(64 * sz)).Height;
+                            int b = own.At(x - (int)(64 * sx), z - (int)(64 * sz)).Height;
+                            if (a >= column.Ground + 20 && b >= column.Ground + 20)
+                            {
+                                walls++;
+                            }
+                        }
+
+                        return walls > 0;
+                    }
 
                 default:
                     return false;

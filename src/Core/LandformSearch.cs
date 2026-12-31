@@ -127,53 +127,53 @@ namespace RealisticRivers.Core
             switch (kind)
             {
                 case Kind.Mountain:
-                {
-                    if (h < MountainShare * room)
                     {
-                        return false;
-                    }
+                        if (h < MountainShare * room)
+                        {
+                            return false;
+                        }
 
-                    (_, float highTop, _) = Around(heights, wet, size, x, z, MountainTop);
-                    if (highTop > h)
-                    {
-                        return false;
-                    }
+                        (_, float highTop, _) = Around(heights, wet, size, x, z, MountainTop);
+                        if (highTop > h)
+                        {
+                            return false;
+                        }
 
-                    (float low, _, _) = Around(heights, wet, size, x, z, MountainReach);
-                    return h - low >= MountainProminence;
-                }
+                        (float low, _, _) = Around(heights, wet, size, x, z, MountainReach);
+                        return h - low >= MountainProminence;
+                    }
 
                 case Kind.Plateau:
-                {
-                    if (h < PlateauShare * room)
                     {
-                        return false;
-                    }
+                        if (h < PlateauShare * room)
+                        {
+                            return false;
+                        }
 
-                    (float low, float high, bool anyWet) = Around(heights, wet, size, x, z, PlateauTop);
-                    if (anyWet || high - h > PlateauFlatness || h - low > PlateauFlatness)
-                    {
-                        return false;
-                    }
+                        (float low, float high, bool anyWet) = Around(heights, wet, size, x, z, PlateauTop);
+                        if (anyWet || high - h > PlateauFlatness || h - low > PlateauFlatness)
+                        {
+                            return false;
+                        }
 
-                    (float lowest, _, _) = Around(heights, wet, size, x, z, PlateauReach);
-                    return h - lowest >= PlateauDrop;
-                }
+                        (float lowest, _, _) = Around(heights, wet, size, x, z, PlateauReach);
+                        return h - lowest >= PlateauDrop;
+                    }
 
                 case Kind.Valley:
-                {
-                    if (h < 1)
                     {
-                        return false;
-                    }
+                        if (h < 1)
+                        {
+                            return false;
+                        }
 
-                    // Both sides rise: on at least one of the four axes through the floor, the cell is the lowest across
-                    // the valley (its neighbours on that axis are no lower; along the valley the floor may fall) and the
-                    // ground at the reach on each side stands the valley's depth above it.
-                    int r = ValleyReach;
-                    return Rises(heights, size, x, z, r, 0, h) || Rises(heights, size, x, z, 0, r, h)
-                        || Rises(heights, size, x, z, r, r, h) || Rises(heights, size, x, z, r, -r, h);
-                }
+                        // Both sides rise: on at least one of the four axes through the floor, the cell is the lowest across
+                        // the valley (its neighbours on that axis are no lower; along the valley the floor may fall) and the
+                        // ground at the reach on each side stands the valley's depth above it.
+                        int r = ValleyReach;
+                        return Rises(heights, size, x, z, r, 0, h) || Rises(heights, size, x, z, 0, r, h)
+                            || Rises(heights, size, x, z, r, r, h) || Rises(heights, size, x, z, r, -r, h);
+                    }
 
                 default:
                     return false;
