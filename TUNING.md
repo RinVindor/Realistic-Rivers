@@ -90,6 +90,8 @@ made before it. Lengths are in blocks unless a line says otherwise.
 | `SpurWander` | 0.35 | Size of the middle bends on plate boundaries, as a share of `BoundaryWander`. Tuned on previews. |
 | `NotchWander` | 0.14 | The same for the smallest bends. |
 | `MaxRate` | 1.4 | Highest relative uplift rate, reached where belts meet. Not in a source. |
+| `BoldBelt` | 1.25 | Uplift rate of the belt between two plates that push together fast, with bold ranges (see `BoldRatesAt`). |
+| `BoldClosing` | 0.5 | Closing speed at which such a belt rises at about two thirds of that rate; plates close at up to about 2. |
 | `Neighbours` | 25 | Plate cells looked at around a position: the 5 by 5 block of cells around the one it falls in. |
 
 ### Continents
@@ -104,6 +106,7 @@ made before it. Lengths are in blocks unless a line says otherwise.
 | `ShelfDepthShare` | 0.25 | With a deep shelf, the sea's depth over the outer shelf, as a share of `DeepestOcean` (about 21 blocks). |
 | `ForcedLandReach` | 512 | Distance, in blocks, over which forced land (spawn, story locations) eases back into the sea around it. |
 | `InteriorUpliftShare` | 0.3 | Share of the plates' uplift rate that the land keeps deep inside a continent (see `UpliftAt`). |
+| `InlandRangeShare` | 0.85 | The same share for the ranges where plates push together, with bold ranges (see `RangeShareAt`). |
 | `InlandFrom` | 3000 | Distance from the open sea, in blocks, from which the land rises more slowly. |
 | `InlandTo` | 18000 | Distance from the open sea, in blocks, from which the land rises at `InteriorUpliftShare` of the plates' rate. |
 | `InlandCap` | 24000 | Farthest distance from the sea that is measured, in blocks. |
@@ -281,6 +284,7 @@ made before it. Lengths are in blocks unless a line says otherwise.
 | `CrestSlope` | 0.01 | Slope of the simulated land, as rise over run, up to which ground is crest or flat and has no gullies. |
 | `FlankSlope` | 0.06 | Slope from which gullies are cut to their full depth. |
 | `SaddleDepth` | 0.45 | Depth of the saddles in crests, as a share of the largest gullies' depth. |
+| `BoldSaddleDepth` | 0.8 | The same with `BoldRanges`, whose ranges have broader tops. |
 | `SaddleSpacing` | 170 | Distance over which crests rise and fall between peaks and saddles, in blocks. |
 | `Lattice` | 16 | Distance between the points whose heights give the land's slope, in blocks; the planning grid's cells are a multiple of it. |
 | `Remembered` | 16384 | Points each thread remembers; a power of two, enough for several rows of a planning grid, so its corners are read once. |

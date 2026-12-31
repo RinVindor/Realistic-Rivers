@@ -90,7 +90,7 @@ namespace RealisticRivers.Terrain
             World = new LandscapeWorld(settings.Seed, settings.LandformScale, SeaMask, options, settings.PlateOceans, bedrock, glaciers, aridity, faces, options.CoastalRims && plateOceans != null ? LeftBySea : null);
             if (Gentle && World.Valleys)
             {
-                gullies = new Gullies(settings.Seed, mapSizeY - Headroom - seaLevel, (x, z) => World.Shaped(x, z).Ground, Fit);
+                gullies = new Gullies(settings.Seed, mapSizeY - Headroom - seaLevel, (x, z) => World.Shaped(x, z).Ground, Fit, options.BoldRanges);
             }
 
             if (options.RidgelessFlats && World.Valleys)
@@ -1063,7 +1063,6 @@ namespace RealisticRivers.Terrain
         {
             noiseSets.Dispose();
             calmFlats?.Dispose();
-            gullies?.Dispose();
         }
     }
 }

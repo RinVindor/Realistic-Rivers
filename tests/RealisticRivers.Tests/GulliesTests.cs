@@ -23,7 +23,7 @@ namespace RealisticRivers.Tests
         [Fact]
         public void HillsAndValleyFloorsAreLeftAsTheyAre()
         {
-            using var gullies = new Gullies(7, Room, Ridge, Fit);
+            var gullies = new Gullies(7, Room, Ridge, Fit);
             Assert.Equal(0, gullies.CutAt(750, 40, 25, Fit(25), ValleyNetwork.OpenRelief));
             Assert.Equal(0, gullies.CutAt(300, 40, 70, Fit(70), 0));
         }
@@ -31,7 +31,7 @@ namespace RealisticRivers.Tests
         [Fact]
         public void FlanksAreCutButNeverBelowTheHillsAtTheirFoot()
         {
-            using var gullies = new Gullies(7, Room, Ridge, Fit);
+            var gullies = new Gullies(7, Room, Ridge, Fit);
             double deepest = 0;
             double least = double.MaxValue;
             for (int z = 0; z < 2000; z += 10)
@@ -54,8 +54,8 @@ namespace RealisticRivers.Tests
         [Fact]
         public void TheCutDependsOnThePlaceAloneNotOnWhatWasReadBefore()
         {
-            using var one = new Gullies(7, Room, Ridge, Fit);
-            using var other = new Gullies(7, Room, Ridge, Fit);
+            var one = new Gullies(7, Room, Ridge, Fit);
+            var other = new Gullies(7, Room, Ridge, Fit);
             for (int x = -90000; x < 90000; x += 700)
             {
                 one.CutAt(x, x, 80, Fit(80), ValleyNetwork.OpenRelief);

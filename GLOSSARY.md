@@ -88,7 +88,7 @@ Waterlogged ground on **own land** (`Landscape/Wetlands.cs`), laid as chunks are
 _Avoid_: marsh for all of them (only the open reedy kind), pond
 
 **Stretch**:
-How **own land**'s simulated heights are raised before they are fitted to the world (`Landscape/Relief.cs`): low ground keeps about its height, higher ground is raised more and more, so hills and ranges stand tall while coasts and valley floors stay low. Worlds locked before 0.9.24 have none; since 0.9.73 inland plains stay lower and ranges climb to the top of the world at a steady rate (`GentleHeights`).
+How **own land**'s simulated heights are raised before they are fitted to the world (`Landscape/Relief.cs`): low ground keeps about its height, higher ground is raised more and more, so hills and ranges stand tall while coasts and valley floors stay low. Worlds locked before 0.9.24 have none; since 0.9.73 inland plains stay lower and ranges climb to the top of the world at a steady rate (`GentleHeights`). Since 0.9.75 ranges stand wherever plates push together, deep inland too (`BoldRanges`).
 _Avoid_: exaggeration, vertical scale (that is the world height / 256 factor applied after it)
 
 **Gully**:

@@ -144,6 +144,41 @@ namespace RealisticRivers.Tests
         }
 
         [Fact]
+        public void RangesStandFarInlandWhereThePlainsStayLow()
+        {
+            var plates = new Plates(158900405, 1, true);
+            var land = new Continents(plates, 158900405, 1, 1, null);
+            int ranges = 0;
+            int formerRanges = 0;
+            for (int i = 0; i < 10000; i++)
+            {
+                double x = 400000 + (i % 100) * 2000;
+                double z = 400000 + (i / 100) * 2000;
+                (double interior, double belts) = plates.BoldRatesAt(x, z);
+                Assert.InRange(interior + belts, -1, Plates.MaxRate + 1e-9);
+                Assert.InRange(land.RangeShareAt(x, z), Continents.InlandRangeShare - 1e-9, 1 + 1e-9);
+                double rate = interior * land.UpliftShareAt(x, z) + belts * land.RangeShareAt(x, z);
+                ranges += rate > 0.6 ? 1 : 0;
+                formerRanges += plates.UpliftAt(x, z) * land.UpliftShareAt(x, z) > 0.6 ? 1 : 0;
+            }
+
+            // Chains across the continent, but most of it lowland still.
+            Assert.InRange(ranges, 150, 3000);
+            Assert.True(formerRanges < ranges / 10, $"{formerRanges} of {ranges}");
+        }
+
+        [Fact]
+        public void WorldsLockedEarlierKeepTheirInlandRanges()
+        {
+            var old = new RealisticRivers.Planner.WorldRiverSettings { Version = 74 };
+            RealisticRivers.Planner.WorldRiverSettings.Migrate(old);
+            Assert.False(old.BoldRanges);
+            Assert.True(old.GentleHeights);
+            Assert.Equal("6dcrgtslebmafhioupjvkqw6", old.LandOptions(true, true, 1).Signature());
+            Assert.Equal("6dcrgtslebmafhioupjvkqnw6", new RealisticRivers.Planner.WorldRiverSettings().LandOptions(true, true, 1).Signature());
+        }
+
+        [Fact]
         public void UplandsStandBetweenPlainsFarInlandOnly()
         {
             var plates = new Plates(4242, 1);

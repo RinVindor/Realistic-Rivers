@@ -504,6 +504,12 @@ namespace RealisticRivers.Landscape
         /// <summary>How fast the land rises at a block position, 1 where the plates' relative rate is 1.</summary>
         private double UpliftRateAt(double x, double z)
         {
+            if (boldRanges && continents != null)
+            {
+                (double interior, double belts) = plates.BoldRatesAt(x, z);
+                return Math.Max(0, interior * continents.UpliftShareAt(x, z) + belts * continents.RangeShareAt(x, z) + continents.UplandRateAt(x, z));
+            }
+
             double rate = plates.UpliftAt(x, z);
             return continents == null ? rate : rate * continents.UpliftShareAt(x, z) + continents.UplandRateAt(x, z);
         }
