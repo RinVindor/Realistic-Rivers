@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.83
+- Snow follows the temperature on mountainsides. The game works out how much snow falls and melts only at sea level and at the top of the world, and blends the two for every height between, so above a mild coast slopes at -20 °C could stay bare all winter. On the mod's own land snow now builds up and melts by the temperature and the rain at each height, so the snow line climbs in spring and comes down in autumn with the cold.
+  - Existing worlds too; the snow changes as time passes. No land changes.
+
 ## 0.9.82
 - Ground cover and trees stand at the right height above the lower sea of 0.9.81. The game places soil, glacier ice, lake beds and trees by the share of the world's height they lie at, counted from the bottom and meant for a sea at 43% of it. With the sea at block 110 those limits lay much further above the sea: cold country that used to be under snow and ice had bare soil and larches, and trees kept to low ground stood in the hills. They now lie at the same share of the land's height as before. Nothing changes in the temperature, which falls with height as it did.
   - Worlds with the lower sea only. In one started with 0.9.81, new chunks get the corrected ground.
