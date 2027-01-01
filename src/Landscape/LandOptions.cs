@@ -185,6 +185,12 @@ namespace RealisticRivers.Landscape
         /// </summary>
         public bool PlateStrata { get; init; }
 
+        /// <summary>Rivers leave gravel, soil and clay on the land they built (see <see cref="Planner.WorldRiverSettings.RiverSoils"/>). Does not change the land's shape.</summary>
+        public bool RiverSoils { get; init; }
+
+        /// <summary>Cold lowlands are frozen (see <see cref="Planner.WorldRiverSettings.Permafrost"/>); pingos stand on the built land, not on the simulated grids.</summary>
+        public bool Permafrost { get; init; }
+
         /// <summary>
         /// Swamps, marshes, fens and bogs lie on flat wet land and salt marshes or mangroves on sheltered coasts (see
         /// <see cref="Planner.WorldRiverSettings.WetGround"/>). Only with <see cref="ValleyFloors"/>.

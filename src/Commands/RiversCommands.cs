@@ -63,6 +63,10 @@ namespace RealisticRivers.Commands
                     .WithDescription("Shows the geology where you stand: the rock from the ground down, and which ores are commoner or rarer there (on worlds whose rock comes from the plates)")
                     .HandleWith(OnRocks)
                 .EndSubCommand()
+                .BeginSubCommand("clays")
+                    .WithDescription("Lists the clays floodplains can hold in this world, other mods' too, and how common each is where you stand")
+                    .HandleWith(OnClays)
+                .EndSubCommand()
                 .BeginSubCommand("find")
                     .WithDescription("Teleports you to the nearest planned river in your tile at least this many blocks wide")
                     .RequiresPlayer()
@@ -82,7 +86,7 @@ namespace RealisticRivers.Commands
                     .HandleWith(OnMouth)
                 .EndSubCommand()
                 .BeginSubCommand("goto")
-                    .WithDescription("Teleports you to the nearest mountain summit, plateau, valley floor or fjord shore around you, the edge of the nearest ocean, or (on worlds with coasts shaped by waves) the nearest beach, sea cliff, barrier island, lagoon or estuary, or the shore of the nearest lake above sea level, or (on worlds with volcanoes) the nearest volcano, caldera or cinder cone field, or (on worlds with glacial landforms) the nearest cirque, hanging valley, moraine, drumlin or esker, or (on worlds with them) the nearest mesa, butte, canyon, dune, playa, salt lake, fault scarp, cuesta or escarpment, or (on worlds with limestone country) the nearest sinkhole, limestone tower, swallow hole or spring, or (on worlds whose rain follows the land) the nearest wet coast or rain shadow, or (on worlds with river landforms) the nearest gorge, waterfall, braided reach or oxbow lake, or (on worlds with wetlands) the nearest swamp, marsh, fen, bog, salt marsh or mangrove, or the nearest coastal dunes or a wooded riverside in dry country, or (on worlds whose rock comes from the plates) the nearest core of a range, folded belt, rift basin, bare shield or volcanic arc, searching out to this many km (the land there is built first, a few seconds for each new 16 km tile)")
+                    .WithDescription("Teleports you to the nearest mountain summit, plateau, valley floor or fjord shore around you, the edge of the nearest ocean, or (on worlds with coasts shaped by waves) the nearest beach, sea cliff, barrier island, lagoon or estuary, or the shore of the nearest lake above sea level, or (on worlds with volcanoes) the nearest volcano, caldera or cinder cone field, or (on worlds with glacial landforms) the nearest cirque, hanging valley, moraine, drumlin or esker, or (on worlds with them) the nearest mesa, butte, canyon, dune, playa, salt lake, fault scarp, cuesta or escarpment, or (on worlds with limestone country) the nearest sinkhole, limestone tower, swallow hole or spring, or (on worlds whose rain follows the land) the nearest wet coast or rain shadow, or (on worlds with river landforms) the nearest gorge, waterfall, braided reach or oxbow lake, or (on worlds with wetlands) the nearest swamp, marsh, fen, bog, salt marsh or mangrove, or the nearest coastal dunes or a wooded riverside in dry country, or (on worlds whose rock comes from the plates) the nearest core of a range, folded belt, rift basin, bare shield or volcanic arc, or (on worlds with them) the nearest gravel fan, floodplain, clay bed, permafrost or pingo, searching out to this many km (the land there is built first, a few seconds for each new 16 km tile)")
                     .RequiresPlayer()
                     .WithArgs(parsers.WordRange("kind", GotoKinds), parsers.OptionalInt("radiusKm", 4))
                     .HandleWith(OnGoto)
@@ -373,6 +377,11 @@ namespace RealisticRivers.Commands
                     RealisticRivers.Landscape.Wetlands.Kind.Mangrove => "Wetland: a mangrove.",
                     _ => "Wetland: none here.",
                 });
+            }
+
+            if (planner.Ground is RealisticRivers.Terrain.OwnLandGround laid)
+            {
+                DescribeLayers(report, laid, pos.X, pos.Z);
             }
 
             int[] rocks = PredictedRocks(noise, pos.X, pos.Z, eroded);

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.9.80
+- Rivers leave their ground behind on the mod's own land:
+  - Alluvial fans, where streams come out of a range onto flat land, are gravel of the rock the range is made of, bare along the courses floods take and under thin soil elsewhere, with some muddy gravel lower down.
+  - Floodplains have deep soil, high fertility soil in patches and most of it near the river, lines of muddy gravel where the river once ran, and beds of clay. Older plains of river fill have gravel under their soil.
+  - The clay is the game's red clay at any height and its blue clay on floodplains near sea level. Fire clay stays where the game puts it, with black coal, anthracite and bauxite. Clays of other mods turn up as well, with nothing to set up: the mod reads the clay deposits every mod brings, and keeps the climate, heights and rarity each asks for. `/rw clays` lists them.
+- Cold lowlands have permafrost. Where the mean temperature is below about -1 °C the ground a few blocks down is frozen in patches, and below about -7 °C everywhere, with ice in it. On level ground the frost sorts the surface into polygons bordered by muddy troughs over wedges of ice, or by stones where it is dry, and here and there a pingo stands, a round hill with a core of ice.
+  - New block: frozen soil. It is slow to dig, grows nothing and yields low fertility soil. It keeps the frosted look the game gives open ground in winter, underground and in summer too.
+- `/rw goto` also finds `fan`, `floodplain`, `claybed`, `permafrost` and `pingo`, and `/rw here` tells what the ground is.
+  - Needs a new world; worlds whose river settings were locked before 0.9.80 keep their ground (`RiverSoils` and `Permafrost`, settings version 78).
+
 ## 0.9.79
 - No more straight-edged blocks of land, up to 20 blocks high, beside mountain valleys, and no more level plains around mountain lakes where a slope should run down to the shore. Gullies were cut deeper than the stream or lake they run into, except right beside a stream, where the ground was left standing. Now they end at the level of the water they drain to.
   - Needs a new world; worlds whose river settings were locked before 0.9.79 keep their land (`GulliesEndAtWater`, settings version 77).

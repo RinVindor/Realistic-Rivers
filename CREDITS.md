@@ -21,5 +21,9 @@ River science and algorithms the mod's numbers and methods come from:
 - Stromberg, J. C., Tiller, R. and Richter, B. (1996). Effects of groundwater decline on riparian vegetation of semiarid regions: the San Pedro, Arizona. *Ecological Applications* 6(1), 113-131. Used for riverside trees thinning out on higher ground in dry country.
 - Doing, H. (1985). Coastal fore-dune zonation and succession in various parts of the world. *Vegetatio* 61, 65-75. Used for the belts of plants on sandy coasts.
 - Hesp, P. (2002). Foredunes and blowouts: initiation, geomorphology and dynamics. *Geomorphology* 48, 245-268. Used for dune grass standing thickest on the dunes it builds.
+- Blair, T. C. and McPherson, J. G. (1994). Alluvial fans and their natural distinction from rivers based on morphology, hydraulic processes, sedimentary processes, and facies assemblages. *Journal of Sedimentary Research* A64(3), 450-489. Used for where fans lie, how steep they are and what they are made of.
+- Nanson, G. C. and Croke, J. C. (1992). A genetic classification of floodplains. *Geomorphology* 4, 459-486. Used for the soil, old channels and clay of floodplains.
+- French, H. M. (2018). *The Periglacial Environment*, 4th edition. Wiley. Used for where permafrost lies in patches or whole, its ice, and pingos.
+- Washburn, A. L. (1980). *Geocryology: A Survey of Periglacial Processes and Environments*. Wiley. Used for polygons, sorted stones and mud boils.
 - Leopold, L. B., Wolman, M. G. and Miller, J. P. (1964). *Fluvial Processes in Geomorphology*. W. H. Freeman. Used for floodplain widths of several channel widths on gentle reaches.
 - John, C. (2018). "Eroded Terrain Noise" (Shadertoy), and Tricard, T. et al. (2019). Procedural phasor noise. *ACM Transactions on Graphics* 38(4). The idea of waves whose crests run down the slope, used for the gullies in mountain flanks; the code is the mod's own.

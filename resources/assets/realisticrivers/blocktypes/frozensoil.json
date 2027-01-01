@@ -1,0 +1,38 @@
+{
+	"code": "frozensoil",
+	"shape": { "base": "game:block/basic/cube" },
+	"drawtype": "TopSoil",
+	"renderpass": "TopSoil",
+	"blockmaterial": "Soil",
+	"attributes": {
+		"mapColorCode": "land",
+		"ignoreTintInventory": true
+	},
+	"creativeinventory": { "general": ["*"], "terrain": ["*"] },
+	"replaceable": 700,
+	"resistance": 5,
+	"fertility": 0,
+	"frostable": true,
+	"textures": {
+		"all": { "base": "game:block/soil/fertlow", "overlays": ["realisticrivers:block/soil/frost"] },
+		"snowed": { "base": "game:block/plant/grasscoverage/snow/normal" },
+		"specialSecondTexture": { "base": "game:block/plant/grasscoverage/none" }
+	},
+	"texturesInventory": {
+		"all": { "base": "game:block/soil/fertlow", "overlays": ["realisticrivers:block/soil/frost"] }
+	},
+	"sounds": {
+		"place": "game:block/dirt",
+		"break": "game:block/dirt",
+		"hit": "game:block/dirt"
+	},
+	"drops": [{ "type": "block", "code": "game:soil-low-none" }],
+	"heldTpIdleAnimation": "holdbothhandslarge",
+	"heldRightReadyAnimation": "heldblockready",
+	"heldTpUseAnimation": "twohandplaceblock",
+	"tpHandTransform": {
+		"translation": { "x": -1.23, "y": -0.91, "z": -0.8 },
+		"rotation": { "x": -2, "y": 25, "z": -78 },
+		"scale": 0.4
+	}
+}

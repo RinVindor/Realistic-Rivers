@@ -133,6 +133,30 @@ made before it. Lengths are in blocks unless a line says otherwise.
 | `MeanShift` | 0.10 | Added to the logarithm of every erodibility, so land on average wears as fast as the noise it replaces (mean 1) and the land keeps about its height. Measured on previews of several seeds. |
 | `Variety` | 1.2 | Strength of the variety within one kind of rock, as a range of the logarithm of the erodibility. Tuned on previews: valleys on plains bend, and the land keeps its height. |
 
+### Alluvium
+
+| Number | Value | What it does |
+| --- | --- | --- |
+| `Edge` | 0.35 | Least share of a kind of ground from which a column is part of it. |
+| `FanSlope` | 0.004 | Slope of the wide land, as rise over run, from which its fill is a fan. |
+| `FullFanSlope` | 0.011 | Slope at which it is fully one. |
+| `LeastFront` | 7 | Height, in simulated blocks, high ground within `FrontReach` must rise over its fill to send fans out onto it. |
+| `FullFront` | 20 | Height, in simulated blocks, of that high ground from which its fans reach fully out. |
+| `FrontReach` | 1100 | Farthest a fan reaches from the front of its range, in blocks. |
+| `LeastFill` | 0.3 | Fill, in simulated blocks, from which ground counts as built by rivers. |
+| `FullFill` | 1.3 | Fill, in simulated blocks, from which ground fully counts as built by rivers. |
+| `SmallestStream` | 1 | Smallest basin, in km², of a stream with a floodplain. |
+| `DeepestFan` | 10 | Thickest gravel under a fan, in blocks. |
+| `BedSpacing` | 80 | Spacing of the clay beds of floodplains, in blocks: one or none in each square of this side. |
+| `BedShare` | 0.5 | Share of those squares that hold a bed. |
+| `SmallestBed` | 8 | Smallest mean radius of a clay bed, in blocks. |
+| `LargestBed` | 19 | Largest mean radius of a clay bed, in blocks. |
+| `BedReach` | 5 | Blocks under the ground a clay bed usually reaches down to: there a clay's own limits of height are read. |
+| `SourceStep` | 320 | Spacing, in blocks, of the steps the source of a place's gravel is followed up the land in. |
+| `MostSourceSteps` | 14 | Most steps the source of a place's gravel is followed up the land in. |
+| `SourceCells` | 9 | Spacing of the points a source is looked up at, in cells of the map. |
+| `Beside` | 30 | Farthest to the side a column is read, in blocks. |
+
 ### Aridity
 
 | Number | Value | What it does |
@@ -204,6 +228,25 @@ made before it. Lengths are in blocks unless a line says otherwise.
 | `SheetSupply` | 0.08 | Supply below which no sand lies at all. |
 | `WindBendWavelength` | 3200 | Length scale, in blocks, over which the wind's direction bends. |
 | `RegimeWavelength` | 22000 | Length scale, in blocks, of how settled the wind is (one direction or two). |
+
+### FrozenGround
+
+| Number | Value | What it does |
+| --- | --- | --- |
+| `PatchyBelow` | -1 | Mean temperature at the ground, in °C, below which frozen ground lies in patches. |
+| `WholeBelow` | -7 | Mean temperature at the ground, in °C, below which the ground is frozen everywhere. |
+| `GentleSlope` | 0.07 | Slope, as rise over run, up to which the ground is as frozen as its climate allows, and from which it is not taken as lowland. |
+| `SteepSlope` | 0.14 | Slope from which ground is too steep for permafrost to show. |
+| `Edge` | 0.35 | Share from which a column is frozen. |
+| `PolygonSpacing` | 21 | Spacing of the middles of the polygons, in blocks. |
+| `MoistRain` | 95 | Rain (0 to 255) from which polygons have muddy troughs over ice; drier ones have borders of stones. |
+| `PingoSpacing` | 900 | Pingos are placed one or none in each square of this side, in blocks. |
+| `PingoShare` | 0.6 | Share of those squares that hold a pingo, where the ground suits one. |
+| `PingoTemperature` | -3 | Warmest mean temperature at the ground, in °C, a pingo stands at. |
+| `PingoCountry` | 0 | Warmest mean temperature at sea level, in °C, of country with pingos: they belong to cold lowlands, not to cold heights. |
+| `SmallestPingo` | 22 | Smallest radius of a pingo, in blocks. |
+| `LargestPingo` | 52 | Largest radius of a pingo, in blocks. |
+| `Beside` | 30 | Farthest to the side a column is read, in blocks. |
 
 ### GlacialDeposits
 
@@ -336,6 +379,12 @@ made before it. Lengths are in blocks unless a line says otherwise.
 | Number | Value | What it does |
 | --- | --- | --- |
 | `RegionShift` | RegionCell * RegionCore / 2.0 | Shifts the coarse layer's squares by half their side, so the middle of the usual world of 1,024,000 blocks, where players start, lies well inside one of them. |
+
+### LowlandMap
+
+| Number | Value | What it does |
+| --- | --- | --- |
+| `Cell` | 64 | Spacing of the points, in blocks. |
 
 ### Mesas
 

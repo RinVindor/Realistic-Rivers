@@ -95,6 +95,12 @@ namespace RealisticRivers.Terrain
 
         private const int MostWetColumns = 1000;
 
+        /// <summary>
+        /// What rivers and frost made of the ground of the chunk columns filled but not yet given their soil (see
+        /// <see cref="GroundLayerSystem"/>), by chunk column; only chunk columns with some are listed.
+        /// </summary>
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<long, SimulatedLand.Layers[]> groundLayers = new System.Collections.Concurrent.ConcurrentDictionary<long, SimulatedLand.Layers[]>();
+
         /// <summary>Whether the game's terrain step has been replaced in this world.</summary>
         public bool Active { get; private set; }
 
@@ -519,6 +525,7 @@ namespace RealisticRivers.Terrain
             var rockAll = new ushort[Columns];
             var missing = new bool[Columns];
             SimulatedLand.Built[] wet = land.Wetlands != null && land.MayHoldWetlands(chunkX * ChunkSize, chunkZ * ChunkSize, ChunkSize) ? System.Buffers.ArrayPool<SimulatedLand.Built>.Shared.Rent(Columns) : null;
+            SimulatedLand.Layers[] layers = land.MayHoldLayers(chunkX * ChunkSize, chunkZ * ChunkSize, ChunkSize) ? new SimulatedLand.Layers[Columns] : null;
             Exception readError = null;
             (int X, int Z, int Radius)[] storyAreas = story.Current();
 
@@ -537,6 +544,11 @@ namespace RealisticRivers.Terrain
                 if (wet != null)
                 {
                     wet[i] = column;
+                }
+
+                if (layers != null)
+                {
+                    layers[i] = land.LayersAt(x, z, column);
                 }
 
                 heights[i] = column.Ground;
@@ -568,6 +580,10 @@ namespace RealisticRivers.Terrain
                         volcanic = Landscape.Volcanoes.Rock.None;
                         strataDepth = 0;
                         saltLake[i] = saltLake[i] && keepLake;
+                        if (layers != null)
+                        {
+                            layers[i] = default;
+                        }
                     }
                 }
 
@@ -637,6 +653,10 @@ namespace RealisticRivers.Terrain
                     sandAll[i] = 0;
                     shoreAll[i] = Landscape.Shores.Material.None;
                     rockAll[i] = 0;
+                    if (layers != null)
+                    {
+                        layers[i] = default;
+                    }
                 }
 
                 failures.Report("Building the land failed, so its shape is only rough here", chunkX, chunkZ, readError);
@@ -746,6 +766,16 @@ namespace RealisticRivers.Terrain
                 System.Buffers.ArrayPool<SimulatedLand.Built>.Shared.Return(wet);
             }
 
+            if (layers != null && Array.Exists(layers, l => l.River.Kind != Landscape.Alluvium.Kind.None || l.Frost.Frozen > 0))
+            {
+                if (groundLayers.Count > 200)
+                {
+                    groundLayers.Clear();
+                }
+
+                groundLayers[CellKey.Of(chunkX, chunkZ)] = layers;
+            }
+
             if (shore != null)
             {
                 if (shoreMaterials.Count > 20000)
@@ -816,6 +846,15 @@ namespace RealisticRivers.Terrain
         public ushort[] TakeVolcanicRock(int chunkX, int chunkZ)
         {
             return volcanicRock.TryRemove(CellKey.Of(chunkX, chunkZ), out ushort[] rock) ? rock : null;
+        }
+
+        /// <summary>
+        /// Takes what rivers and frost made of a chunk column's ground (indexed z * 32 + x), or null if there is nothing
+        /// (or it was not filled this session).
+        /// </summary>
+        public SimulatedLand.Layers[] TakeGroundLayers(int chunkX, int chunkZ)
+        {
+            return groundLayers.TryRemove(CellKey.Of(chunkX, chunkZ), out SimulatedLand.Layers[] layers) ? layers : null;
         }
 
         /// <summary>
