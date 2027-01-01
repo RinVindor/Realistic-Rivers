@@ -200,7 +200,7 @@ namespace RealisticRivers.Commands
         {
             IGround ground = planner.Ground;
             int maxRing = maxDistance / CoarseStep;
-            float oceanBlocksPerUnit = planner.Settings.MapSizeY / 256 * 0.33333f;
+            float oceanBlocksPerUnit = planner.Settings.OceanBlocksPerUnit;
             var candidates = new List<(int X, int Z, double Distance)>();
             for (int ring = 0; ring <= maxRing; ring++)
             {

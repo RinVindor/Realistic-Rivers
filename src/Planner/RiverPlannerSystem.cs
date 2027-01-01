@@ -262,6 +262,10 @@ namespace RealisticRivers.Planner
             {
                 Refuse(problem);
             }
+
+            // The world generators start next, and the game's own read the sea level as they do.
+            PrepareWorld();
+            LowSea.Apply(sapi, prepared);
         }
 
         private void OnInitWorldGen()
@@ -346,7 +350,21 @@ namespace RealisticRivers.Planner
                 return;
             }
 
-            World = LoadOrLockWorld(sapi, Config, out bool newlyLocked);
+            if (prepared == null || (prepared.OwnTerrain && !TerrainStepFound))
+            {
+                // Another mod took the game's terrain step out since the settings were read.
+                PrepareWorld();
+            }
+
+            World = prepared;
+            bool newlyLocked = unlocked;
+            if (unlocked)
+            {
+                Store(sapi).Lock(World);
+                unlocked = false;
+            }
+
+            Settings.LowSea = World.OwnTerrain && World.LowSea;
             sapi.Logger.Notification("[realisticrivers] {0} river settings for this world: {1}.", newlyLocked ? "Locked in" : "Loaded", World);
 
             Tint = new RiverTint(sapi, Config.DebugTintRivers);
@@ -362,12 +380,24 @@ namespace RealisticRivers.Planner
             prefetchListener = sapi.Event.RegisterGameTickListener(OnPrefetchTick, PrefetchIntervalMs);
         }
 
-        /// <summary>The river settings stored in the save, or the mod config's values stored there now if the save has none.</summary>
-        private static WorldRiverSettings LoadOrLockWorld(ICoreServerAPI api, RiversConfig config, out bool newlyLocked)
+        /// <summary>The world's settings as read before its generators started, and whether they are not in the save yet.</summary>
+        private WorldRiverSettings prepared;
+
+        private bool unlocked;
+
+        private bool TerrainStepFound => OwnTerrainSystem.TerrainStepIndex(sapi, out _) >= 0;
+
+        private void PrepareWorld()
+        {
+            prepared = LoadOrMakeWorld(sapi, Config, out unlocked);
+        }
+
+        /// <summary>The river settings stored in the save, or new ones from the mod config, to be stored once the planner starts, if the save has none.</summary>
+        private static WorldRiverSettings LoadOrMakeWorld(ICoreServerAPI api, RiversConfig config, out bool isNew)
         {
             WorldSettingsStore store = Store(api);
             WorldRiverSettings settings = store.Load(out WorldSettingsStore.State state, out bool fromBackup);
-            newlyLocked = settings == null;
+            isNew = settings == null;
             if (settings != null)
             {
                 if (fromBackup)
@@ -395,12 +425,11 @@ namespace RealisticRivers.Planner
                 }
             }
 
-            store.Lock(settings);
             return settings;
         }
 
         /// <summary>Whether this world is built on the mod's own land: locked with it, and the game's terrain step is there to replace.</summary>
-        private bool OnOwnLand => World.OwnTerrain && OwnTerrainSystem.TerrainStepIndex(sapi, out _) >= 0;
+        private bool OnOwnLand => World.OwnTerrain && TerrainStepFound;
 
         /// <summary>
         /// On own-land worlds locked with <see cref="WorldRiverSettings.PlateCoasts"/>, the sea comes from the plates: the

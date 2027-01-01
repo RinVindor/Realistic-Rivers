@@ -77,8 +77,7 @@ namespace RealisticRivers.Terrain
             mapSizeY = settings.MapSizeY;
             verticalScale = mapSizeY / 256.0;
 
-            // The game scales its ocean value to blocks of depth by world height this way (integer division included).
-            oceanBlocksPerUnit = mapSizeY / 256 * 0.33333f;
+            oceanBlocksPerUnit = settings.OceanBlocksPerUnit;
             noiseSets = new ThreadLocal<WorldgenNoiseSet>(() => new WorldgenNoiseSet(settings), false);
             plateOceans = settings.PlateOceans;
             landRain = settings.LandRain;

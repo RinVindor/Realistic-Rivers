@@ -43,11 +43,16 @@ namespace RealisticRivers.Terrain
 
         private const int TeleportBlocks = 2000;
 
+        /// <summary>Lowest level ground of a story location, in blocks above sea level.</summary>
+        private const int LowestStoryGround = 2;
+
         private ICoreServerAPI sapi;
         private GlobalConfig blocks;
         private SimulatedLand land;
         private GenerationFailures failures;
         private StoryAreas story;
+        private StoryGround storyGround;
+        private float oceanBlocksPerUnit;
         private long chunksFilled;
         private bool wavyCoasts;
         private bool storyShores;
@@ -155,7 +160,14 @@ namespace RealisticRivers.Terrain
         /// </summary>
         private void OnPrefetchTick(float deltaSeconds)
         {
-            if (!Active || Volatile.Read(ref prefetching) != 0)
+            if (!Active)
+            {
+                return;
+            }
+
+            // A command can move a story location while the world runs; the new place needs its building at ground level too.
+            storyGround.Raise(StoryLevel);
+            if (Volatile.Read(ref prefetching) != 0)
             {
                 return;
             }
@@ -236,6 +248,21 @@ namespace RealisticRivers.Terrain
             return Math.Max(ground, lakeTop);
         }
 
+        /// <summary>
+        /// Height a story location's ground is levelled to, before its bounds. Story locations stand on land the game forced
+        /// there, so it comes from the land with no ocean.
+        /// </summary>
+        private int StoryHeightAt(int x, int z)
+        {
+            return storyShores ? SurfaceAt(x, z) : land.HeightAt(x, z, 0, false);
+        }
+
+        /// <summary>Height of the level ground at a story location centred at a position.</summary>
+        private int StoryLevel(int x, int z)
+        {
+            return StoryAreas.LevelAt(StoryHeightAt(x, z), sapi.World.SeaLevel + LowestStoryGround, storyGround.CeilingAt(x, z));
+        }
+
         private void OnInitWorldGen()
         {
             RiverPlannerSystem planner = sapi.ModLoader.GetModSystem<RiverPlannerSystem>();
@@ -257,8 +284,10 @@ namespace RealisticRivers.Terrain
             }
 
             blocks = GlobalConfig.GetInstance(sapi);
-            story = new StoryAreas(sapi);
             land = ground.Land;
+            oceanBlocksPerUnit = planner.Settings.OceanBlocksPerUnit;
+            storyGround = new StoryGround(sapi);
+            story = new StoryAreas(sapi, world.StoryHeadroom ? storyGround.CeilingAt : null);
             failures = planner.Failures;
             wavyCoasts = ground.WavyCoasts;
             storyShores = world.StoryShores;
@@ -288,6 +317,8 @@ namespace RealisticRivers.Terrain
             {
                 MoveNewWorldSpawn(ground, ref spawnX, ref spawnZ);
             }
+
+            storyGround.Raise(StoryLevel);
 
             int reach = world.TileSize / 2 + world.Halo;
             System.Threading.Tasks.Task.Run(() =>
@@ -498,7 +529,7 @@ namespace RealisticRivers.Terrain
             float value = wavyCoasts
                 ? OceanWarp.At(region.OceanMap, chunkX / chunksPerRegion * regionSize, chunkZ / chunksPerRegion * regionSize, regionSize, chunkX * ChunkSize + localX, chunkZ * ChunkSize + localZ, land.Seed)
                 : ocean.At(localX / (float)ChunkSize, localZ / (float)ChunkSize);
-            return value * (sapi.WorldManager.MapSizeY / 256 * 0.33333f);
+            return value * oceanBlocksPerUnit;
         }
 
         private void Fill(IServerChunk[] chunks, int chunkX, int chunkZ)
@@ -527,7 +558,7 @@ namespace RealisticRivers.Terrain
             SimulatedLand.Built[] wet = land.Wetlands != null && land.MayHoldWetlands(chunkX * ChunkSize, chunkZ * ChunkSize, ChunkSize) ? System.Buffers.ArrayPool<SimulatedLand.Built>.Shared.Rent(Columns) : null;
             SimulatedLand.Layers[] layers = land.MayHoldLayers(chunkX * ChunkSize, chunkZ * ChunkSize, ChunkSize) ? new SimulatedLand.Layers[Columns] : null;
             Exception readError = null;
-            (int X, int Z, int Radius)[] storyAreas = story.Current();
+            (int X, int Z, int Radius, int Ceiling)[] storyAreas = story.Current();
 
             // Every column is read on its own, so the chunk's rows are read side by side on a few threads: this step is on
             // the chunk generation's critical path, and with the game's worldgen threads on it is the slowest stage.
@@ -565,10 +596,7 @@ namespace RealisticRivers.Terrain
                 }
                 if (storyAreas.Length > 0)
                 {
-                    // Story locations stand on land the game forced there, so their level comes from the land with no ocean.
-                    int levelled = storyShores
-                        ? StoryAreas.Level(x, z, heights[i], storyAreas, (sx, sz) => SurfaceAt(sx, sz), seaLevel + 2)
-                        : StoryAreas.Level(x, z, heights[i], storyAreas, (sx, sz) => land.HeightAt(sx, sz, 0, false), seaLevel + 2);
+                    int levelled = StoryAreas.Level(x, z, heights[i], storyAreas, StoryHeightAt, seaLevel + LowestStoryGround);
                     if (levelled != heights[i])
                     {
                         // A lake beside a story location keeps its water over the ground easing down into it; on the

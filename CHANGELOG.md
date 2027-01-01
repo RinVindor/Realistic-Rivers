@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.81
+- Taller mountains in worlds of the same height. On the mod's own land the sea now stands at block 110 however high the world is, instead of at 43% of its height, and all the height gained goes to the ranges: in a world 384 high the room above the sea grows from 211 to 266 blocks, in one 512 high from 284 to 394. Plains and hills stand about as high above the sea as before. There is as much ground under the sea as in the game's usual world of 256 blocks.
+  - Needs a new world; worlds whose river settings were locked before 0.9.81 keep their sea level (`LowSea`, settings version 79).
+- The village, the Devastation's tower and Tobias' cave stand on the ground on the mod's own land. The game places them from sea level, and the mod's land is higher there, so the village lay under some 30 blocks of rock and the tower was sunk to its top. They are now raised with the land, and in new worlds the level ground around a story location stays low enough for its buildings to fit under the top of the world (`StoryHeadroom`).
+  - Existing worlds too, for each of these places nobody has been near yet. One that has been built already stays where it is.
+
 ## 0.9.80
 - Rivers leave their ground behind on the mod's own land:
   - Alluvial fans, where streams come out of a range onto flat land, are gravel of the rock the range is made of, bare along the courses floods take and under thin soil elsewhere, with some muddy gravel lower down.

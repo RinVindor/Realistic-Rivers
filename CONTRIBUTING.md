@@ -64,6 +64,7 @@ Everything since 0.9.59 was checked on servers without a screen, and by tests. P
 - Rock and ores of 0.9.70, and the gorges and river joins of 0.9.69.
 - Black willows and the order of riverside trees of 0.9.71.
 - `/rw goto ocean` with a player.
+- The story locations of 0.9.81 on raised ground: walking into the village and Tobias' cave, the way between the two times at the Devastation's tower, and its boss.
 - The look of frozen soil, and the fans, floodplains and permafrost of 0.9.80.
 
 ## Open issues

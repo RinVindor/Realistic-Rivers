@@ -193,6 +193,21 @@ namespace RealisticRivers.Tests
         }
 
         [Fact]
+        public void TheSeaStandsLowInNewWorldsOnly()
+        {
+            var old = new WorldRiverSettings { Version = 78, OwnTerrain = true };
+            WorldRiverSettings.Migrate(old);
+            Assert.Equal(165, old.SeaLevelFrom(165));
+            Assert.False(old.StoryHeadroom);
+
+            var own = new WorldRiverSettings { OwnTerrain = true };
+            Assert.Equal(110, own.SeaLevelFrom(165));
+            Assert.Equal(110, own.SeaLevelFrom(220));
+            Assert.Equal(55, own.SeaLevelFrom(55));
+            Assert.Equal(165, new WorldRiverSettings().SeaLevelFrom(165));
+        }
+
+        [Fact]
         public void WorldsLockedEarlierKeepTheirGround()
         {
             var old = new WorldRiverSettings { Version = 77 };
