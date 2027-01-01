@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.82
+- Ground cover and trees stand at the right height above the lower sea of 0.9.81. The game places soil, glacier ice, lake beds and trees by the share of the world's height they lie at, counted from the bottom and meant for a sea at 43% of it. With the sea at block 110 those limits lay much further above the sea: cold country that used to be under snow and ice had bare soil and larches, and trees kept to low ground stood in the hills. They now lie at the same share of the land's height as before. Nothing changes in the temperature, which falls with height as it did.
+  - Worlds with the lower sea only. In one started with 0.9.81, new chunks get the corrected ground.
+
 ## 0.9.81
 - Taller mountains in worlds of the same height. On the mod's own land the sea now stands at block 110 however high the world is, instead of at 43% of its height, and all the height gained goes to the ranges: in a world 384 high the room above the sea grows from 211 to 266 blocks, in one 512 high from 284 to 394. Plains and hills stand about as high above the sea as before. There is as much ground under the sea as in the game's usual world of 256 blocks.
   - Needs a new world; worlds whose river settings were locked before 0.9.81 keep their sea level (`LowSea`, settings version 79).

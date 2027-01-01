@@ -3,7 +3,7 @@
 What someone new to the code needs to pick it up: where the mod stands, how to build and test it, and what is still open. `README.md` describes what the mod does, `CHANGELOG.md` what each version changed, `GLOSSARY.md` the words used in the code, `TUNING.md` every number that shapes the land, and `standards.md` the rules every change follows.
 
 ## Where the mod stands
-Version 0.9.80, world settings version 78. The next change takes 0.9.81, and settings version 79 if it needs a setting of its own.
+Version 0.9.82, world settings version 79. The next change takes 0.9.83, and settings version 80 if it needs a setting of its own.
 
 Since 0.9.58, in short (details in `CHANGELOG.md`):
 
