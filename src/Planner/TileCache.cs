@@ -61,6 +61,41 @@ namespace RealisticRivers.Planner
             return Get(TileXOf(blockX), TileXOf(blockZ));
         }
 
+        /// <summary>Whether chunks have the planned erosion cut out of them: only the game's own terrain is reshaped (see CutAt).</summary>
+        private bool ErodesChunks => world.ErosionStrength > 0 && !world.OwnTerrain;
+
+        /// <summary>Whether making a chunk waits for its tile's plan: for its rivers or for its erosion.</summary>
+        public bool NeededByChunks => world.CarveRivers || ErodesChunks;
+
+        /// <summary>
+        /// The tiles under an area, and those whose erosion reaches into it across a tile edge, that are not planned yet.
+        /// Plans nothing.
+        /// </summary>
+        public List<(int TileX, int TileZ)> Unplanned(int minX, int minZ, int maxX, int maxZ)
+        {
+            int reach = ErodesChunks ? EdgeBlend : 0;
+            int firstX = TileXOf(Math.Max(0, minX - reach));
+            int lastX = TileXOf(Math.Min(ground.MapSizeX - 1, maxX + reach));
+            int firstZ = TileXOf(Math.Max(0, minZ - reach));
+            int lastZ = TileXOf(Math.Min(ground.MapSizeZ - 1, maxZ + reach));
+            var unplanned = new List<(int TileX, int TileZ)>();
+            lock (entriesLock)
+            {
+                for (int tileZ = firstZ; tileZ <= lastZ; tileZ++)
+                {
+                    for (int tileX = firstX; tileX <= lastX; tileX++)
+                    {
+                        if (!entries.TryGetValue(CellKey.Of(tileX, tileZ), out Entry entry) || !entry.Tile.IsReady)
+                        {
+                            unplanned.Add((tileX, tileZ));
+                        }
+                    }
+                }
+            }
+
+            return unplanned;
+        }
+
         /// <summary>
         /// Width, in blocks, of the band each side of a tile edge where the erosion cut of the two tiles is blended, so
         /// the land has no step where tiles meet. Not in the source; wide enough to hide differences between tiles.

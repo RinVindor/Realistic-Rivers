@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.85
+- New worlds no longer log "worldgen has become stuck in an endless loop" while they start. With more than one world generation thread (`MaxWorldgenThreads` in `servermagicnumbers.json`; the game's default is one), the game takes its generator to be stuck when it has had nothing to do for 12 seconds, and planning the first 16 km of rivers takes longer. It then went on without the spawn chunks. Later in the game the same wait, after a teleport to new land for example, stopped the server. The rivers are now planned before the game starts counting. It takes no longer than before, and the loading screen says what it is waiting for.
+  - Existing worlds too. No land changes, and a saved world opens as quickly as before.
+
 ## 0.9.84
 - Mangroves of the Realistic Tree Heights mod stand on this mod's warm coasts. With both mods installed, this one still picks where mangroves stand on its own land, and grows that mod's red and black mangroves there instead of the small ones it builds from kapok: red ones in the water and along the sea's edge, black ones mostly behind them, smaller where the coast is cooler. They stand farther apart than the kapok ones and leave the tidal creeks open. Without that mod nothing changes. Any mod whose trees are called `redmangrove` and `blackmangrove` works the same way.
   - Chunks where this mod picks the places of mangroves are marked, so that the other mod can leave them alone. Versions of Realistic Tree Heights that do not look for the mark yet plant theirs as well.
