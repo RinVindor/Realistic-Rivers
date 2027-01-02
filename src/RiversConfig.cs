@@ -81,8 +81,8 @@ namespace RealisticRivers
         public int LandCacheLimitMB { get; set; } = 500;
 
         /// <summary>
-        /// Lights the lava on cave floors in one pass for each chunk column, where the game takes up to seconds (see
-        /// <see cref="Gen.CaveLavaLightSystem"/>). For worlds with and without the mod's own terrain; not locked into the world.
+        /// Lights the lava on cave floors in one pass for each chunk column, where the game takes up to seconds, and
+        /// other glowing blocks in new chunks with less memory (see <see cref="Gen.CaveLavaLightSystem"/>). For worlds with and without the mod's own terrain; not locked into the world.
         /// </summary>
         public bool FastLavaLight { get; set; } = true;
 

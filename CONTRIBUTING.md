@@ -3,7 +3,7 @@
 What someone new to the code needs to pick it up: where the mod stands, how to build and test it, and what is still open. `README.md` describes what the mod does, `CHANGELOG.md` what each version changed, `GLOSSARY.md` the words used in the code, `TUNING.md` every number that shapes the land, and `standards.md` the rules every change follows.
 
 ## Where the mod stands
-Version 0.9.89, world settings version 81. The next change takes 0.9.90, and settings version 82 if it needs a setting of its own.
+Version 0.9.91, world settings version 81. The next change takes 0.9.92, and settings version 82 if it needs a setting of its own.
 
 Since 0.9.58, in short (details in `CHANGELOG.md`):
 
@@ -21,6 +21,7 @@ Since 0.9.58, in short (details in `CHANGELOG.md`):
 | 0.9.80 | Gravel fans, floodplains with rich soil and clay of any mod, permafrost in cold lowlands. |
 | 0.9.88 | No sheer walls of rock and sand along dry rivers. |
 | 0.9.89 | Plains have the climate the world asks for, rivers reach salt lakes. |
+| 0.9.91 | Less memory used while chunks are made. |
 
 **Names that must stay.** The mod id `realisticrivers`, `ModConfig/realisticrivers.json`, the `VintagestoryData/RealisticRivers` folder and the code's namespaces keep the old name. Worlds store their blocks and settings under that id, so changing it breaks them. The zip is `realisticworlds_<version>.zip` from 0.9.89 on; its name does not matter to the game.
 

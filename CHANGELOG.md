@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.91
+- Less memory used while chunks are made: 1.3 MB for each new chunk column instead of 3.2 MB on a test server with game 1.23.0-rc.1 and 6 world generation threads (1.8 instead of 3.1 MB with 1.22.7), so the clean-up that stops every thread for a moment comes about half as often. Chunks are made about as fast as before.
+  - The game's queue of waiting chunks made a few small objects each time it asked whether the chunks next to one were ready, many thousands of times a second. It now gets its answer without them.
+  - The light around glowing blocks in new chunks is worked out without the objects the game makes for every block it lights.
+  - Reading the mod's own land no longer makes several small objects for each block column.
+  - Existing worlds too. No land or light changes: every block comes out the same. The first two also work on the game's own terrain.
+
 ## 0.9.89
 - Inland plains have the climate the world's settings ask for. The game cools the air by 1 °C for every 6 blocks above the sea and adds rain, as if plains stood at sea level, while the mod's inland plains stand some 50 to 80 blocks above it. They came out about 10 °C colder than the climate map says and wetter too, so a hot dry world grew maples and oaks, on its dunes as well. The climate map now makes up for the height of plains. Foothills cool quickly on the way up, and high mountains are as cold as before.
   - This holds for every starting climate, so cool and temperate worlds also get warmer plains than before, with the trees and crops that go with them.
