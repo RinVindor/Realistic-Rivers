@@ -559,6 +559,7 @@ namespace RealisticRivers.Terrain
             SimulatedLand.Layers[] layers = land.MayHoldLayers(chunkX * ChunkSize, chunkZ * ChunkSize, ChunkSize) ? new SimulatedLand.Layers[Columns] : null;
             Exception readError = null;
             (int X, int Z, int Radius, int Ceiling)[] storyAreas = story.Current();
+            System.Func<int, int, int> storyHeightAt = StoryHeightAt;
 
             // Every column is read on its own, so the chunk's rows are read side by side on a few threads: this step is on
             // the chunk generation's critical path, and with the game's worldgen threads on it is the slowest stage.
@@ -596,7 +597,7 @@ namespace RealisticRivers.Terrain
                 }
                 if (storyAreas.Length > 0)
                 {
-                    int levelled = StoryAreas.Level(x, z, heights[i], storyAreas, StoryHeightAt, seaLevel + LowestStoryGround);
+                    int levelled = StoryAreas.Level(x, z, heights[i], storyAreas, storyHeightAt, seaLevel + LowestStoryGround);
                     if (levelled != heights[i])
                     {
                         // A lake beside a story location keeps its water over the ground easing down into it; on the

@@ -142,6 +142,14 @@ namespace RealisticRivers.Landscape
         private readonly ConcurrentDictionary<long, Retried<Grid>> windows = new ConcurrentDictionary<long, Retried<Grid>>();
         private readonly ConcurrentDictionary<long, Retried<Grid>> tiles = new ConcurrentDictionary<long, Retried<Grid>>();
         private readonly ConcurrentDictionary<long, Retried<Grid>> regions = new ConcurrentDictionary<long, Retried<Grid>>();
+
+        // Kept, because each block column read asks for these several times and would make new ones every time.
+        private readonly Func<int, int, Grid> windowAt;
+        private readonly Func<int, int, Grid> tileAt;
+        private readonly Func<int, int, Grid> regionAt;
+        private readonly Func<int, int, bool> windowReady;
+        private readonly Func<int, int, bool> tileReady;
+        private readonly Func<int, int, bool> regionReady;
         private long gridsLoaded;
         private long windowsBuilt;
         private long tilesBuilt;
@@ -208,6 +216,12 @@ namespace RealisticRivers.Landscape
             Regional = options.Regional;
             boldRanges = options.BoldRanges;
             plates = new Plates(seed, landformScale, options.Regional);
+            windowAt = WindowAt;
+            tileAt = TileAt;
+            regionAt = RegionGridAt;
+            windowReady = (gx, gz) => Ready(windows, gx, gz);
+            tileReady = (gx, gz) => Ready(tiles, gx, gz);
+            regionReady = (gx, gz) => Ready(regions, gx, gz);
         }
 
         /// <summary>
@@ -334,7 +348,7 @@ namespace RealisticRivers.Landscape
         public (double Ground, double Lake, double Relief, double Fjord, double Shore, double AboveWater) ShapedWithShores(double x, double z)
         {
             (x, z) = Warped(x, z);
-            return BlendAll(x, z, TileCell, TileCore, TileBlend, TileAt, (gx, gz) => Ready(tiles, gx, gz), true);
+            return BlendAll(x, z, TileCell, TileCore, TileBlend, tileAt, tileReady, true);
         }
 
         /// <summary>
@@ -766,7 +780,7 @@ namespace RealisticRivers.Landscape
         /// <summary>The wide layer's ground height at a block position, in blocks above sea level.</summary>
         public double WideAt(double x, double z)
         {
-            return BlendAll(x, z, WideCell, WideCore, WideBlend, WindowAt, (gx, gz) => Ready(windows, gx, gz), false).Ground;
+            return BlendAll(x, z, WideCell, WideCore, WideBlend, windowAt, windowReady, false).Ground;
         }
 
         private (double Ground, double Lake, double Relief, double Fjord, double Shore, double AboveWater) BlendAll(double x, double z, int cell, int core, int blend, Func<int, int, Grid> grid, Func<int, int, bool> ready, bool smooth)
@@ -889,8 +903,13 @@ namespace RealisticRivers.Landscape
                 return;
             }
 
-            int[] cells = needed.Slice(0, count).ToArray();
-            BackgroundWork.For(0, count / 2, k => grid(cells[2 * k], cells[2 * k + 1]));
+            BuildTogether(needed.Slice(0, count).ToArray(), grid);
+        }
+
+        /// <summary>Apart from <see cref="PrepareTogether"/>, for the same reason as <see cref="MakeWindow"/>.</summary>
+        private static void BuildTogether(int[] cells, Func<int, int, Grid> grid)
+        {
+            BackgroundWork.For(0, cells.Length / 2, k => grid(cells[2 * k], cells[2 * k + 1]));
         }
 
         /// <summary>A grid's share at an offset from the start of the area it owns: 1 inside, easing to 0 across the blend band at each end.</summary>

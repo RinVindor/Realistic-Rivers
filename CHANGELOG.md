@@ -1,8 +1,18 @@
 # Changelog
 
+## 0.9.92
+- The faster sunlight of 0.9.90 and the lower memory use of 0.9.91 in one build. Each was made on top of 0.9.89 without the other.
+
+## 0.9.91
+- Less memory used while chunks are made: 1.3 MB for each new chunk column instead of 3.2 MB on a test server with game 1.23.0-rc.1 and 6 world generation threads (1.8 instead of 3.1 MB with 1.22.7), so the clean-up that stops every thread for a moment comes about half as often. Chunks are made about as fast as before.
+  - The game's queue of waiting chunks made a few small objects each time it asked whether the chunks next to one were ready, many thousands of times a second. It now gets its answer without them.
+  - The light around glowing blocks in new chunks is worked out without the objects the game makes for every block it lights.
+  - Reading the mod's own land no longer makes several small objects for each block column.
+  - Existing worlds too. No land or light changes: every block comes out the same. The first two also work on the game's own terrain.
+
 ## 0.9.90
 - Faster chunk generation: the sunlight of new chunks is worked out more than ten times faster inside a chunk column and six to nine times faster across its borders. The game asks for every block and every light level one at a time; the mod reads and writes them 32 at a time, and gives each block its light once. On a test server with 6 world generation threads, chunks were made about 10% faster in all.
-  - Every world with the mod, existing ones too, with or without the mod's own terrain. The light comes out the same in every block. On game 1.22 only, sunlight no longer shines through chiselled blocks of ruins that stand near a chunk border: the game looked them up in the wrong place, which 1.23 has put right.
+  - Every world with the mod, existing ones too, with or without the mod's own terrain. The light comes out the same in every block. On game 1.22 only, a few blocks around the chiselled blocks of ruins are lit differently: the game looked those up in the wrong place near chunk borders, and with several world generation threads at times elsewhere too, which 1.23 has put right.
   - It can be turned off with `FastSunlight` in the mod's settings file. If a game version does not fit, or something fails, the game lights the chunks itself and the log says so.
 
 ## 0.9.89
