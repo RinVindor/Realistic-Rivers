@@ -394,6 +394,11 @@ namespace RealisticRivers.Terrain
             try
             {
                 Fill(request.Chunks, request.ChunkX, request.ChunkZ);
+                if (land.Wetlands != null && AddedMangroves.Available(sapi))
+                {
+                    AddedMangroves.Claim(request.Chunks[0].MapChunk);
+                }
+
                 Interlocked.Increment(ref chunksFilled);
             }
             catch (Exception e)

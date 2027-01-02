@@ -92,7 +92,7 @@ Ground that stays frozen all year in cold lowlands on **own land** (`Landscape/F
 _Avoid_: frost (that is the game's look of open ground in winter)
 
 **Wetland**:
-Waterlogged ground on **own land** (`Landscape/Wetlands.cs`), laid as chunks are filled; rivers are planned without it. Inland: **swamp** (wooded, on mild or warm valley floors), **marsh** (the same, open with reeds), **fen** (cold valley floors, thin peat), **bog** (cool flat ground fed by rain alone, deep peat). On coasts the waves do not reach: **salt marsh** (grass level with the sea, cut by tidal creeks) and **mangrove** (its trees, where it is warm). Worlds locked before 0.9.55 have none.
+Waterlogged ground on **own land** (`Landscape/Wetlands.cs`), laid as chunks are filled; rivers are planned without it. Inland: **swamp** (wooded, on mild or warm valley floors), **marsh** (the same, open with reeds), **fen** (cold valley floors, thin peat), **bog** (cool flat ground fed by rain alone, deep peat). On coasts the waves do not reach: **salt marsh** (grass level with the sea, cut by tidal creeks) and **mangrove** (its trees, where it is warm: another mod's where one brings them, else built from kapok). Worlds locked before 0.9.55 have none.
 _Avoid_: marsh for all of them (only the open reedy kind), pond
 
 **Stretch**:

@@ -625,6 +625,12 @@ made before it. Lengths are in blocks unless a line says otherwise.
 | `WillowShare` | 0.35 | Share of a swamp's trees that are black willow, in games that have it. |
 | `SwampSpacing` | 7 | Spacing of the points a swamp's trees may stand at, in blocks. |
 | `MangroveSpacing` | 6 | Spacing of the points a mangrove's trees may stand at, in blocks. |
+| `AddedMangroveSpacing` | 8 | The same for the mangroves of another mod, which are about twice the size of this mod's own. |
+| `RedMangroveOnly` | 0 | Distance inland of the sea's edge, in blocks, up to which mangroves are nearly all red. |
+| `BlackMangroveMostly` | 40 | Distance inland, in blocks, from which mangroves on ground out of the water are mostly black. |
+| `SmallestMangrove` | 0.55 | Smallest size a mangrove of another mod is grown at; 1 is its typical size. |
+| `LargestMangrove` | 1.4 | Largest size a mangrove of another mod is grown at. |
+| `TallMangroveTemperature` | 25 | Temperature at sea level, in °C, from which such mangroves reach their full size. |
 | `BogSpacing` | 13 | Spacing of the points a bog's few stunted trees may stand at, in blocks. |
 
 ### Wetlands

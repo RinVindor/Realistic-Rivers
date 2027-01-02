@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.84
+- Mangroves of the Realistic Tree Heights mod stand on this mod's warm coasts. With both mods installed, this one still picks where mangroves stand on its own land, and grows that mod's red and black mangroves there instead of the small ones it builds from kapok: red ones in the water and along the sea's edge, black ones mostly behind them, smaller where the coast is cooler. They stand farther apart than the kapok ones and leave the tidal creeks open. Without that mod nothing changes. Any mod whose trees are called `redmangrove` and `blackmangrove` works the same way.
+  - Chunks where this mod picks the places of mangroves are marked, so that the other mod can leave them alone. Versions of Realistic Tree Heights that do not look for the mark yet plant theirs as well.
+  - Existing worlds too, in new chunks. No land changes.
+
 ## 0.9.83
 - Snow follows the temperature on mountainsides. The game works out how much snow falls and melts only at sea level and at the top of the world, and blends the two for every height between, so above a mild coast slopes at -20 °C could stay bare all winter. On the mod's own land snow now builds up and melts by the temperature and the rain at each height, so the snow line climbs in spring and comes down in autumn with the cold.
   - Existing worlds too; the snow changes as time passes. No land changes.

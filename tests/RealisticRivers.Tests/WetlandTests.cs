@@ -219,6 +219,34 @@ namespace RealisticRivers.Tests
         }
 
         [Fact]
+        public void RedMangrovesStandInTheWaterAndBlackOnesBehind()
+        {
+            List<(string Code, float Size)> Grow(Wetlands.Surface surface, float inland, double temperature) => Enumerable.Range(0, 1000)
+                .Select(i => WetlandPlants.MangroveAt(Seed, i * 7, i * 13, new Wetlands.Column { Kind = Wetlands.Kind.Mangrove, Surface = surface, Inland = inland, Temperature = temperature }))
+                .ToList();
+            double Black(List<(string Code, float Size)> trees) => trees.Count(t => t.Code == WetlandPlants.BlackMangroveCode) / (double)trees.Count;
+
+            List<(string Code, float Size)> warm = Grow(Wetlands.Surface.Ground, 60, 27);
+            List<(string Code, float Size)> cool = Grow(Wetlands.Surface.Ground, 60, 20);
+            Assert.Equal(0, Black(Grow(Wetlands.Surface.Pool, 60, 27)));
+            Assert.InRange(Black(Grow(Wetlands.Surface.Ground, -20, 27)), 0.02, 0.2);
+            Assert.InRange(Black(warm), 0.8, 0.98);
+            Assert.True(cool.Average(t => t.Size) < 0.8 * warm.Average(t => t.Size), "cool coasts do not grow smaller mangroves");
+            Assert.All(warm.Concat(cool), t => Assert.InRange(t.Size, WetlandPlants.SmallestMangrove - 0.001, WetlandPlants.LargestMangrove));
+        }
+
+        [Fact]
+        public void LargerMangrovesStandFartherApartAndOffTheCreeks()
+        {
+            int Trees(Wetlands.Surface surface, bool added) => Enumerable.Range(0, 240 * 240)
+                .Count(i => WetlandPlants.TreeAt(Seed, i % 240, i / 240, new Wetlands.Column { Kind = Wetlands.Kind.Mangrove, Surface = surface, Share = 1 }, added));
+
+            Assert.InRange(Trees(Wetlands.Surface.Pool, true), 1, (int)(0.65 * Trees(Wetlands.Surface.Pool, false)));
+            Assert.Equal(0, Trees(Wetlands.Surface.DeepPool, true));
+            Assert.True(Trees(Wetlands.Surface.DeepPool, false) > 0);
+        }
+
+        [Fact]
         public void OpenSteepHighOrFrozenCoastsHaveNone()
         {
             Assert.All(Coast(12, 0.5), c => Assert.Equal(Wetlands.Kind.None, c.Kind));

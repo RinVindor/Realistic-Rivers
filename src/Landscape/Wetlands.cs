@@ -158,6 +158,9 @@ namespace RealisticRivers.Landscape
 
             /// <summary>On coasts, the column's new height in world blocks relative to sea level.</summary>
             public double Height;
+
+            /// <summary>On coasts, how far inland of the sea's edge the column is, in blocks; below 0 out over the sea.</summary>
+            public float Inland;
         }
 
         private readonly struct Spot
@@ -359,6 +362,7 @@ namespace RealisticRivers.Landscape
             var result = new Column { Temperature = weather.Temperature, Share = Smooth((share - Edge) / 0.3) };
             bool warm = weather.Temperature > MangroveTemperature + 2 * (ValueNoise.Sample(seed + 1729, x, z, 400) - 0.5);
             result.Kind = warm ? Kind.Mangrove : Kind.SaltMarsh;
+            result.Inland = (float)setting.Inland;
 
             // Creeks follow the level lines of noise, which wind and join as tidal creeks do; the largest reach farthest in.
             double narrowing = 1 - 0.6 * Math.Clamp(setting.Inland / MarshInland, 0, 1);

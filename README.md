@@ -15,7 +15,7 @@ The mod works in two ways. Each new world gets one of them, and keeps it.
 - Coasts with beaches, cliffs, barrier islands and lagoons.
 - Rock that follows the plates: granite in the mountains, folded stripes of hard and soft rock beside them, sediments on plains and in rifts, and ores where such rock holds them.
 - Rain that follows the land: wet coasts, and dry country behind the ranges.
-- Lakes above sea level, swamps, bogs and salt marshes, woodland along rivers and plants on dunes.
+- Lakes above sea level, swamps, bogs and salt marshes, woodland along rivers and plants on dunes. With the Realistic Tree Heights mod, its red and black mangroves grow on warm sheltered coasts.
 - Fans of gravel at the foot of ranges, floodplains of rich soil with beds of red and blue clay (and the clays other mods add), and permafrost with ground ice and pingos in cold lowlands.
 - Gorges, waterfalls with plunge pools, braided reaches and oxbow lakes.
 

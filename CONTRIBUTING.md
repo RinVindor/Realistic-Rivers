@@ -3,7 +3,7 @@
 What someone new to the code needs to pick it up: where the mod stands, how to build and test it, and what is still open. `README.md` describes what the mod does, `CHANGELOG.md` what each version changed, `GLOSSARY.md` the words used in the code, `TUNING.md` every number that shapes the land, and `standards.md` the rules every change follows.
 
 ## Where the mod stands
-Version 0.9.83, world settings version 79. The next change takes 0.9.84, and settings version 80 if it needs a setting of its own.
+Version 0.9.84, world settings version 79. The next change takes 0.9.85, and settings version 80 if it needs a setting of its own.
 
 Since 0.9.58, in short (details in `CHANGELOG.md`):
 
@@ -66,6 +66,9 @@ Everything since 0.9.59 was checked on servers without a screen, and by tests. P
 - `/rw goto ocean` with a player.
 - The story locations of 0.9.81 on raised ground: walking into the village and Tobias' cave, the way between the two times at the Devastation's tower, and its boss.
 - The look of frozen soil, and the fans, floodplains and permafrost of 0.9.80.
+
+## Working with other mods
+- **Mangroves.** In the terrain step every chunk column filled with the mod's own land gets the map chunk mod data `realisticrivers:mangroves` (one byte, 1) when another mod brings the tree generators `game:redmangrove` and `game:blackmangrove`, in worlds with wetlands. It means this mod decides about mangroves there, also where it plants none. Realistic Tree Heights reads it to skip its own planting, so neither the name nor the value may change (`Terrain/AddedMangroves.cs`).
 
 ## Open issues
 - **Mountain flanks** are gentler since 0.9.79: the median slope at one peak went from 0.52 to 0.38. If ranges look too soft, `DepthShare` and `MostCut` in `Gullies` are the numbers to try.
