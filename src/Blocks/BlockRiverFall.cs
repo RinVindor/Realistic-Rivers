@@ -9,7 +9,7 @@ namespace RealisticRivers.Blocks
 {
     /// <summary>
     /// Falling river water. It sprays from its open sides and roars like the game's waterfalls, and where it lands on
-    /// water it also throws up droplets and mist, more the higher the fall.
+    /// water it also throws up droplets and mist, more the higher the fall, and leaves foam that floats off downstream.
     /// </summary>
     public sealed class BlockRiverFall : BlockWaterfall
     {
@@ -24,6 +24,9 @@ namespace RealisticRivers.Blocks
 
         /// <summary>The same for mist.</summary>
         private const double MistChance = 0.4;
+
+        /// <summary>The same for foam below any fall.</summary>
+        private const double FoamChance = 0.4;
 
         private readonly SprayParticles spray = new SprayParticles();
         private WaterEffectsSystem effects;
@@ -55,6 +58,11 @@ namespace RealisticRivers.Blocks
             if (!below.IsLiquid() || below is BlockWaterfall)
             {
                 return;
+            }
+
+            if (below is BlockRiverWater river && random.NextDouble() < effects.Strength * FoamChance)
+            {
+                river.FloatFoam(manager, spray, at);
             }
 
             int height = 1;

@@ -26,7 +26,7 @@ On both, rivers:
 - freeze over where it is cold;
 - foam on steep reaches, and fall with spray, mist and a roar.
 
-On any land, waves foam along the sea's beaches and break into spray against its cliffs, more in a strong wind.
+On any land, waves foam along the sea's beaches and break into spray against its cliffs, more in a strong wind, which also brings whitecaps on open water. Large lakes have small waves, and thin mist lies over rivers, lakes and swamps on cool, calm mornings.
 
 The mod also draws the minimap and the world map, in every world: new land shows as soon as its chunks arrive, a large explored map opens quickly, and it zooms out further. It takes the place of the Fast Map mod, which keeps drawing the map as long as it is installed.
 
@@ -91,7 +91,7 @@ These work on each player's own map and need no privilege:
 | `OpenMismatchedWorlds` | false | The mod does not open a world whose new land would not match the land already there: one last played with a newer version of the mod, one whose stored river settings are damaged, or one on the mod's own terrain while the game's terrain step is missing (another mod may replace it). The server stops before anything is generated, and the log says why. True opens it anyway. Not locked into the world. |
 | `FastLavaLight` | true | Lights the lava on cave floors in one pass per chunk column. The game alone takes up to seconds there, during which no chunks are made. Other glowing blocks in new chunks are lit as the game does it, with less memory. Works on any terrain. Not locked into the world. |
 | `FastSunlight` | true | Works out the sunlight of new chunks several times faster than the game, with the same result. Works on any terrain. Not locked into the world. |
-| `WaterEffects` | 1.0 | How much mist and splashing water there is under waterfalls, and foam and spray along the sea's shores: 0 for none, up to 3. Also follows the game's particle setting. Read by each player's game. Not locked into the world. |
+| `WaterEffects` | 1.0 | How much mist, foam and spray there is at waterfalls, on rivers and lakes and along the sea: 0 for none, up to 3. Also follows the game's particle setting. Read by each player's game. Not locked into the world. |
 | `FastWorldMap` | true | Draws the minimap and the world map with the mod's own map layer. Off leaves them to the game. Read by each player's game when a world is opened. Not locked into the world. |
 | `WorldMapMinZoom` | 0.1 | How far the world map zooms out with `FastWorldMap`, in screen pixels for each block: from 0.05 to 0.25, where the game stops. |
 | `LandCacheLimitMB` | 500 | Most disk space the simulated land kept for all worlds together may take (about 30 MB per explored world). When a world is opened, the land of the worlds not opened for longest is cleared beyond it, and built again if they are opened. Not locked into the world. |

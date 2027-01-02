@@ -8,9 +8,10 @@ using Vintagestory.GameContent;
 namespace RealisticRivers.Effects
 {
     /// <summary>
-    /// Waves at the shore, on the game's sea water (added to it by patches/saltwater.json): lines of foam that come in
-    /// and run up beaches, and spray where a wave breaks against a cliff. Only open water under the sky that lies within
-    /// <see cref="Surf.Reach"/> blocks of land does anything, so the game keeps no list of the rest of the sea.
+    /// Waves at the shore, on the game's sea water (added to it by patches/water.json): lines of foam that come in
+    /// and run up beaches, and spray where a wave breaks against a cliff. Large lakes have them too, small and quick and
+    /// without mist. Only open water under the sky that lies within
+    /// <see cref="Surf.Reach"/> blocks of land does anything, so the game keeps no list of the rest of the water.
     /// </summary>
     public sealed class BlockBehaviorSurf : BlockBehavior
     {
@@ -25,9 +26,13 @@ namespace RealisticRivers.Effects
         /// <summary>The same for mist off a cliff.</summary>
         private const double MistChance = 0.15;
 
+        /// <summary>Strength of a lake's waves beside the sea's.</summary>
+        private const double LakeStrength = 0.4;
+
         private readonly SprayParticles spray = new SprayParticles();
         private WaterEffectsSystem effects;
         private bool surface;
+        private bool lake;
 
         public BlockBehaviorSurf(Block block)
             : base(block)
@@ -39,6 +44,7 @@ namespace RealisticRivers.Effects
             base.OnLoaded(api);
             effects = api.Side == EnumAppSide.Client ? api.ModLoader.GetModSystem<WaterEffectsSystem>() : null;
             surface = block.Variant["flow"] == "still" && block.Variant["height"] == "7";
+            lake = block.LiquidCode == "water";
         }
 
         public override bool ShouldReceiveClientParticleTicks(IWorldAccessor world, IPlayer byPlayer, BlockPos pos, ref EnumHandling handling)
@@ -49,9 +55,9 @@ namespace RealisticRivers.Effects
                 return false;
             }
 
-            Cells cells = new Cells(world.BlockAccessor, pos);
+            ShoreCells cells = new ShoreCells(world.BlockAccessor, pos, block.LiquidCode);
             ShoreSide shore = Surf.FindShore(cells);
-            if (!shore.Found || Surf.Openness(cells, shore) <= 0)
+            if (!shore.Found || Openness(cells, shore) <= 0)
             {
                 return false;
             }
@@ -70,30 +76,30 @@ namespace RealisticRivers.Effects
             // The cheap checks come first: the shore is only looked at for a particle that may come.
             Random random = Random.Shared;
             double chance = random.NextDouble();
-            double mostly = effects.Strength * Surf.WindShare(SprayParticles.WindSpeed());
+            double mostly = effects.Strength * Surf.WindShare(SprayParticles.WindSpeed()) * (lake ? LakeStrength : 1);
             if (chance >= mostly * DropletChance || !effects.RoomForSpray(manager))
             {
                 return;
             }
 
-            Cells cells = new Cells(manager.BlockAccess, pos);
+            ShoreCells cells = new ShoreCells(manager.BlockAccess, pos, block.LiquidCode);
             ShoreSide shore = Surf.FindShore(cells);
             if (!shore.Found)
             {
                 return;
             }
 
-            double wave = Surf.Wave(effects.Seconds, pos.X, pos.Z, shore.Distance);
-            double strength = wave <= 0 ? 0 : wave * mostly * Surf.Openness(cells, shore);
+            double wave = Surf.Wave(effects.Seconds, pos.X, pos.Z, shore.Distance, lake ? Surf.LakePeriod : Surf.SeaPeriod);
+            double strength = wave <= 0 ? 0 : wave * mostly * Openness(cells, shore);
             if (shore.Cliff && shore.Distance == 1)
             {
                 // Water thrown back from the rock, higher the stronger the wave.
                 if (chance < strength * DropletChance)
                 {
-                    spray.Droplet(manager, pos, 3 + (5 * wave), -shore.TowardsX * 0.8, -shore.TowardsZ * 0.8);
+                    spray.Droplet(manager, pos, lake ? 2 + wave : 3 + (5 * wave), -shore.TowardsX * 0.8, -shore.TowardsZ * 0.8);
                 }
 
-                if (random.NextDouble() < strength * MistChance)
+                if (!lake && random.NextDouble() < strength * MistChance)
                 {
                     spray.Mist(manager, pos, 0, 0);
                 }
@@ -105,36 +111,11 @@ namespace RealisticRivers.Effects
             }
         }
 
-        /// <summary>The columns around a block of sea water, read from the game.</summary>
-        private readonly struct Cells : IShoreCells
+        /// <summary>How open the water is, and 0 for lakes that are not open all the way out: ponds stay still.</summary>
+        private double Openness(ShoreCells cells, ShoreSide shore)
         {
-            private readonly IBlockAccessor blocks;
-            private readonly BlockPos centre;
-            private readonly BlockPos at;
-
-            public Cells(IBlockAccessor blocks, BlockPos centre)
-            {
-                this.blocks = blocks;
-                this.centre = centre;
-                at = centre.Copy();
-            }
-
-            public ShoreCell At(int dx, int dz)
-            {
-                at.Set(centre.X + dx, centre.Y, centre.Z + dz);
-                if (IsGround(blocks.GetBlock(at, BlockLayersAccess.Solid)))
-                {
-                    at.Y++;
-                    return IsGround(blocks.GetBlock(at, BlockLayersAccess.Solid)) ? ShoreCell.Cliff : ShoreCell.Beach;
-                }
-
-                return blocks.GetBlock(at, BlockLayersAccess.Fluid) is BlockWater water && water.LiquidCode == "saltwater" ? ShoreCell.Sea : ShoreCell.Other;
-            }
-
-            private static bool IsGround(Block found)
-            {
-                return found.SideSolid[BlockFacing.UP.Index];
-            }
+            double open = Surf.Openness(cells, shore);
+            return lake && open < 1 ? 0 : open;
         }
     }
 }

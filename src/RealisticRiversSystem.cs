@@ -20,6 +20,7 @@ namespace RealisticRivers
             api.RegisterBlockClass(RiverWaterCodes.BlockClass, typeof(BlockRiverWater));
             api.RegisterBlockClass(RiverWaterCodes.FallClass, typeof(BlockRiverFall));
             api.RegisterBlockBehaviorClass(BlockBehaviorSurf.Code, typeof(BlockBehaviorSurf));
+            api.RegisterBlockBehaviorClass(BlockBehaviorOpenWater.Code, typeof(BlockBehaviorOpenWater));
             harmony = new Harmony(HarmonyId);
             harmony.PatchAll(typeof(RealisticRiversSystem).Assembly);
         }

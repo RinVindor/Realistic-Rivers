@@ -1,0 +1,34 @@
+[
+	{
+		"op": "add",
+		"path": "/behaviors/-",
+		"file": "game:blocktypes/liquid/saltwater.json",
+		"value": {
+			"name": "RealisticRivers.Surf"
+		}
+	},
+	{
+		"op": "add",
+		"path": "/behaviors/-",
+		"file": "game:blocktypes/liquid/saltwater.json",
+		"value": {
+			"name": "RealisticRivers.OpenWater"
+		}
+	},
+	{
+		"op": "add",
+		"path": "/behaviors/-",
+		"file": "game:blocktypes/liquid/water.json",
+		"value": {
+			"name": "RealisticRivers.Surf"
+		}
+	},
+	{
+		"op": "add",
+		"path": "/behaviors/-",
+		"file": "game:blocktypes/liquid/water.json",
+		"value": {
+			"name": "RealisticRivers.OpenWater"
+		}
+	}
+]

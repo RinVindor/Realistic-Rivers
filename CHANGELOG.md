@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.96
+- Thin wisps of mist lie over rivers, lakes, ponds and swamps on cool, calm mornings, from before sunrise until about ten. Some mornings have hardly any, and there is none in rain, wind, frost or warm air, or while the weather already brings haze.
+- Whitecaps break on the open sea and on large lakes when the wind is strong, more of them the stronger it is.
+- Large lakes have small, quick waves along their shores. Ponds stay still.
+- Rivers foam below steps and where walls squeeze them, and the foam of waterfalls floats off downstream.
+- All of it also in land that is already there, and it follows `WaterEffects` and the game's particle setting. Wide water has only a few blocks at work, and only while the weather is right.
+
 ## 0.9.95
 - The waterfall, rapids and shore effects of 0.9.94 and the faster map of 0.9.93 in one build. Each was made on top of 0.9.92 without the other.
 

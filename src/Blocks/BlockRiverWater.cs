@@ -19,7 +19,20 @@ namespace RealisticRivers.Blocks
         /// <summary>Largest component of the whole-number flow vector the game draws the moving surface with.</summary>
         private const int MaxDrawComponent = 8;
 
+        /// <summary>Chance of a fleck of foam for each block below a step, each of the game's 30 particle ticks a second.</summary>
+        private const double StepFoamChance = 0.3;
+
+        /// <summary>The same where the river is squeezed between walls.</summary>
+        private const double NarrowsFoamChance = 0.08;
+
+        /// <summary>Widest river that walls squeeze into white water, in blocks.</summary>
+        private const int NarrowsWidth = 6;
+
+        /// <summary>Speed of foam on the river for each unit of its push, in blocks a second.</summary>
+        private const double DriftForPush = 800;
+
         private float flowRate = 1;
+        private readonly SprayParticles spray = new SprayParticles();
         private WaterEffectsSystem effects;
 
         public override void OnLoaded(ICoreAPI api)
@@ -58,15 +71,81 @@ namespace RealisticRivers.Blocks
         public override bool ShouldReceiveClientParticleTicks(IWorldAccessor world, IPlayer player, BlockPos pos, out bool isWindAffected)
         {
             return base.ShouldReceiveClientParticleTicks(world, player, pos, out isWindAffected)
-                && !world.BlockAccessor.GetBlockAbove(pos, 1, BlockLayersAccess.Fluid).IsLiquid();
+                && world.BlockAccessor.GetBlockAbove(pos, 1, BlockLayersAccess.Fluid).BlockId == 0;
         }
 
         public override void OnAsyncClientParticleTick(IAsyncParticleManager manager, BlockPos pos, float windAffectednessAtPos, float secondsTicking)
         {
-            if (effects?.RoomForSpecks(manager) == true)
+            if (effects == null)
+            {
+                return;
+            }
+
+            if (effects.RoomForSpecks(manager))
             {
                 base.OnAsyncClientParticleTick(manager, pos, windAffectednessAtPos, secondsTicking);
             }
+
+            effects.RaiseMist(manager, spray, pos);
+
+            double chance = Random.Shared.NextDouble();
+            if (PushVector == null || chance >= effects.Strength * StepFoamChance || !effects.RoomForSpray(manager))
+            {
+                return;
+            }
+
+            if (BelowStep(manager.BlockAccess, pos) || (chance < effects.Strength * NarrowsFoamChance && InNarrows(manager.BlockAccess, pos)))
+            {
+                FloatFoam(manager, spray, pos);
+            }
+        }
+
+        /// <summary>Lets a fleck of foam float off with the current.</summary>
+        public void FloatFoam(IAsyncParticleManager manager, SprayParticles from, BlockPos pos)
+        {
+            if (PushVector != null)
+            {
+                from.Trail(manager, pos, PushVector.X * DriftForPush, PushVector.Z * DriftForPush);
+            }
+        }
+
+        /// <summary>Whether the water just upstream stands higher.</summary>
+        private bool BelowStep(IBlockAccessor blocks, BlockPos pos)
+        {
+            (int alongX, int alongZ) = Along();
+            return blocks.GetBlock(new BlockPos(pos.X - alongX, pos.Y + 1, pos.Z - alongZ, pos.dimension), BlockLayersAccess.Fluid).IsLiquid();
+        }
+
+        /// <summary>Whether walls higher than the water stand close on both sides.</summary>
+        private bool InNarrows(IBlockAccessor blocks, BlockPos pos)
+        {
+            (int alongX, int alongZ) = Along();
+            int room = RoomBeside(blocks, pos, -alongZ, alongX, NarrowsWidth);
+            return room < NarrowsWidth && RoomBeside(blocks, pos, alongZ, -alongX, NarrowsWidth - room) < NarrowsWidth - room;
+        }
+
+        /// <summary>Blocks between a column and the wall in a direction, or <paramref name="most"/> if it is not closer.</summary>
+        private static int RoomBeside(IBlockAccessor blocks, BlockPos pos, int dx, int dz, int most)
+        {
+            BlockPos at = pos.Copy();
+            for (int distance = 1; distance <= most; distance++)
+            {
+                // Two blocks above the water: a wall, where a bank would be lower.
+                at.Set(pos.X + (dx * distance), pos.Y + 2, pos.Z + (dz * distance));
+                if (blocks.GetBlock(at, BlockLayersAccess.Solid).SideSolid[BlockFacing.UP.Index])
+                {
+                    return distance - 1;
+                }
+            }
+
+            return most;
+        }
+
+        /// <summary>The step to the next block downstream.</summary>
+        private (int X, int Z) Along()
+        {
+            double length = Math.Sqrt((PushVector.X * PushVector.X) + (PushVector.Z * PushVector.Z));
+            return ((int)Math.Round(PushVector.X / length), (int)Math.Round(PushVector.Z / length));
         }
 
         /// <summary>The whole-number vector closest in angle to a direction, the shortest one on a tie.</summary>

@@ -96,7 +96,7 @@ namespace RealisticRivers
         public bool FastSunlight { get; set; } = true;
 
         /// <summary>
-        /// How much mist and splashing water there is under waterfalls, and foam and spray along the sea's shores: 1 by
+        /// How much mist, foam and spray there is at waterfalls, on rivers and lakes and along the sea: 1 by
         /// default, 0 for none, up to 3. Read by each player's game; not locked into the world.
         /// </summary>
         public double WaterEffects { get; set; } = 1.0;

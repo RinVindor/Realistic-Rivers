@@ -73,6 +73,24 @@
 		"riverwater-*-*-a*-6"
 	],
 	"behaviorsByType": {
+		"riverwater-*-calm-still-*": [
+			{
+				"name": "FiniteSpreadingLiquid",
+				"properties": {
+					"spreadDelay": 75,
+					"liquidCollisionSound": "sizzle",
+					"sourceReplacementCode": "game:rock-obsidian",
+					"flowingReplacementCode": "game:rock-basalt",
+					"collidesWith": "lava"
+				}
+			},
+			{
+				"name": "RealisticRivers.Surf"
+			},
+			{
+				"name": "RealisticRivers.OpenWater"
+			}
+		],
 		"riverwater-*-calm-*": [
 			{
 				"name": "FiniteSpreadingLiquid",
