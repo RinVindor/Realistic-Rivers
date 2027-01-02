@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using RealisticRivers.Landscape;
 using Vintagestory.API.Common;
 using Vintagestory.API.Server;
@@ -19,6 +20,7 @@ namespace RealisticRivers.Terrain
         private ICoreServerAPI sapi;
         private OwnTerrainSystem terrain;
         private int[] rockIds;
+        private HashSet<int> bedded;
         private bool warned;
 
         public override bool ShouldLoad(EnumAppSide forSide)
@@ -49,6 +51,8 @@ namespace RealisticRivers.Terrain
             }
 
             rockIds ??= Resolve();
+            bedded ??= Bedded();
+            bool onBeds = terrain.Land.StepsOnBeds;
             int seaLevel = sapi.World.SeaLevel;
             IServerChunk[] chunks = request.Chunks;
             ushort[] terrainHeight = chunks[0].MapChunk.WorldGenTerrainHeightMap;
@@ -81,12 +85,27 @@ namespace RealisticRivers.Terrain
                     int index = (y % ChunkSize * ChunkSize + i / ChunkSize) * ChunkSize + i % ChunkSize;
                     IChunkBlocks data = chunks[y / ChunkSize].Data;
                     Block block = sapi.World.Blocks[data.GetBlockIdUnsafe(index)];
-                    if (block.BlockMaterial == EnumBlockMaterial.Stone)
+                    if (block.BlockMaterial == EnumBlockMaterial.Stone && (limestone || !onBeds || bedded.Contains(block.BlockId)))
                     {
                         data.SetBlockUnsafe(index, id);
                     }
                 }
             }
+        }
+
+        /// <summary>The blocks of the plates' rock that lie in beds (see <see cref="RockLayers.IsBedded"/>).</summary>
+        private HashSet<int> Bedded()
+        {
+            var ids = new HashSet<int>();
+            foreach (RockLayers.Rock rock in Enum.GetValues<RockLayers.Rock>())
+            {
+                if (RockLayers.IsBedded(rock) && sapi.World.GetBlock(new AssetLocation("game", "rock-" + rock.ToString().ToLowerInvariant())) is { } block)
+                {
+                    ids.Add(block.BlockId);
+                }
+            }
+
+            return ids;
         }
 
         /// <summary>The block of each <see cref="Mesas.Rock"/>, by its number (0 where the game has none).</summary>

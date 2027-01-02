@@ -121,6 +121,12 @@ namespace RealisticRivers.Landscape
         public bool SeamlessDryLand { get; init; }
 
         /// <summary>
+        /// Rock steps form on beds only, not on granite (see <see cref="Planner.WorldRiverSettings.StepsOnBeds"/>). No letter in
+        /// <see cref="Letters"/> either.
+        /// </summary>
+        public bool StepsOnBeds { get; init; }
+
+        /// <summary>
         /// Rivers lay down the sediment they carry out of the mountains (see <see cref="Landscape.Sediment"/>): alluvial
         /// fans where streams leave their ranges, valley floors filled flat with alluvium in the lowlands, and terraces
         /// where rivers have cut back down into their fill. False gives the land of worlds made before 0.9.25. See

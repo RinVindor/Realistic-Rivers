@@ -18,6 +18,9 @@ namespace RealisticRivers.Blocks
         /// <summary>Block class name of the flowing river water, as used in the block type's classByType.</summary>
         public const string BlockClass = "RealisticRivers.RiverWater";
 
+        /// <summary>Block class name of the falling river water.</summary>
+        public const string FallClass = "RealisticRivers.RiverFall";
+
         public const string TintGroup = "tint";
         public const string SpeedGroup = "speed";
         public const string FlowGroup = "flow";

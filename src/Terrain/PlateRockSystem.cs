@@ -286,6 +286,11 @@ namespace RealisticRivers.Terrain
                 Mesas mesas = ground.Land.Mesas;
                 for (int y = top; y >= Math.Max(land.Limestone ? 1 : Math.Max(1, seaLevel - 2), top - land.StrataDepth + 1); y--)
                 {
+                    if (!land.Limestone && ground.Land.StepsOnBeds && !RockLayers.IsBedded(rocks[y]))
+                    {
+                        continue;
+                    }
+
                     rocks[y] = land.Limestone ? RockLayers.Rock.Limestone : mesas == null ? rocks[y] : mesas.RockAt(y - seaLevel + 0.5, x, z) switch
                     {
                         Mesas.Rock.Sandstone => RockLayers.Rock.Sandstone,

@@ -3,7 +3,7 @@
 What someone new to the code needs to pick it up: where the mod stands, how to build and test it, and what is still open. `README.md` describes what the mod does, `CHANGELOG.md` what each version changed, `GLOSSARY.md` the words used in the code, `TUNING.md` every number that shapes the land, and `standards.md` the rules every change follows.
 
 ## Where the mod stands
-Version 0.9.92, world settings version 81. The next change takes 0.9.93, and settings version 82 if it needs a setting of its own.
+Version 0.9.98, world settings version 83. The next change takes 0.9.99, and settings version 84 if it needs a setting of its own. Version 0.9.97 and settings version 82 belong to the river fixes made at the same time.
 
 Since 0.9.58, in short (details in `CHANGELOG.md`):
 
@@ -24,6 +24,9 @@ Since 0.9.58, in short (details in `CHANGELOG.md`):
 | 0.9.90 | Faster sunlight in new chunks. |
 | 0.9.91 | Less memory used while chunks are made. |
 | 0.9.92 | The two above in one build. |
+| 0.9.93 | The mod draws the minimap and the world map. |
+| 0.9.94 to 0.9.96 | Spray, foam, surf and mist at falls, rivers, lakes and the sea. |
+| 0.9.98 | Mesas on bedded rock only, granite mountains without them. |
 
 **Names that must stay.** The mod id `realisticrivers`, `ModConfig/realisticrivers.json`, the `VintagestoryData/RealisticRivers` folder and the code's namespaces keep the old name. Worlds store their blocks and settings under that id, so changing it breaks them. The zip is `realisticworlds_<version>.zip` from 0.9.89 on; its name does not matter to the game.
 
@@ -35,6 +38,7 @@ Since 0.9.58, in short (details in `CHANGELOG.md`):
 | `src/Planner` | Plans rivers in 16 km tiles, and holds each world's locked settings (`WorldRiverSettings`). |
 | `src/Gen` | Cuts rivers into chunks and places water, beds, trees and plants. |
 | `src/Vanilla` | Predicts the game's own terrain, for worlds that keep it. |
+| `src/WorldMap` | Draws the minimap and the world map on each player's computer. The pictures (`MapPage`) and the waiting list (`MapDrawQueue`) are in `src/Core`. |
 | `src/Testing`, `src/Commands` | Test runs, map exports and the `/rw` commands. |
 
 ## Changing the land
@@ -72,6 +76,9 @@ Everything since 0.9.59 was checked on servers without a screen, and by tests. P
 - The story locations of 0.9.81 on raised ground: walking into the village and Tobias' cave, the way between the two times at the Devastation's tower, and its boss.
 - The look of frozen soil, and the fans, floodplains and permafrost of 0.9.80.
 - The warmer, drier plains of 0.9.89: their trees, grass and animals, and how the change to cold foothills looks. It was worked out for hot worlds; cool and temperate ones get warmer plains as well.
+- The map of 0.9.93 on a real screen. It was run with the game's own map and chunk classes and a stand-in for the graphics card: what would be drawn is right, but how it looks, and how long the card takes, is not known.
+- The granite mountains of 0.9.98 in dry land, and where mesas end beside them.
+- The water effects of 0.9.94 and 0.9.96: how thick the mist under falls and the foam and spray along shores look, whether morning wisps and whitecaps look natural, and what they cost in frames a second. They were drawn outside the game with its own particle code. The numbers to try are the chances in `BlockRiverFall` and `BlockBehaviorSurf` and the sizes in `SprayParticles`.
 
 ## Working with other mods
 - **Mangroves.** In the terrain step every chunk column filled with the mod's own land gets the map chunk mod data `realisticrivers:mangroves` (one byte, 1) when another mod brings the tree generators `game:redmangrove` and `game:blackmangrove`, in worlds with wetlands. It means this mod decides about mangroves there, also where it plants none. Realistic Tree Heights reads it to skip its own planting, so neither the name nor the value may change (`Terrain/AddedMangroves.cs`).
