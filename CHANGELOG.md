@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.90
+- Faster chunk generation: the sunlight of new chunks is worked out some 20 times faster inside a chunk column and some 10 times faster across its borders. The game asks for every block and every light level one at a time; the mod reads and writes them 32 at a time, and gives each block its light once. On a test server with 6 world generation threads, chunks were made about 10% faster in all.
+  - Every world with the mod, existing ones too, with or without the mod's own terrain. The light comes out the same in every block. On game 1.22 only, sunlight no longer shines through chiselled blocks of ruins that stand near a chunk border: the game looked them up in the wrong place, which 1.23 has put right.
+  - It can be turned off with `FastSunlight` in the mod's settings file. If a game version does not fit, or something fails, the game lights the chunks itself and the log says so.
+
 ## 0.9.89
 - Inland plains have the climate the world's settings ask for. The game cools the air by 1 °C for every 6 blocks above the sea and adds rain, as if plains stood at sea level, while the mod's inland plains stand some 50 to 80 blocks above it. They came out about 10 °C colder than the climate map says and wetter too, so a hot dry world grew maples and oaks, on its dunes as well. The climate map now makes up for the height of plains. Foothills cool quickly on the way up, and high mountains are as cold as before.
   - This holds for every starting climate, so cool and temperate worlds also get warmer plains than before, with the trees and crops that go with them.

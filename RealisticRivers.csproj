@@ -17,6 +17,10 @@
       <HintPath>$(VintageStoryDir)\VintagestoryAPI.dll</HintPath>
       <Private>false</Private>
     </Reference>
+    <Reference Include="VintagestoryLib">
+      <HintPath>$(VintageStoryDir)\VintagestoryLib.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
     <Reference Include="VSEssentials">
       <HintPath>$(VintageStoryDir)\Mods\VSEssentials.dll</HintPath>
       <Private>false</Private>

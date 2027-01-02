@@ -86,6 +86,12 @@ namespace RealisticRivers
         /// </summary>
         public bool FastLavaLight { get; set; } = true;
 
+        /// <summary>
+        /// Works out the sunlight of new chunks several times faster than the game, with the same result (see
+        /// <see cref="Gen.FastSunlightSystem"/>). For worlds with and without the mod's own terrain; not locked into the world.
+        /// </summary>
+        public bool FastSunlight { get; set; } = true;
+
         /// <summary>Planned 16 km tiles kept in memory.</summary>
         public int TileCacheSize { get; set; } = 12;
 
