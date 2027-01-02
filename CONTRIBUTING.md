@@ -72,6 +72,7 @@ Everything since 0.9.59 was checked on servers without a screen, and by tests. P
 - The story locations of 0.9.81 on raised ground: walking into the village and Tobias' cave, the way between the two times at the Devastation's tower, and its boss.
 - The look of frozen soil, and the fans, floodplains and permafrost of 0.9.80.
 - The warmer, drier plains of 0.9.89: their trees, grass and animals, and how the change to cold foothills looks. It was worked out for hot worlds; cool and temperate ones get warmer plains as well.
+- The water effects of 0.9.94: how thick the mist under falls and the foam and spray along shores look, and what they cost in frames a second. They were drawn outside the game with its own particle code. The numbers to try are the chances in `BlockRiverFall` and `BlockBehaviorSurf` and the sizes in `SprayParticles`.
 
 ## Working with other mods
 - **Mangroves.** In the terrain step every chunk column filled with the mod's own land gets the map chunk mod data `realisticrivers:mangroves` (one byte, 1) when another mod brings the tree generators `game:redmangrove` and `game:blackmangrove`, in worlds with wetlands. It means this mod decides about mangroves there, also where it plants none. Realistic Tree Heights reads it to skip its own planting, so neither the name nor the value may change (`Terrain/AddedMangroves.cs`).

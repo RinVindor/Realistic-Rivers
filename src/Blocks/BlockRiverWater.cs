@@ -1,6 +1,9 @@
 using System;
+using RealisticRivers.Effects;
+using Vintagestory.API.Client;
 using Vintagestory.API.Common;
 using Vintagestory.API.MathTools;
+using Vintagestory.API.Util;
 using Vintagestory.GameContent;
 
 namespace RealisticRivers.Blocks
@@ -8,7 +11,8 @@ namespace RealisticRivers.Blocks
     /// <summary>
     /// Flowing river water. It behaves like vanilla's flowing water, but flows in 24 directions, 15 degrees apart,
     /// instead of eight, so the current and the moving water surface follow a bend smoothly. Every direction pushes
-    /// as hard as vanilla's water pushes along a compass point, and its surface moves at the same speed.
+    /// as hard as vanilla's water pushes along a compass point, and its surface moves at the same speed. Specks of foam
+    /// drift on its surface; the game would also make them all the way down, where nobody sees them.
     /// </summary>
     public class BlockRiverWater : BlockWaterflowing
     {
@@ -16,10 +20,12 @@ namespace RealisticRivers.Blocks
         private const int MaxDrawComponent = 8;
 
         private float flowRate = 1;
+        private WaterEffectsSystem effects;
 
         public override void OnLoaded(ICoreAPI api)
         {
             base.OnLoaded(api);
+            effects = api.Side == EnumAppSide.Client ? api.ModLoader.GetModSystem<WaterEffectsSystem>() : null;
             double? degrees = RiverWaterCodes.Degrees(Variant[RiverWaterCodes.FlowGroup]);
             if (degrees == null)
             {
@@ -47,6 +53,20 @@ namespace RealisticRivers.Blocks
         public override float FlowRate(BlockPos pos)
         {
             return flowRate;
+        }
+
+        public override bool ShouldReceiveClientParticleTicks(IWorldAccessor world, IPlayer player, BlockPos pos, out bool isWindAffected)
+        {
+            return base.ShouldReceiveClientParticleTicks(world, player, pos, out isWindAffected)
+                && !world.BlockAccessor.GetBlockAbove(pos, 1, BlockLayersAccess.Fluid).IsLiquid();
+        }
+
+        public override void OnAsyncClientParticleTick(IAsyncParticleManager manager, BlockPos pos, float windAffectednessAtPos, float secondsTicking)
+        {
+            if (effects?.RoomForSpecks(manager) == true)
+            {
+                base.OnAsyncClientParticleTick(manager, pos, windAffectednessAtPos, secondsTicking);
+            }
         }
 
         /// <summary>The whole-number vector closest in angle to a direction, the shortest one on a tie.</summary>

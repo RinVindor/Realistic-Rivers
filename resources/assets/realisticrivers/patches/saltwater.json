@@ -1,0 +1,10 @@
+[
+	{
+		"op": "add",
+		"path": "/behaviors/-",
+		"file": "game:blocktypes/liquid/saltwater.json",
+		"value": {
+			"name": "RealisticRivers.Surf"
+		}
+	}
+]

@@ -1,7 +1,7 @@
 {
 	"code": "riverwater",
 	"classByType": {
-		"riverwater-*-*-d-*": "BlockWater",
+		"riverwater-*-*-d-*": "RealisticRivers.RiverFall",
 		"riverwater-*-*-still-*": "BlockWater",
 		"*": "RealisticRivers.RiverWater"
 	},
@@ -289,6 +289,365 @@
 	},
 	"particlePropertiesByType": {
 		"riverwater-*-*-still-*": [],
+		"riverwater-*-*-d-*": [
+			{
+				"hsvaColor": [
+					{
+						"avg": 110,
+						"var": 0
+					},
+					{
+						"avg": 80,
+						"var": 40
+					},
+					{
+						"avg": 210,
+						"var": 30
+					},
+					{
+						"avg": 150,
+						"var": 25
+					}
+				],
+				"opacityEvolve": {
+					"transform": "quadratic",
+					"factor": -16
+				},
+				"gravityEffect": {
+					"avg": 1,
+					"var": 0
+				},
+				"posOffset": [
+					{
+						"avg": 0,
+						"var": 0.5
+					},
+					{
+						"avg": 0.8,
+						"var": 0.2
+					},
+					{
+						"avg": -0.55,
+						"var": 0.05
+					}
+				],
+				"velocity": [
+					{
+						"avg": 0,
+						"var": 0.1
+					},
+					{
+						"avg": 0,
+						"var": 0
+					},
+					{
+						"avg": 0,
+						"var": 0.1
+					}
+				],
+				"quantity": {
+					"avg": 0.5
+				},
+				"lifeLength": {
+					"avg": 0.33
+				},
+				"size": {
+					"avg": 0.4,
+					"var": 0.05
+				},
+				"sizeEvolve": {
+					"transform": "linear",
+					"factor": 0.7
+				},
+				"particleModel": "Quad"
+			},
+			{
+				"hsvaColor": [
+					{
+						"avg": 110,
+						"var": 0
+					},
+					{
+						"avg": 80,
+						"var": 40
+					},
+					{
+						"avg": 210,
+						"var": 30
+					},
+					{
+						"avg": 150,
+						"var": 25
+					}
+				],
+				"opacityEvolve": {
+					"transform": "quadratic",
+					"factor": -16
+				},
+				"gravityEffect": {
+					"avg": 1,
+					"var": 0
+				},
+				"posOffset": [
+					{
+						"avg": 0.55,
+						"var": 0.05
+					},
+					{
+						"avg": 0.8,
+						"var": 0.2
+					},
+					{
+						"avg": 0,
+						"var": 0.5
+					}
+				],
+				"velocity": [
+					{
+						"avg": 0,
+						"var": 0.1
+					},
+					{
+						"avg": 0,
+						"var": 0
+					},
+					{
+						"avg": 0,
+						"var": 0.1
+					}
+				],
+				"quantity": {
+					"avg": 0.5
+				},
+				"lifeLength": {
+					"avg": 0.33
+				},
+				"size": {
+					"avg": 0.4,
+					"var": 0.05
+				},
+				"sizeEvolve": {
+					"transform": "linear",
+					"factor": 0.7
+				},
+				"particleModel": "Quad"
+			},
+			{
+				"hsvaColor": [
+					{
+						"avg": 110,
+						"var": 0
+					},
+					{
+						"avg": 80,
+						"var": 40
+					},
+					{
+						"avg": 210,
+						"var": 30
+					},
+					{
+						"avg": 150,
+						"var": 25
+					}
+				],
+				"opacityEvolve": {
+					"transform": "quadratic",
+					"factor": -16
+				},
+				"gravityEffect": {
+					"avg": 1,
+					"var": 0
+				},
+				"posOffset": [
+					{
+						"avg": 0,
+						"var": 0.5
+					},
+					{
+						"avg": 0.8,
+						"var": 0.2
+					},
+					{
+						"avg": 0.55,
+						"var": 0.05
+					}
+				],
+				"velocity": [
+					{
+						"avg": 0,
+						"var": 0.1
+					},
+					{
+						"avg": 0,
+						"var": 0
+					},
+					{
+						"avg": 0,
+						"var": 0.1
+					}
+				],
+				"quantity": {
+					"avg": 0.5
+				},
+				"lifeLength": {
+					"avg": 0.33
+				},
+				"size": {
+					"avg": 0.4,
+					"var": 0.05
+				},
+				"sizeEvolve": {
+					"transform": "linear",
+					"factor": 0.7
+				},
+				"particleModel": "Quad"
+			},
+			{
+				"hsvaColor": [
+					{
+						"avg": 110,
+						"var": 0
+					},
+					{
+						"avg": 80,
+						"var": 40
+					},
+					{
+						"avg": 210,
+						"var": 30
+					},
+					{
+						"avg": 150,
+						"var": 25
+					}
+				],
+				"opacityEvolve": {
+					"transform": "quadratic",
+					"factor": -16
+				},
+				"gravityEffect": {
+					"avg": 1,
+					"var": 0
+				},
+				"posOffset": [
+					{
+						"avg": -0.55,
+						"var": 0.05
+					},
+					{
+						"avg": 0.8,
+						"var": 0.2
+					},
+					{
+						"avg": 0,
+						"var": 0.5
+					}
+				],
+				"velocity": [
+					{
+						"avg": 0,
+						"var": 0.1
+					},
+					{
+						"avg": 0,
+						"var": 0
+					},
+					{
+						"avg": 0,
+						"var": 0.1
+					}
+				],
+				"quantity": {
+					"avg": 0.5
+				},
+				"lifeLength": {
+					"avg": 0.33
+				},
+				"size": {
+					"avg": 0.4,
+					"var": 0.05
+				},
+				"sizeEvolve": {
+					"transform": "linear",
+					"factor": 0.7
+				},
+				"particleModel": "Quad"
+			}
+		],
+		"riverwater-*-rapid-*": [
+			{
+				"hsvaColor": [
+					{
+						"avg": 110,
+						"var": 0
+					},
+					{
+						"avg": 80,
+						"var": 40
+					},
+					{
+						"avg": 210,
+						"var": 30
+					},
+					{
+						"avg": 150,
+						"var": 25
+					}
+				],
+				"opacityEvolve": {
+					"transform": "quadratic",
+					"factor": -16
+				},
+				"gravityEffect": {
+					"avg": 0.2,
+					"var": 0
+				},
+				"posOffset": [
+					{
+						"avg": 0.5,
+						"var": 0.5
+					},
+					{
+						"avg": 0.7,
+						"var": 0.2
+					},
+					{
+						"avg": 0.5,
+						"var": 0.5
+					}
+				],
+				"velocity": [
+					{
+						"avg": 0,
+						"var": 1
+					},
+					{
+						"avg": 0,
+						"var": 0
+					},
+					{
+						"avg": 0,
+						"var": 1
+					}
+				],
+				"quantity": {
+					"avg": 3
+				},
+				"lifeLength": {
+					"avg": 0.33
+				},
+				"size": {
+					"avg": 0.1,
+					"var": 0.05
+				},
+				"sizeEvolve": {
+					"transform": "linear",
+					"factor": 0.6
+				},
+				"particleModel": "Quad"
+			}
+		],
 		"*": [
 			{
 				"hsvaColor": [
@@ -346,7 +705,7 @@
 					}
 				],
 				"quantity": {
-					"avg": 1
+					"avg": 0.3
 				},
 				"lifeLength": {
 					"avg": 0.33

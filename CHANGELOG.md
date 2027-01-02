@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.94
+- Waterfalls spray and roar. The mod's falling water was of a kind for which the game makes no particles, and no sound where it lands on water. It now sprays from its sides and sounds like the game's own waterfalls, and where it lands it throws up droplets and mist, more the higher the fall.
+- Steep reaches of rivers foam like the game's rapid water, where they only had the faint specks of calm water.
+- Specks drift on the surface of a river only. They were also made all the way down to the bed, out of sight; by calculation a wide river alone could fill the game's limit for particles and leave no room for others, such as the spray of a fall. Calm water has fewer of them, and they stop where rivers take up 40% of the limit.
+- Waves along the sea: lines of foam come in every few seconds and run up beaches, and break into spray and mist against cliffs. The stronger the wind and the more open the water, the more there is; pools and narrow inlets stay calm. This works on any sea water, with or without the mod's own terrain, and around salt lakes.
+- All of it also in land that is already there. The new setting `WaterEffects` makes the mist, droplets and foam weaker or stronger, from 0 (none) to 3, and the game's particle setting applies too.
+
 ## 0.9.92
 - The faster sunlight of 0.9.90 and the lower memory use of 0.9.91 in one build. Each was made on top of 0.9.89 without the other.
 

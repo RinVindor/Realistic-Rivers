@@ -6,7 +6,10 @@ namespace RealisticRivers
         public const string FileName = "realisticrivers.json";
 
         /// <summary>Layout version of this file; raise it and migrate when a default changes.</summary>
-        public const int CurrentVersion = 10;
+        public const int CurrentVersion = 11;
+
+        /// <summary>Most <see cref="WaterEffects"/> may be set to.</summary>
+        public const double MostWaterEffects = 3;
 
         public int ConfigVersion { get; set; } = CurrentVersion;
 
@@ -92,6 +95,12 @@ namespace RealisticRivers
         /// </summary>
         public bool FastSunlight { get; set; } = true;
 
+        /// <summary>
+        /// How much mist and splashing water there is under waterfalls, and foam and spray along the sea's shores: 1 by
+        /// default, 0 for none, up to 3. Read by each player's game; not locked into the world.
+        /// </summary>
+        public double WaterEffects { get; set; } = 1.0;
+
         /// <summary>Planned 16 km tiles kept in memory.</summary>
         public int TileCacheSize { get; set; } = 12;
 
@@ -135,6 +144,7 @@ namespace RealisticRivers
             // Version 8 added VolcanoAmount, 1.
             // Version 9 added ProfileGameplay, off.
             // Version 10 added RiverDepthScale, 1.
+            // Version 11 added WaterEffects, which starts at its default.
             if (ConfigVersion < 8)
             {
                 VolcanoAmount = 1.0;
@@ -152,6 +162,7 @@ namespace RealisticRivers
             RiverDepthScale = System.Math.Clamp(RiverDepthScale, 0.5, 4);
             ErosionStrength = System.Math.Clamp(ErosionStrength, 0, 5);
             ErosionMaxCutDepth = System.Math.Clamp(ErosionMaxCutDepth, 0, 200);
+            WaterEffects = System.Math.Clamp(WaterEffects, 0, MostWaterEffects);
             PlannerThreads = System.Math.Clamp(PlannerThreads, 0, 64);
             LandCacheLimitMB = System.Math.Clamp(LandCacheLimitMB, 0, 1000000);
             TileCacheSize = System.Math.Clamp(TileCacheSize, 4, 400);
