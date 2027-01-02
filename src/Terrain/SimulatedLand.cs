@@ -498,7 +498,7 @@ namespace RealisticRivers.Terrain
             DryLand.Column dry = default;
             if (Dry != null && !fjord && ground > 0.5)
             {
-                dry = Dry.At(x, z, ground, lake, relief, fitted, roughness);
+                dry = Dry.At(x, z, ground, lake, relief, fitted, roughness, options.SeamlessDryLand ? aboveWater : double.NaN);
                 fitted = dry.Height;
             }
 

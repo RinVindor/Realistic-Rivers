@@ -677,6 +677,47 @@ namespace RealisticRivers.Landscape
             return total > 0 ? share / total : 0;
         }
 
+        /// <summary>
+        /// Share of the sand that streams' floods leave at a block position (see <see cref="ValleyNetwork.SandLeft"/>), and
+        /// how far out of the valleys it lies (see <see cref="ValleyNetwork.OutOfValley"/>), blended across tiles as their
+        /// heights are; both 1 where valleys are not shaped.
+        /// </summary>
+        public (double SandLeft, double OutOfValley) ValleyEdgeAt(double x, double z)
+        {
+            if (!Valleys)
+            {
+                return (1, 1);
+            }
+
+            (x, z) = Warped(x, z);
+            double span = (double)TileCell * TileCore;
+            double half = TileCell * TileBlend / 2.0;
+            int gx = (int)Math.Floor(x / span);
+            int gz = (int)Math.Floor(z / span);
+            double sand = 0;
+            double outside = 0;
+            double total = 0;
+            for (int dz = -1; dz <= 1; dz++)
+            {
+                double wz = Weight(z - (gz + dz) * span, span, half);
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    double weight = wz <= 0 ? 0 : wz * Weight(x - (gx + dx) * span, span, half);
+                    if (weight > 0)
+                    {
+                        Grid g = TileAt(gx + dx, gz + dz);
+                        double lx = (x - g.OriginX) / TileCell;
+                        double lz = (z - g.OriginZ) / TileCell;
+                        sand += weight * g.Valleys.SandLeft(lx, lz);
+                        outside += weight * g.Valleys.OutOfValley(lx, lz);
+                        total += weight;
+                    }
+                }
+            }
+
+            return (sand / total, outside / total);
+        }
+
         /// <summary>Thickness of the sediment the wide layer laid at a block position, in blocks (0 without <see cref="Sediment"/>).</summary>
         private double WideAlluviumAt(double x, double z)
         {

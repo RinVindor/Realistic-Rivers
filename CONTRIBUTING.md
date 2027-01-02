@@ -3,7 +3,7 @@
 What someone new to the code needs to pick it up: where the mod stands, how to build and test it, and what is still open. `README.md` describes what the mod does, `CHANGELOG.md` what each version changed, `GLOSSARY.md` the words used in the code, `TUNING.md` every number that shapes the land, and `standards.md` the rules every change follows.
 
 ## Where the mod stands
-Version 0.9.85, world settings version 79. The next change takes 0.9.86, and settings version 80 if it needs a setting of its own.
+Version 0.9.88, world settings version 80. The next change takes 0.9.89, and settings version 81 if it needs a setting of its own.
 
 Since 0.9.58, in short (details in `CHANGELOG.md`):
 
@@ -19,6 +19,7 @@ Since 0.9.58, in short (details in `CHANGELOG.md`):
 | 0.9.77 | Closing the game while land is being made no longer saves unfinished chunks. |
 | 0.9.78, 0.9.79 | No straight steps or straight-edged blocks of land on mountains. |
 | 0.9.80 | Gravel fans, floodplains with rich soil and clay of any mod, permafrost in cold lowlands. |
+| 0.9.88 | No sheer walls of rock and sand along dry rivers. |
 
 **Names that must stay.** The mod id `realisticrivers`, the zip's name, `ModConfig/realisticrivers.json`, the `VintagestoryData/RealisticRivers` folder and the code's namespaces keep the old name. Worlds store their blocks and settings under that id, so changing it breaks them.
 

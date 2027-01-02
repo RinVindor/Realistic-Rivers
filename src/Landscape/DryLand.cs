@@ -25,6 +25,9 @@ namespace RealisticRivers.Landscape
         /// <summary>Weight of the steps from which a column counts as stepped land (and its rock is laid in layers).</summary>
         public const double SteppedWeight = 0.3;
 
+        /// <summary>Height, in simulated blocks, above a closed basin's flat floor over which its sides come to hold all their sand.</summary>
+        private const double BasinSandRise = 3;
+
         private readonly LandscapeWorld world;
         private readonly Func<double, double> fit;
         private readonly int seed;
@@ -107,9 +110,17 @@ namespace RealisticRivers.Landscape
         /// <param name="relief">Height above the floor of the valley that shaped it, in simulated blocks.</param>
         /// <param name="fitted">The column's height so far, in world blocks above sea level.</param>
         /// <param name="roughness">The block-scale roughness already in <paramref name="fitted"/>, in blocks: steps are laid on the land without it, so cliffs run along the land's smooth contours instead of fraying, and only a little of it is kept on benches.</param>
-        public Column At(double x, double z, double ground, double lake, double relief, double fitted, double roughness = 0)
+        /// <param name="aboveWater">
+        /// The ground's height above the water it drains to (see <see cref="ValleyNetwork.WaterBelow"/>), in simulated blocks:
+        /// steps and dunes then fade towards streams without a break. Not a number on worlds before 0.9.88: there
+        /// they end at the edge of the valley's sides, where <paramref name="relief"/> jumps, and can leave a sheer wall.
+        /// </param>
+        public Column At(double x, double z, double ground, double lake, double relief, double fitted, double roughness = 0, double aboveWater = double.NaN)
         {
             Column result;
+            bool seamless = !double.IsNaN(aboveWater);
+            double aboveStream = seamless ? aboveWater : relief;
+            double sand = 1;
             (Basins.Part part, double basinFloor) = world.BasinWithFloorAt(x, z);
             result = new Column { Height = fitted, Basin = part };
             if (part != Basins.Part.None)
@@ -130,6 +141,11 @@ namespace RealisticRivers.Landscape
 
                     return result;
                 }
+
+                if (seamless)
+                {
+                    sand = Smooth((ground - basinFloor - FloorTolerance) / BasinSandRise);
+                }
             }
 
             if (lake > ground + 0.01)
@@ -138,17 +154,18 @@ namespace RealisticRivers.Landscape
             }
 
             double mesa = world.Aridity.MesaShareAt(x, z);
-            double weight = mesa * Smooth((relief - 0.8) / 2.5);
+            (double sandLeft, double outside) = seamless ? world.ValleyEdgeAt(x, z) : (0, 0);
+            double weight = mesa * Math.Max(Smooth((aboveStream - 0.8) / 2.5), outside);
             if (weight > 0)
             {
                 // Full steps from a few blocks above a valley's floor; the floor itself, which the stream keeps graded, stays.
                 double smooth = fitted - roughness;
                 double stepped = Mesas.Terrace(smooth + weight * Mesas.RemnantAt(x, z), x, z) + 0.35 * roughness;
                 double height = fitted + weight * (stepped - fitted);
-                if (relief < ValleyNetwork.OpenRelief)
+                if (seamless || relief < ValleyNetwork.OpenRelief)
                 {
                     // Never below the valley's floor beside it.
-                    double floor = fit(Math.Max(0, ground - relief));
+                    double floor = fit(Math.Max(0, ground - aboveStream));
                     height = Math.Max(height, floor + Math.Min(1, fitted - floor));
                 }
 
@@ -167,18 +184,14 @@ namespace RealisticRivers.Landscape
                 }
             }
 
-            double supply = SandSupply(x, z);
+            double supply = sand * SandSupply(x, z);
             if (supply > Dunes.SheetSupply)
             {
                 // Streams' floods sweep their floors clear of dunes; little sand stays on stepped rock.
-                (double distance, double area) = world.Valleys ? world.StreamAt(x, z) : (double.MaxValue, 0);
-                if (area > 0.3)
-                {
-                    double gap = 10 + 4 * Math.Sqrt(area);
-                    supply *= Smooth((distance - gap) / 40);
-                }
+                supply *= seamless ? sandLeft : SandLeftInValley(x, z);
 
-                supply *= 1 - 0.8 * Math.Min(1, weight);
+                // In seamless worlds a valley in stepped country holds no more sand than the land around it.
+                supply *= 1 - 0.8 * Math.Min(1, seamless ? mesa : weight);
                 if (supply > Dunes.SheetSupply)
                 {
                     Dunes.Column dune = Dunes.At(x, z, supply);
@@ -194,6 +207,13 @@ namespace RealisticRivers.Landscape
             }
 
             return result;
+        }
+
+        /// <summary>Share of the sand streams leave on worlds before 0.9.88, which know a stream only as far as its valley reaches.</summary>
+        private double SandLeftInValley(double x, double z)
+        {
+            (double distance, double area) = world.Valleys ? world.StreamAt(x, z) : (double.MaxValue, 0);
+            return area > ValleyNetwork.SweepingAreaKm2 ? Smooth((distance - ValleyNetwork.SweptGap(area)) / ValleyNetwork.SweptEdge) : 1;
         }
 
         /// <summary>
