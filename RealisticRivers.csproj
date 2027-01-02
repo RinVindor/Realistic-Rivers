@@ -53,17 +53,18 @@
     <None Include="resources\**" CopyToOutputDirectory="PreserveNewest" Link="%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 
-  <!-- After a Release build, zip the mod as realisticrivers_<version>.zip (version from modinfo.json)
-       and put it in the game's Mods folder, removing any older Realistic World zips there first. -->
+  <!-- After a Release build, zip the mod as realisticworlds_<version>.zip (version from modinfo.json)
+       and put it in the game's Mods folder, removing any older zips of the mod there first, those named
+       realisticrivers up to 0.9.88 too: both hold the mod id realisticrivers, and the game loads only one. -->
   <Target Name="PackageMod" AfterTargets="Build" Condition="'$(Configuration)' == 'Release'">
     <PropertyGroup>
       <PackDir>$(ProjectDir)bin\package\</PackDir>
       <ModInfoText>$([System.IO.File]::ReadAllText('$(ProjectDir)resources\modinfo.json'))</ModInfoText>
       <ModVersion>$([System.Text.RegularExpressions.Regex]::Match($(ModInfoText), '"version"\s*:\s*"([^"]+)"').Groups[1].Value)</ModVersion>
-      <ZipPath>$(ModsDir)\realisticrivers_$(ModVersion).zip</ZipPath>
+      <ZipPath>$(ModsDir)\realisticworlds_$(ModVersion).zip</ZipPath>
     </PropertyGroup>
     <ItemGroup>
-      <OldModZips Include="$(ModsDir)\realisticrivers.zip;$(ModsDir)\realisticrivers_*.zip;$(ModsDir)\realisticrivers-*.zip" />
+      <OldModZips Include="$(ModsDir)\realisticworlds_*.zip;$(ModsDir)\realisticrivers.zip;$(ModsDir)\realisticrivers_*.zip;$(ModsDir)\realisticrivers-*.zip" />
       <ModAssets Include="$(OutDir)assets\**\*" />
       <ModIcon Include="$(OutDir)modicon.png" Condition="Exists('$(OutDir)modicon.png')" />
     </ItemGroup>

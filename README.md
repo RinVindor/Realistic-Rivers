@@ -91,7 +91,7 @@ For a test server only: a file `ModConfig/realisticrivers-autotest.json` contain
 ## Building
 1. Install the .NET 10 SDK.
 2. Set `VINTAGE_STORY` to the game folder (the game installer usually does), or pass `-p:VintageStoryDir=<game folder>`.
-3. `dotnet build -c Release`. The mod is packaged to `%APPDATA%\VintagestoryData\Mods\realisticrivers_<version>.zip`, and older zips of this mod there are removed.
+3. `dotnet build -c Release`. The mod is packaged to `%APPDATA%\VintagestoryData\Mods\realisticworlds_<version>.zip`, and older zips of this mod there are removed, also those named `realisticrivers`.
 
 ## Unit tests
 `dotnet test tests/RealisticRivers.Tests --filter "Category!=LandQuality"` runs the unit tests (about a minute). They need no game install and are not part of the mod build.
