@@ -96,6 +96,13 @@ namespace RealisticRivers.Terrain
             return Land.Read(x, z, oceanBlocks).Wetland.Kind;
         }
 
+        /// <summary>What rivers and frost made of a column's ground, before rivers are cut into it (see <see cref="SimulatedLand.LayersAt"/>).</summary>
+        public SimulatedLand.Layers LayersAt(int x, int z)
+        {
+            (float oceanBlocks, _) = sampler.SeaAndRain(noiseSets.Value, x, z, WavyCoasts);
+            return Land.LayersAt(x, z, Land.Read(x, z, oceanBlocks));
+        }
+
         public void Prepare(int minX, int minZ, int maxX, int maxZ)
         {
             Land.World.Prepare(minX, minZ, maxX, maxZ, threads);

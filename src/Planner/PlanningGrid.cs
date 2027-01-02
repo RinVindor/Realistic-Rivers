@@ -167,6 +167,41 @@ namespace RealisticRivers.Planner
             });
         }
 
+        /// <summary>
+        /// In closed basins that hold a salt lake, leaves only the lake as the place where rivers end: its dry floor lets
+        /// them run on to the water. Floors without a lake (playas) still end them.
+        /// </summary>
+        public void OpenLakeFloors()
+        {
+            var reached = new Queue<int>();
+            for (int i = 0; i < Sinks.Length; i++)
+            {
+                if (Sinks[i] && lakes[i])
+                {
+                    reached.Enqueue(i);
+                }
+            }
+
+            while (reached.Count > 0)
+            {
+                int cell = reached.Dequeue();
+                int cellX = cell % Width;
+                int cellZ = cell / Width;
+                for (int z = Math.Max(0, cellZ - 1); z <= Math.Min(Height - 1, cellZ + 1); z++)
+                {
+                    for (int x = Math.Max(0, cellX - 1); x <= Math.Min(Width - 1, cellX + 1); x++)
+                    {
+                        int next = z * Width + x;
+                        if (Sinks[next] && !lakes[next])
+                        {
+                            Sinks[next] = false;
+                            reached.Enqueue(next);
+                        }
+                    }
+                }
+            }
+        }
+
         /// <summary>Searches a low dry cell on a finer grid and makes it a lake cell where enough of it is under water.</summary>
         private void FindLake(IGround ground, int cellX, int cellZ, int cell, int seaLevel)
         {

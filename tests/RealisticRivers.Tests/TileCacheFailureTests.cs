@@ -72,5 +72,24 @@ namespace RealisticRivers.Tests
             Assert.Throws<InvalidOperationException>(() => tiles.Get(1, 0));
             Assert.Equal(0, tiles.Counts().Ready);
         }
+
+        [Fact]
+        public void ListsOnlyTheTilesNotPlannedYet()
+        {
+            TileCache tiles = Cache(0);
+            Assert.Equal(new[] { (0, 0), (1, 0) }, tiles.Unplanned(4000, 1000, 4200, 1031));
+            Assert.Equal((0, 0), tiles.Counts());
+            tiles.Get(0, 0);
+            Assert.Equal(new[] { (1, 0) }, tiles.Unplanned(4000, 1000, 4200, 1031));
+            Assert.Empty(tiles.Unplanned(1000, 1000, 1031, 1031));
+        }
+
+        [Fact]
+        public void AFailedTileStaysUnplanned()
+        {
+            TileCache tiles = Cache(int.MaxValue);
+            Assert.Throws<InvalidOperationException>(() => tiles.Get(1, 0));
+            Assert.Contains((1, 0), tiles.Unplanned(5000, 1000, 5031, 1031));
+        }
     }
 }

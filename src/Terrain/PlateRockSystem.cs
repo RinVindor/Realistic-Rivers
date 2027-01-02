@@ -1,4 +1,6 @@
 using System;
+using System.Buffers;
+using System.Collections.Generic;
 using HarmonyLib;
 using RealisticRivers.Gen;
 using RealisticRivers.Landscape;
@@ -7,12 +9,13 @@ using RealisticRivers.Vanilla;
 using Vintagestory.API.Common;
 using Vintagestory.API.Server;
 using Vintagestory.GameContent;
+using Vintagestory.ServerMods;
 
 namespace RealisticRivers.Terrain
 {
     /// <summary>
     /// On the mod's own land with <see cref="WorldRiverSettings.PlateStrata"/>, lays the rock the plates call for
-    /// (<see cref="RockLayers"/>) in place of the game's rock strata: after the game has laid them and before caves, ores
+    /// (<see cref="RockLayers"/>) in place of the game's rock strata, which are left out there: before caves, ores
     /// and soil, so all of those belong to the new rock. Only the game's own strata are turned; rock another mod adds to
     /// them stays where it lies. The volcanoes', stepped land's and limestone country's rock follows
     /// (<see cref="VolcanicRockSystem"/>, <see cref="LayeredRockSystem"/>). The prospecting pick works out the rock under
@@ -28,6 +31,10 @@ namespace RealisticRivers.Terrain
         private ICoreServerAPI sapi;
         private OwnTerrainSystem terrain;
         private Harmony harmony;
+
+        /// <summary>The game's rock step where it is left out on the plates' rock, else null (see <see cref="TakeGameStrata"/>).</summary>
+        private ChunkColumnGenerationDelegate gameStrata;
+
         private readonly object resolving = new object();
         private volatile Blocks blocks;
 
@@ -56,6 +63,40 @@ namespace RealisticRivers.Terrain
             harmony = new Harmony(HarmonyId);
             harmony.Patch(AccessTools.DeclaredMethod(typeof(ProPickWorkSpace), nameof(ProPickWorkSpace.GetRockColumn)), postfix: new HarmonyMethod(typeof(PlateRockSystem), nameof(ReadPlateRock)));
             api.Event.ChunkColumnGeneration(OnChunkColumnGen, EnumWorldGenPass.Terrain, "standard");
+            api.Event.InitWorldGenerator(TakeGameStrata, "standard");
+        }
+
+        /// <summary>
+        /// Puts the game's own rock step behind a check: on the plates' rock every block it lays is laid over right after,
+        /// so it is left out there. It runs as before in other worlds, and where another mod adds a rock to its layers
+        /// that the plates do not know and so leave in place.
+        /// </summary>
+        private void TakeGameStrata()
+        {
+            gameStrata = null;
+            List<ChunkColumnGenerationDelegate> steps = sapi.Event.GetRegisteredWorldGenHandlers("standard")?.OnChunkColumnGen[(int)EnumWorldGenPass.Terrain];
+            int index = steps?.FindIndex(step => step.Target is GenRockStrataNew) ?? -1;
+            if (index < 0)
+            {
+                return;
+            }
+
+            ChunkColumnGenerationDelegate inner = steps[index];
+            bool[] turned = Resolve().Turned;
+            RockStrataConfig strata = sapi.Assets.Get(new AssetLocation("game", "worldgen/rockstrata.json")).ToObject<RockStrataConfig>();
+            if (!Array.TrueForAll(strata.Variants, stratum => sapi.World.GetBlock(stratum.BlockCode) is not { } block || turned[block.BlockId]))
+            {
+                return;
+            }
+
+            gameStrata = inner;
+            steps[index] = request =>
+            {
+                if (Layers == null)
+                {
+                    inner(request);
+                }
+            };
         }
 
         public override void Dispose()
@@ -92,6 +133,7 @@ namespace RealisticRivers.Terrain
             }
             catch (Exception e)
             {
+                gameStrata?.Invoke(request);
                 sapi.ModLoader.GetModSystem<RiverPlannerSystem>()?.Failures?.Report("Laying the plates' rock failed, so the game's rock layers stay here", request.ChunkX, request.ChunkZ, e);
             }
         }
@@ -101,24 +143,92 @@ namespace RealisticRivers.Terrain
             Blocks known = Resolve();
             ushort[] heights = chunks[0].MapChunk.WorldGenTerrainHeightMap;
             int seaLevel = sapi.World.SeaLevel;
-            Span<RockLayers.Rock> column = stackalloc RockLayers.Rock[chunks.Length * ChunkSize];
+            int columnHeight = chunks.Length * ChunkSize;
             RockLayers.Square square = layers.SquareAt(chunkX * ChunkSize, chunkZ * ChunkSize);
-            for (int i = 0; i < ChunkSize * ChunkSize; i++)
+            RockLayers.Rock[] rocks = ArrayPool<RockLayers.Rock>.Shared.Rent(ChunkSize * ChunkSize * columnHeight);
+            try
             {
-                Span<RockLayers.Rock> rocks = column.Slice(0, heights[i] + 1);
-                layers.Fill(square, chunkX * ChunkSize + i % ChunkSize, chunkZ * ChunkSize + i / ChunkSize, seaLevel, rocks);
-                for (int y = 1; y < rocks.Length; y++)
+                // Each column's rock is worked out on its own, so the rows are done side by side; only the chunks' own
+                // data has to be written by one thread.
+                ColumnRows.For(row =>
                 {
-                    int index = (y % ChunkSize * ChunkSize + i / ChunkSize) * ChunkSize + i % ChunkSize;
-                    IChunkBlocks data = chunks[y / ChunkSize].Data;
-                    int before = data.GetBlockIdUnsafe(index);
-                    int after = known.Ids[(int)rocks[y]];
-                    if (before != after && after > 0 && known.Turned[before])
+                    for (int i = row * ChunkSize, end = i + ChunkSize; i < end; i++)
                     {
-                        data.SetBlockUnsafe(index, after);
+                        layers.Fill(square, chunkX * ChunkSize + i % ChunkSize, chunkZ * ChunkSize + row, seaLevel, rocks.AsSpan(i * columnHeight, heights[i] + 1));
+                    }
+                });
+
+                bool bare = gameStrata != null;
+                for (int y = 1; y < columnHeight; y++)
+                {
+                    IChunkBlocks data = chunks[y / ChunkSize].Data;
+                    bool any = false;
+                    for (int row = 0; row < ChunkSize; row++)
+                    {
+                        any |= LayRow(data, known, bare, heights, rocks, columnHeight, y, row);
+                    }
+
+                    if (!any)
+                    {
+                        break;
                     }
                 }
             }
+            finally
+            {
+                ArrayPool<RockLayers.Rock>.Shared.Return(rocks);
+            }
+        }
+
+        /// <summary>
+        /// Lays one row of 32 blocks at a height; false where all of it is above the ground. Most rows are of one rock, which
+        /// the chunk takes in one go.
+        /// </summary>
+        /// <param name="data">The chunk's blocks.</param>
+        /// <param name="known">The blocks of the rocks.</param>
+        /// <param name="bare">Whether the ground is still the one rock of the terrain step, so nothing in it has to be kept.</param>
+        /// <param name="heights">Ground height by column.</param>
+        /// <param name="rocks">Rock by column, then by height.</param>
+        /// <param name="columnHeight">Rocks kept for each column.</param>
+        /// <param name="y">Height of the row.</param>
+        /// <param name="row">Z of the row in the chunk.</param>
+        private static bool LayRow(IChunkBlocks data, Blocks known, bool bare, ushort[] heights, RockLayers.Rock[] rocks, int columnHeight, int y, int row)
+        {
+            int first = row * ChunkSize;
+            int end = first + ChunkSize;
+            int index = y % ChunkSize * ChunkSize * ChunkSize + first;
+            bool any = false;
+            bool same = bare;
+            RockLayers.Rock rock = rocks[first * columnHeight + y];
+            for (int i = first; i < end; i++)
+            {
+                bool ground = y <= heights[i];
+                any |= ground;
+                same &= ground && rocks[i * columnHeight + y] == rock;
+            }
+
+            if (same && known.Ids[(int)rock] > 0)
+            {
+                data.SetBlockBulk(index, ChunkSize, 1, known.Ids[(int)rock]);
+                return true;
+            }
+
+            for (int i = first; any && i < end; i++)
+            {
+                if (y > heights[i])
+                {
+                    continue;
+                }
+
+                int before = data.GetBlockIdUnsafe(index + i - first);
+                int after = known.Ids[(int)rocks[i * columnHeight + y]];
+                if (before != after && after > 0 && known.Turned[before])
+                {
+                    data.SetBlockUnsafe(index + i - first, after);
+                }
+            }
+
+            return any;
         }
 
         /// <summary>Postfix for the prospecting pick's rock column (index: y): the plates' rock where the game's strata were assumed.</summary>

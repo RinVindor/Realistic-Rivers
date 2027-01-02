@@ -15,7 +15,8 @@ The mod works in two ways. Each new world gets one of them, and keeps it.
 - Coasts with beaches, cliffs, barrier islands and lagoons.
 - Rock that follows the plates: granite in the mountains, folded stripes of hard and soft rock beside them, sediments on plains and in rifts, and ores where such rock holds them.
 - Rain that follows the land: wet coasts, and dry country behind the ranges.
-- Lakes above sea level, swamps, bogs and salt marshes, woodland along rivers and plants on dunes.
+- Lakes above sea level, swamps, bogs and salt marshes, woodland along rivers and plants on dunes. With the Realistic Tree Heights mod, its red and black mangroves grow on warm sheltered coasts.
+- Fans of gravel at the foot of ranges, floodplains of rich soil with beds of red and blue clay (and the clays other mods add), and permafrost with ground ice and pingos in cold lowlands.
 - Gorges, waterfalls with plunge pools, braided reaches and oxbow lakes.
 
 On both, rivers:
@@ -38,10 +39,11 @@ Every command starts with `/rw` (`/realisticrivers` before version 0.9.76).
 | `/rw status` | Whether the planner is running, this world's river settings, how many tiles are planned, and warnings about other terrain mods or terrain that does not match the prediction. |
 | `/rw map` | Draws the planned rivers of the 16 km tile you are in to `VintagestoryData/RealisticRivers/tilemap_<x>_<z>.png`. |
 | `/rw map detail` | Draws a close drainage map around you (32-block cells) to `VintagestoryData/RealisticRivers/detailmap_<x>_<z>.png`. |
-| `/rw here` | The nearest planned river (distance, width, depth, water level, drainage), plus the predicted ground height before and after erosion, the actual height, and rock. |
+| `/rw here` | The nearest planned river (distance, width, depth, water level, drainage), plus the predicted ground height before and after erosion, the actual height, and rock. On the mod's own land also which landforms, river-laid ground and permafrost you stand on. |
 | `/rw find [minWidth]` | Teleports you to the nearest planned river in your tile that is at least `minWidth` blocks wide (default 4). |
-| `/rw goto <kind> [radiusKm]` | On worlds with the mod's own land: teleports you to the nearest place of a kind, searching out to `radiusKm` (default 4). Sea: `ocean` (the edge of the nearest sea, on either kind of land, searching out to 200 km unless you give a radius). Land: `mountain`, `plateau`, `valley`, `fjord`, `lake`, `volcano`, `caldera`, `cinder`, `faultscarp`, `cuesta`, `escarpment`. Left by ice: `cirque`, `hanging`, `moraine`, `drumlin`, `esker`. Dry country: `mesa`, `butte`, `canyon`, `dune`, `playa`, `saltlake`. Limestone: `sinkhole`, `tower`, `swallowhole`, `spring`. Coasts: `beach`, `coastdunes`, `cliff`, `barrier`, `lagoon`, `estuary`, `saltmarsh`, `mangrove`, `wetcoast`. Rivers: `gorge`, `waterfall`, `braided`, `oxbow`, `riverside`. Wetlands: `swamp`, `marsh`, `fen`, `bog`. Behind the ranges: `rainshadow`. Rock: `rangecore`, `foldbelt`, `riftbasin`, `shield`, `volcanicarc`. |
+| `/rw goto <kind> [radiusKm]` | On worlds with the mod's own land: teleports you to the nearest place of a kind, searching out to `radiusKm` (default 4). Sea: `ocean` (the edge of the nearest sea, on either kind of land, searching out to 200 km unless you give a radius). Land: `mountain`, `plateau`, `valley`, `fjord`, `lake`, `volcano`, `caldera`, `cinder`, `faultscarp`, `cuesta`, `escarpment`. Left by ice: `cirque`, `hanging`, `moraine`, `drumlin`, `esker`. Dry country: `mesa`, `butte`, `canyon`, `dune`, `playa`, `saltlake`. Limestone: `sinkhole`, `tower`, `swallowhole`, `spring`. Coasts: `beach`, `coastdunes`, `cliff`, `barrier`, `lagoon`, `estuary`, `saltmarsh`, `mangrove`, `wetcoast`. Rivers: `gorge`, `waterfall`, `braided`, `oxbow`, `riverside`. Wetlands: `swamp`, `marsh`, `fen`, `bog`. Behind the ranges: `rainshadow`. Rock: `rangecore`, `foldbelt`, `riftbasin`, `shield`, `volcanicarc`. Ground: `fan`, `floodplain`, `claybed`, `permafrost`, `pingo`. |
 | `/rw rocks` | On worlds whose rock follows the plates: the geology where you stand, the rock from the ground down, and which ores are commoner or rarer here than in the game. |
+| `/rw clays` | The clays floodplains can hold in this world, those of other mods included, and how common each is where you stand. |
 | `/rw rain` | On worlds whose rain follows the land: how much rain the region where you stand gets, how far the sea is, whether you are on a wet coast or in a rain shadow, and where the prevailing wind comes from. |
 | `/rw coast [maxKm]` | Teleports you to dry land at the edge of the sea nearest to the world's spawn, searching out to `maxKm` (default 200). Handy on worlds with large continents, where spawn can lie far inland. |
 | `/rw mouth [radiusTiles]` | Teleports you to the bank of the river whose mouth into the sea is nearest to the world's spawn. Plans the 16 km tiles around spawn out to `radiusTiles` rings (default 2, at most 4; about ten seconds a tile), nearest first. |
@@ -74,7 +76,8 @@ Every command starts with `/rw` (`/realisticrivers` before version 0.9.76).
 | `RiverCurrent` | true | River water flows downstream in 24 directions, 15 degrees apart (rapid water on steep reaches), and pushes swimmers and boats. Off fills rivers with still water. Applies to chunks generated while it is set. |
 | `PlannerThreads` | 0 | Threads the planner may use; 0 uses half the processor cores. |
 | `OpenMismatchedWorlds` | false | The mod does not open a world whose new land would not match the land already there: one last played with a newer version of the mod, one whose stored river settings are damaged, or one on the mod's own terrain while the game's terrain step is missing (another mod may replace it). The server stops before anything is generated, and the log says why. True opens it anyway. Not locked into the world. |
-| `FastLavaLight` | true | Lights the lava on cave floors in one pass per chunk column. The game alone takes up to seconds there, during which no chunks are made. Works on any terrain. Not locked into the world. |
+| `FastLavaLight` | true | Lights the lava on cave floors in one pass per chunk column. The game alone takes up to seconds there, during which no chunks are made. Other glowing blocks in new chunks are lit as the game does it, with less memory. Works on any terrain. Not locked into the world. |
+| `FastSunlight` | true | Works out the sunlight of new chunks several times faster than the game, with the same result. Works on any terrain. Not locked into the world. |
 | `LandCacheLimitMB` | 500 | Most disk space the simulated land kept for all worlds together may take (about 30 MB per explored world). When a world is opened, the land of the worlds not opened for longest is cleared beyond it, and built again if they are opened. Not locked into the world. |
 | `TileCacheSize` | 12 | Planned 16 km tiles kept in memory (each takes a few seconds to plan and roughly 5 to 10 MB). |
 | `PlanAheadOfPlayers` | true | Plans the tiles around players in the background so chunk generation rarely waits. |
@@ -89,7 +92,7 @@ For a test server only: a file `ModConfig/realisticrivers-autotest.json` contain
 ## Building
 1. Install the .NET 10 SDK.
 2. Set `VINTAGE_STORY` to the game folder (the game installer usually does), or pass `-p:VintageStoryDir=<game folder>`.
-3. `dotnet build -c Release`. The mod is packaged to `%APPDATA%\VintagestoryData\Mods\realisticrivers_<version>.zip`, and older zips of this mod there are removed.
+3. `dotnet build -c Release`. The mod is packaged to `%APPDATA%\VintagestoryData\Mods\realisticworlds_<version>.zip`, and older zips of this mod there are removed, also those named `realisticrivers`.
 
 ## Unit tests
 `dotnet test tests/RealisticRivers.Tests --filter "Category!=LandQuality"` runs the unit tests (about a minute). They need no game install and are not part of the mod build.

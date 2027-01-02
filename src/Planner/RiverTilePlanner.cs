@@ -73,6 +73,11 @@ namespace RealisticRivers.Planner
             var grid = new PlanningGrid(originX, originZ, cell, width, height);
             // Only ground that offers its rock is eroded: the mod's own land is already worn by its landscape simulation.
             grid.Sample(ground, threads, cancel, world.ErosionStrength > 0, world.FlowThroughLakes, world.RaisedLakes);
+            if (world.RiversReachSaltLakes)
+            {
+                grid.OpenLakeFloors();
+            }
+
             grid.Erode(world.ErosionStrength, world.MaxCutDepth, ground.SeaLevel, MinOutletLakeKm2, seed);
             cancel.ThrowIfCancellationRequested();
             List<Landscape.UpstreamInflow.Entry> inflow = null;

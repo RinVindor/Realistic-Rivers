@@ -22,19 +22,24 @@ namespace RealisticRivers.Terrain
         private readonly object gate = new object();
         private List<ForceLandform> source;
         private bool lookedUp;
-        private (int X, int Z, int Radius)[] areas = Array.Empty<(int, int, int)>();
+        private (int X, int Z, int Radius, int Ceiling)[] areas = Array.Empty<(int, int, int, int)>();
         private int seenCount = -1;
 
-        public StoryAreas(ICoreServerAPI api)
+        private readonly Func<int, int, int> ceilingAt;
+
+        /// <param name="api">The server.</param>
+        /// <param name="ceilingAt">Highest level ground of the area centred at a position (see <see cref="StoryGround.CeilingAt"/>), or null for no limit.</param>
+        public StoryAreas(ICoreServerAPI api, Func<int, int, int> ceilingAt = null)
         {
             this.api = api;
+            this.ceilingAt = ceilingAt;
         }
 
         /// <summary>Number of story areas known so far.</summary>
         public int Count => areas.Length;
 
         /// <summary>The areas as the game has them now (story locations are placed when the world first generates).</summary>
-        public (int X, int Z, int Radius)[] Current()
+        public (int X, int Z, int Radius, int Ceiling)[] Current()
         {
             lock (gate)
             {
@@ -54,12 +59,12 @@ namespace RealisticRivers.Terrain
 
                 if (source != null && source.Count != seenCount)
                 {
-                    var list = new List<(int, int, int)>();
+                    var list = new List<(int, int, int, int)>();
                     foreach (ForceLandform area in source.ToArray())
                     {
                         if (area?.CenterPos != null)
                         {
-                            list.Add((area.CenterPos.X, area.CenterPos.Z, area.Radius));
+                            list.Add((area.CenterPos.X, area.CenterPos.Z, area.Radius, ceilingAt?.Invoke(area.CenterPos.X, area.CenterPos.Z) ?? int.MaxValue));
                         }
                     }
 
@@ -72,9 +77,9 @@ namespace RealisticRivers.Terrain
         }
 
         /// <summary>Whether a column lies within an area's radius (on the levelled ground itself, not its easing edge).</summary>
-        public static bool Inside(int x, int z, (int X, int Z, int Radius)[] areas)
+        public static bool Inside(int x, int z, (int X, int Z, int Radius, int Ceiling)[] areas)
         {
-            foreach ((int cx, int cz, int radius) in areas)
+            foreach ((int cx, int cz, int radius, _) in areas)
             {
                 if ((double)(x - cx) * (x - cx) + (double)(z - cz) * (z - cz) <= (double)radius * radius)
                 {
@@ -85,13 +90,19 @@ namespace RealisticRivers.Terrain
             return false;
         }
 
+        /// <summary>The height an area is levelled to: that of the land at its centre, no lower than the floor and otherwise no higher than the ceiling.</summary>
+        public static int LevelAt(int height, int floor, int ceiling)
+        {
+            return Math.Max(floor, Math.Min(height, ceiling));
+        }
+
         /// <summary>
         /// Ground height after levelling for story areas: inside an area the height at its centre, easing back to
         /// <paramref name="height"/> over <see cref="EaseBlocks"/> beyond its radius.
         /// </summary>
-        public static int Level(int x, int z, int height, (int X, int Z, int Radius)[] areas, System.Func<int, int, int> heightAt, int floor)
+        public static int Level(int x, int z, int height, (int X, int Z, int Radius, int Ceiling)[] areas, System.Func<int, int, int> heightAt, int floor)
         {
-            foreach ((int cx, int cz, int radius) in areas)
+            foreach ((int cx, int cz, int radius, int ceiling) in areas)
             {
                 double distance = Math.Sqrt((double)(x - cx) * (x - cx) + (double)(z - cz) * (z - cz));
                 if (distance >= radius + EaseBlocks)
@@ -99,7 +110,7 @@ namespace RealisticRivers.Terrain
                     continue;
                 }
 
-                int level = Math.Max(floor, heightAt(cx, cz));
+                int level = LevelAt(heightAt(cx, cz), floor, ceiling);
                 double weight = distance <= radius ? 1 : 1 - GameMath.SmoothStep((distance - radius) / EaseBlocks);
                 height = (int)Math.Round(height + (level - height) * weight);
             }

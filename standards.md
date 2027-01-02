@@ -209,6 +209,6 @@ Checked by: local check (counts `// Q14:` markers).
 
 - Every feature has an admin or test command.
 - Generated assets are changed in their generator script (`tools/gen_*.py`), never in the output.
-- The version in `resources/modinfo.json` goes up with every build; the packaged zip is `realisticrivers_<version>.zip`.
+- The version in `resources/modinfo.json` goes up with every build; the packaged zip is `realisticworlds_<version>.zip`.
 - Worldgen output is deterministic: the same seed and config give the same rivers, whatever order chunks generate in.
 - Every worldgen setting lives in the config class and is documented in `README.md` in the same build.

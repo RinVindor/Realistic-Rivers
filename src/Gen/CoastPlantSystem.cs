@@ -98,7 +98,7 @@ namespace RealisticRivers.Gen
             }
 
             IMapChunk mapChunk = request.Chunks[0].MapChunk;
-            ChunkClimate climate = ChunkClimate.Read(sapi, mapChunk, request.ChunkX, request.ChunkZ);
+            ChunkClimate climate = ChunkClimate.Read(sapi, mapChunk, request.ChunkX, request.ChunkZ, terrain?.Land);
             if (!climate.Found)
             {
                 return;

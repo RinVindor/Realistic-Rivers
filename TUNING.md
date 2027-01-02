@@ -133,6 +133,30 @@ made before it. Lengths are in blocks unless a line says otherwise.
 | `MeanShift` | 0.10 | Added to the logarithm of every erodibility, so land on average wears as fast as the noise it replaces (mean 1) and the land keeps about its height. Measured on previews of several seeds. |
 | `Variety` | 1.2 | Strength of the variety within one kind of rock, as a range of the logarithm of the erodibility. Tuned on previews: valleys on plains bend, and the land keeps its height. |
 
+### Alluvium
+
+| Number | Value | What it does |
+| --- | --- | --- |
+| `Edge` | 0.35 | Least share of a kind of ground from which a column is part of it. |
+| `FanSlope` | 0.004 | Slope of the wide land, as rise over run, from which its fill is a fan. |
+| `FullFanSlope` | 0.011 | Slope at which it is fully one. |
+| `LeastFront` | 7 | Height, in simulated blocks, high ground within `FrontReach` must rise over its fill to send fans out onto it. |
+| `FullFront` | 20 | Height, in simulated blocks, of that high ground from which its fans reach fully out. |
+| `FrontReach` | 1100 | Farthest a fan reaches from the front of its range, in blocks. |
+| `LeastFill` | 0.3 | Fill, in simulated blocks, from which ground counts as built by rivers. |
+| `FullFill` | 1.3 | Fill, in simulated blocks, from which ground fully counts as built by rivers. |
+| `SmallestStream` | 1 | Smallest basin, in km², of a stream with a floodplain. |
+| `DeepestFan` | 10 | Thickest gravel under a fan, in blocks. |
+| `BedSpacing` | 80 | Spacing of the clay beds of floodplains, in blocks: one or none in each square of this side. |
+| `BedShare` | 0.5 | Share of those squares that hold a bed. |
+| `SmallestBed` | 8 | Smallest mean radius of a clay bed, in blocks. |
+| `LargestBed` | 19 | Largest mean radius of a clay bed, in blocks. |
+| `BedReach` | 5 | Blocks under the ground a clay bed usually reaches down to: there a clay's own limits of height are read. |
+| `SourceStep` | 320 | Spacing, in blocks, of the steps the source of a place's gravel is followed up the land in. |
+| `MostSourceSteps` | 14 | Most steps the source of a place's gravel is followed up the land in. |
+| `SourceCells` | 9 | Spacing of the points a source is looked up at, in cells of the map. |
+| `Beside` | 30 | Farthest to the side a column is read, in blocks. |
+
 ### Aridity
 
 | Number | Value | What it does |
@@ -190,6 +214,7 @@ made before it. Lengths are in blocks unless a line says otherwise.
 | `SandCell` | 256 | Spacing, in blocks, of the points sand supply is worked out at (see `SandSupply`). |
 | `FloorTolerance` | 0.12 | Height, in simulated blocks, above a closed basin's flat level up to which ground is still its floor. |
 | `SteppedWeight` | 0.3 | Weight of the steps from which a column counts as stepped land (and its rock is laid in layers). |
+| `BasinSandRise` | 3 | Height, in simulated blocks, above a closed basin's flat floor over which its sides come to hold all their sand. |
 
 ### Dunes
 
@@ -204,6 +229,25 @@ made before it. Lengths are in blocks unless a line says otherwise.
 | `SheetSupply` | 0.08 | Supply below which no sand lies at all. |
 | `WindBendWavelength` | 3200 | Length scale, in blocks, over which the wind's direction bends. |
 | `RegimeWavelength` | 22000 | Length scale, in blocks, of how settled the wind is (one direction or two). |
+
+### FrozenGround
+
+| Number | Value | What it does |
+| --- | --- | --- |
+| `PatchyBelow` | -1 | Mean temperature at the ground, in °C, below which frozen ground lies in patches. |
+| `WholeBelow` | -7 | Mean temperature at the ground, in °C, below which the ground is frozen everywhere. |
+| `GentleSlope` | 0.07 | Slope, as rise over run, up to which the ground is as frozen as its climate allows, and from which it is not taken as lowland. |
+| `SteepSlope` | 0.14 | Slope from which ground is too steep for permafrost to show. |
+| `Edge` | 0.35 | Share from which a column is frozen. |
+| `PolygonSpacing` | 21 | Spacing of the middles of the polygons, in blocks. |
+| `MoistRain` | 95 | Rain (0 to 255) from which polygons have muddy troughs over ice; drier ones have borders of stones. |
+| `PingoSpacing` | 900 | Pingos are placed one or none in each square of this side, in blocks. |
+| `PingoShare` | 0.6 | Share of those squares that hold a pingo, where the ground suits one. |
+| `PingoTemperature` | -3 | Warmest mean temperature at the ground, in °C, a pingo stands at. |
+| `PingoCountry` | 0 | Warmest mean temperature at sea level, in °C, of country with pingos: they belong to cold lowlands, not to cold heights. |
+| `SmallestPingo` | 22 | Smallest radius of a pingo, in blocks. |
+| `LargestPingo` | 52 | Largest radius of a pingo, in blocks. |
+| `Beside` | 30 | Farthest to the side a column is read, in blocks. |
 
 ### GlacialDeposits
 
@@ -337,6 +381,12 @@ made before it. Lengths are in blocks unless a line says otherwise.
 | --- | --- | --- |
 | `RegionShift` | RegionCell * RegionCore / 2.0 | Shifts the coarse layer's squares by half their side, so the middle of the usual world of 1,024,000 blocks, where players start, lies well inside one of them. |
 
+### LowlandMap
+
+| Number | Value | What it does |
+| --- | --- | --- |
+| `Cell` | 64 | Spacing of the points, in blocks. |
+
 ### Mesas
 
 | Number | Value | What it does |
@@ -360,6 +410,15 @@ made before it. Lengths are in blocks unless a line says otherwise.
 | --- | --- | --- |
 | `Richest` | 3 | Highest factor given. |
 | `Poorest` | 0.3 | Lowest factor given. |
+
+### PlainsClimate
+
+| Number | Value | What it does |
+| --- | --- | --- |
+| `PlainsTop` | 90 | Height above the sea, in blocks of a world 384 high or more, up to which land counts as plains and its whole height is lifted. |
+| `MountainFoot` | 190 | Height above the sea, in the same blocks, from which land counts as mountains and gets no lift. |
+| `WarmthPerBlock` | 1 / 1.5 | Units of the game's climate map's temperature (4.25 to a °C) the air cools per block. |
+| `RainPerBlock` | 0.5 | Units of the climate map's rain (0 to 255) the game adds per block above the sea. |
 
 ### Rainfall
 
@@ -544,6 +603,8 @@ made before it. Lengths are in blocks unless a line says otherwise.
 | `FillWidening` | 1.0 | How much wider a floor on thick sediment is, as a share of its width elsewhere. |
 | `DryNarrowing` | 0.6 | How much narrower, as a share, a valley floor is on fully dry land (see `Aridity`): rare floods cut down rather than spread, so dry-land rivers run in canyons and washes instead of across wide floodplains. |
 | `DrySteepening` | 0.5 | How much shorter, as a share, the valley sides' reach is on fully dry land, so canyon walls are steep. |
+| `SweepingAreaKm2` | 0.3 | Drainage area, in km², from which a stream's floods sweep dunes off the ground beside it. |
+| `SweptEdge` | 40 | Width, in blocks, over which the sand thickens from none to all of it beyond the strip floods keep clear. |
 | `OutletCut` | 0.5f | Most that the floor of a valley leaving a lake drops below the lake's level per grid corner by cutting into its own fill, in simulated blocks (see `LakeBases`); where the land itself falls faster, the floor does too. |
 | `LakeRimCells` | 2 | Corners around a lake over which valley floors stay at its level, so none lies below it at the shore. |
 | `LakeDepth` | 0.75f | Ground this much above its filled level is a lake, not a stream. |
@@ -576,6 +637,12 @@ made before it. Lengths are in blocks unless a line says otherwise.
 | `WillowShare` | 0.35 | Share of a swamp's trees that are black willow, in games that have it. |
 | `SwampSpacing` | 7 | Spacing of the points a swamp's trees may stand at, in blocks. |
 | `MangroveSpacing` | 6 | Spacing of the points a mangrove's trees may stand at, in blocks. |
+| `AddedMangroveSpacing` | 8 | The same for the mangroves of another mod, which are about twice the size of this mod's own. |
+| `RedMangroveOnly` | 0 | Distance inland of the sea's edge, in blocks, up to which mangroves are nearly all red. |
+| `BlackMangroveMostly` | 40 | Distance inland, in blocks, from which mangroves on ground out of the water are mostly black. |
+| `SmallestMangrove` | 0.55 | Smallest size a mangrove of another mod is grown at; 1 is its typical size. |
+| `LargestMangrove` | 1.4 | Largest size a mangrove of another mod is grown at. |
+| `TallMangroveTemperature` | 25 | Temperature at sea level, in °C, from which such mangroves reach their full size. |
 | `BogSpacing` | 13 | Spacing of the points a bog's few stunted trees may stand at, in blocks. |
 
 ### Wetlands

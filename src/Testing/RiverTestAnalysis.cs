@@ -283,7 +283,7 @@ namespace RealisticRivers.Testing
             WetlandPlantSystem wetPlants = api.ModLoader.GetModSystem<WetlandPlantSystem>();
             if (planner.World.WetGround && wetGround != null && wetPlants != null)
             {
-                summary.AppendLine($"Wetlands since the server started: {wetGround.GroundColumns} columns of wet ground, {wetGround.PoolColumns} of inland pools, {wetGround.SkippedColumns} left to rivers, ponds and structures, {wetPlants.PlantsPlaced} plants, {wetPlants.TreesGrown} trees.");
+                summary.AppendLine($"Wetlands since the server started: {wetGround.GroundColumns} columns of wet ground, {wetGround.PoolColumns} of inland pools, {wetGround.SkippedColumns} left to rivers, ponds and structures, {wetPlants.PlantsPlaced} plants, {wetPlants.TreesGrown} trees ({wetPlants.AddedMangrovesGrown} of them mangroves of another mod).");
             }
             if (compared > 0)
             {

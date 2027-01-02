@@ -1,5 +1,72 @@
 # Changelog
 
+## 0.9.92
+- The faster sunlight of 0.9.90 and the lower memory use of 0.9.91 in one build. Each was made on top of 0.9.89 without the other.
+
+## 0.9.91
+- Less memory used while chunks are made: 1.3 MB for each new chunk column instead of 3.2 MB on a test server with game 1.23.0-rc.1 and 6 world generation threads (1.8 instead of 3.1 MB with 1.22.7), so the clean-up that stops every thread for a moment comes about half as often. Chunks are made about as fast as before.
+  - The game's queue of waiting chunks made a few small objects each time it asked whether the chunks next to one were ready, many thousands of times a second. It now gets its answer without them.
+  - The light around glowing blocks in new chunks is worked out without the objects the game makes for every block it lights.
+  - Reading the mod's own land no longer makes several small objects for each block column.
+  - Existing worlds too. No land or light changes: every block comes out the same. The first two also work on the game's own terrain.
+
+## 0.9.90
+- Faster chunk generation: the sunlight of new chunks is worked out more than ten times faster inside a chunk column and six to nine times faster across its borders. The game asks for every block and every light level one at a time; the mod reads and writes them 32 at a time, and gives each block its light once. On a test server with 6 world generation threads, chunks were made about 10% faster in all.
+  - Every world with the mod, existing ones too, with or without the mod's own terrain. The light comes out the same in every block. On game 1.22 only, a few blocks around the chiselled blocks of ruins are lit differently: the game looked those up in the wrong place near chunk borders, and with several world generation threads at times elsewhere too, which 1.23 has put right.
+  - It can be turned off with `FastSunlight` in the mod's settings file. If a game version does not fit, or something fails, the game lights the chunks itself and the log says so.
+
+## 0.9.89
+- Inland plains have the climate the world's settings ask for. The game cools the air by 1 °C for every 6 blocks above the sea and adds rain, as if plains stood at sea level, while the mod's inland plains stand some 50 to 80 blocks above it. They came out about 10 °C colder than the climate map says and wetter too, so a hot dry world grew maples and oaks, on its dunes as well. The climate map now makes up for the height of plains. Foothills cool quickly on the way up, and high mountains are as cold as before.
+  - This holds for every starting climate, so cool and temperate worlds also get warmer plains than before, with the trees and crops that go with them.
+  - The game's climate map ends at 40 °C at sea level, so the very hottest plains more than about 64 blocks up stay a few degrees short.
+- Rivers reach salt lakes. In a dry basin without a way to the sea a river used to end where the flat floor began, often a few hundred blocks short of the water. Where the basin holds a salt lake, rivers now cross the floor to it. In a basin without one they still run dry on the floor.
+  - Needs a new world for both; worlds whose river settings were locked before 0.9.89 keep their climate and rivers (`PlainsClimate` and `RiversReachSaltLakes`, settings version 81).
+- The mod's file is now called `realisticworlds_0.9.89.zip`. Take the old `realisticrivers` zip out of the Mods folder when you put this one in. The mod id stays `realisticrivers`, so worlds and settings carry over.
+
+## 0.9.88
+- No more sheer walls of rock and sand along the rivers of hot, dry country, up to 20 blocks high. The steps of dry land's rock and its dunes ended abruptly where a river's valley does, or filled a strip along its edge. Now they fade out towards the river, dunes near a large river end in a slope, and the plains beside a river no longer lie below it. Buttes, mesas and dunes elsewhere stand where they did.
+  - Needs a new world; worlds whose river settings were locked before 0.9.88 keep their land, walls included, so new chunks still meet the old ones (`SeamlessDryLand`, settings version 80).
+
+## 0.9.87
+- The faster chunks of 0.9.86 and the start-up fix of 0.9.85 in one build. A build of 0.9.86 was handed out without the fix, so this one has a number of its own.
+
+## 0.9.86
+- Faster chunk generation on the mod's own land: laying the rock takes a fifth of the time it did. The game's own rock layers, which the plates' rock covered up right after, are no longer made there; the plates' rock is worked out on up to 4 threads, and rows of one rock are laid in one go. On a test server with 6 world generation threads, chunks were made about 10% faster.
+  - Existing worlds too. No land changes: every block comes out the same. Where another mod adds a rock to the game's layers, they are made as before.
+
+## 0.9.85
+- New worlds no longer log "worldgen has become stuck in an endless loop" while they start. With more than one world generation thread (`MaxWorldgenThreads` in `servermagicnumbers.json`; the game's default is one), the game takes its generator to be stuck when it has had nothing to do for 12 seconds, and planning the first 16 km of rivers takes longer. It then went on without the spawn chunks. Later in the game the same wait, after a teleport to new land for example, stopped the server. The rivers are now planned before the game starts counting. It takes no longer than before, and the loading screen says what it is waiting for.
+  - Existing worlds too. No land changes, and a saved world opens as quickly as before.
+
+## 0.9.84
+- Mangroves of the Realistic Tree Heights mod stand on this mod's warm coasts. With both mods installed, this one still picks where mangroves stand on its own land, and grows that mod's red and black mangroves there instead of the small ones it builds from kapok: red ones in the water and along the sea's edge, black ones mostly behind them, smaller where the coast is cooler. They stand farther apart than the kapok ones and leave the tidal creeks open. Without that mod nothing changes. Any mod whose trees are called `redmangrove` and `blackmangrove` works the same way.
+  - Chunks where this mod picks the places of mangroves are marked, so that the other mod can leave them alone. Versions of Realistic Tree Heights that do not look for the mark yet plant theirs as well.
+  - Existing worlds too, in new chunks. No land changes.
+
+## 0.9.83
+- Snow follows the temperature on mountainsides. The game works out how much snow falls and melts only at sea level and at the top of the world, and blends the two for every height between, so above a mild coast slopes at -20 °C could stay bare all winter. On the mod's own land snow now builds up and melts by the temperature and the rain at each height, so the snow line climbs in spring and comes down in autumn with the cold.
+  - Existing worlds too; the snow changes as time passes. No land changes.
+
+## 0.9.82
+- Ground cover and trees stand at the right height above the lower sea of 0.9.81. The game places soil, glacier ice, lake beds and trees by the share of the world's height they lie at, counted from the bottom and meant for a sea at 43% of it. With the sea at block 110 those limits lay much further above the sea: cold country that used to be under snow and ice had bare soil and larches, and trees kept to low ground stood in the hills. They now lie at the same share of the land's height as before. Nothing changes in the temperature, which falls with height as it did.
+  - Worlds with the lower sea only. In one started with 0.9.81, new chunks get the corrected ground.
+
+## 0.9.81
+- Taller mountains in worlds of the same height. On the mod's own land the sea now stands at block 110 however high the world is, instead of at 43% of its height, and all the height gained goes to the ranges: in a world 384 high the room above the sea grows from 211 to 266 blocks, in one 512 high from 284 to 394. Plains and hills stand about as high above the sea as before. There is as much ground under the sea as in the game's usual world of 256 blocks.
+  - Needs a new world; worlds whose river settings were locked before 0.9.81 keep their sea level (`LowSea`, settings version 79).
+- The village, the Devastation's tower and Tobias' cave stand on the ground on the mod's own land. The game places them from sea level, and the mod's land is higher there, so the village lay under some 30 blocks of rock and the tower was sunk to its top. They are now raised with the land, and in new worlds the level ground around a story location stays low enough for its buildings to fit under the top of the world (`StoryHeadroom`).
+  - Existing worlds too, for each of these places nobody has been near yet. One that has been built already stays where it is.
+
+## 0.9.80
+- Rivers leave their ground behind on the mod's own land:
+  - Alluvial fans, where streams come out of a range onto flat land, are gravel of the rock the range is made of, bare along the courses floods take and under thin soil elsewhere, with some muddy gravel lower down.
+  - Floodplains have deep soil, high fertility soil in patches and most of it near the river, lines of muddy gravel where the river once ran, and beds of clay. Older plains of river fill have gravel under their soil.
+  - The clay is the game's red clay at any height and its blue clay on floodplains near sea level. Fire clay stays where the game puts it, with black coal, anthracite and bauxite. Clays of other mods turn up as well, with nothing to set up: the mod reads the clay deposits every mod brings, and keeps the climate, heights and rarity each asks for. `/rw clays` lists them.
+- Cold lowlands have permafrost. Where the mean temperature is below about -1 °C the ground a few blocks down is frozen in patches, and below about -7 °C everywhere, with ice in it. On level ground the frost sorts the surface into polygons bordered by muddy troughs over wedges of ice, or by stones where it is dry, and here and there a pingo stands, a round hill with a core of ice.
+  - New block: frozen soil. It is slow to dig, grows nothing and yields low fertility soil. It keeps the frosted look the game gives open ground in winter, underground and in summer too.
+- `/rw goto` also finds `fan`, `floodplain`, `claybed`, `permafrost` and `pingo`, and `/rw here` tells what the ground is.
+  - Needs a new world; worlds whose river settings were locked before 0.9.80 keep their ground (`RiverSoils` and `Permafrost`, settings version 78).
+
 ## 0.9.79
 - No more straight-edged blocks of land, up to 20 blocks high, beside mountain valleys, and no more level plains around mountain lakes where a slope should run down to the shore. Gullies were cut deeper than the stream or lake they run into, except right beside a stream, where the ground was left standing. Now they end at the level of the water they drain to.
   - Needs a new world; worlds whose river settings were locked before 0.9.79 keep their land (`GulliesEndAtWater`, settings version 77).

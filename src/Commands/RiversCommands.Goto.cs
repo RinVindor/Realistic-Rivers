@@ -87,7 +87,9 @@ namespace RealisticRivers.Commands
         };
 
         /// <summary>Kinds of place <c>goto</c> takes you to (declared after the shore kinds it lists, which must exist first).</summary>
-        private static readonly string[] GotoKinds = LandformSearch.Names.Concat(ShoreKinds.Keys).Append("lake").Concat(VolcanoKinds).Concat(GlacialKinds.Keys).Concat(AridKinds).Concat(ScarpKinds.Keys).Concat(KarstKinds).Concat(RainKinds).Concat(RiverFormKinds.Keys).Concat(WetlandKinds.Keys).Concat(RockKinds.Keys).Append(RiversideKind).Append(OceanKind).ToArray();
+        private static readonly string[] GroundKinds = { "fan", "floodplain", "claybed", "permafrost", "pingo" };
+
+        private static readonly string[] GotoKinds = LandformSearch.Names.Concat(ShoreKinds.Keys).Append("lake").Concat(VolcanoKinds).Concat(GlacialKinds.Keys).Concat(AridKinds).Concat(ScarpKinds.Keys).Concat(KarstKinds).Concat(RainKinds).Concat(RiverFormKinds.Keys).Concat(WetlandKinds.Keys).Concat(RockKinds.Keys).Concat(GroundKinds).Append(RiversideKind).Append(OceanKind).ToArray();
 
         /// <summary>The <c>goto</c> name of the edge of the sea.</summary>
         private const string OceanKind = "ocean";
@@ -219,6 +221,11 @@ namespace RealisticRivers.Commands
             if (WetlandKinds.TryGetValue(kindName, out RealisticRivers.Landscape.Wetlands.Kind wetlandKind))
             {
                 return GotoWetland(args, player, kindName, wetlandKind);
+            }
+
+            if (GroundKinds.Contains(kindName))
+            {
+                return GotoGround(args, player, kindName);
             }
 
             if (RockKinds.ContainsKey(kindName))

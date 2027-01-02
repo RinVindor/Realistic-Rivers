@@ -43,22 +43,22 @@ namespace RealisticRivers.Terrain
 
         private const int TeleportBlocks = 2000;
 
+        /// <summary>Lowest level ground of a story location, in blocks above sea level.</summary>
+        private const int LowestStoryGround = 2;
+
         private ICoreServerAPI sapi;
         private GlobalConfig blocks;
         private SimulatedLand land;
         private GenerationFailures failures;
         private StoryAreas story;
+        private StoryGround storyGround;
+        private float oceanBlocksPerUnit;
         private long chunksFilled;
         private bool wavyCoasts;
         private bool storyShores;
         private long prefetchListener;
         private int prefetching;
         private int prefetchFailuresLogged;
-        /// <summary>
-        /// Threads that read one chunk column's land side by side (see <see cref="Fill"/>): a quarter of the logical
-        /// processors, 1 to 4.
-        /// </summary>
-        private static readonly int FillThreads = Math.Clamp(Environment.ProcessorCount / 4, 1, 4);
 
         private Dictionary<string, (double X, double Z)> lastSeen = new Dictionary<string, (double X, double Z)>();
 
@@ -94,6 +94,12 @@ namespace RealisticRivers.Terrain
         private readonly System.Collections.Concurrent.ConcurrentDictionary<long, SimulatedLand.Built[]> wetColumns = new System.Collections.Concurrent.ConcurrentDictionary<long, SimulatedLand.Built[]>();
 
         private const int MostWetColumns = 1000;
+
+        /// <summary>
+        /// What rivers and frost made of the ground of the chunk columns filled but not yet given their soil (see
+        /// <see cref="GroundLayerSystem"/>), by chunk column; only chunk columns with some are listed.
+        /// </summary>
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<long, SimulatedLand.Layers[]> groundLayers = new System.Collections.Concurrent.ConcurrentDictionary<long, SimulatedLand.Layers[]>();
 
         /// <summary>Whether the game's terrain step has been replaced in this world.</summary>
         public bool Active { get; private set; }
@@ -149,7 +155,14 @@ namespace RealisticRivers.Terrain
         /// </summary>
         private void OnPrefetchTick(float deltaSeconds)
         {
-            if (!Active || Volatile.Read(ref prefetching) != 0)
+            if (!Active)
+            {
+                return;
+            }
+
+            // A command can move a story location while the world runs; the new place needs its building at ground level too.
+            storyGround.Raise(StoryLevel);
+            if (Volatile.Read(ref prefetching) != 0)
             {
                 return;
             }
@@ -230,6 +243,21 @@ namespace RealisticRivers.Terrain
             return Math.Max(ground, lakeTop);
         }
 
+        /// <summary>
+        /// Height a story location's ground is levelled to, before its bounds. Story locations stand on land the game forced
+        /// there, so it comes from the land with no ocean.
+        /// </summary>
+        private int StoryHeightAt(int x, int z)
+        {
+            return storyShores ? SurfaceAt(x, z) : land.HeightAt(x, z, 0, false);
+        }
+
+        /// <summary>Height of the level ground at a story location centred at a position.</summary>
+        private int StoryLevel(int x, int z)
+        {
+            return StoryAreas.LevelAt(StoryHeightAt(x, z), sapi.World.SeaLevel + LowestStoryGround, storyGround.CeilingAt(x, z));
+        }
+
         private void OnInitWorldGen()
         {
             RiverPlannerSystem planner = sapi.ModLoader.GetModSystem<RiverPlannerSystem>();
@@ -251,8 +279,10 @@ namespace RealisticRivers.Terrain
             }
 
             blocks = GlobalConfig.GetInstance(sapi);
-            story = new StoryAreas(sapi);
             land = ground.Land;
+            oceanBlocksPerUnit = planner.Settings.OceanBlocksPerUnit;
+            storyGround = new StoryGround(sapi);
+            story = new StoryAreas(sapi, world.StoryHeadroom ? storyGround.CeilingAt : null);
             failures = planner.Failures;
             wavyCoasts = ground.WavyCoasts;
             storyShores = world.StoryShores;
@@ -282,6 +312,8 @@ namespace RealisticRivers.Terrain
             {
                 MoveNewWorldSpawn(ground, ref spawnX, ref spawnZ);
             }
+
+            storyGround.Raise(StoryLevel);
 
             int reach = world.TileSize / 2 + world.Halo;
             System.Threading.Tasks.Task.Run(() =>
@@ -319,7 +351,7 @@ namespace RealisticRivers.Terrain
                 int reach = SpawnFinder.SearchRadius + SpawnFinder.SlopeReach;
                 ground.Prepare(spawnX - reach, spawnZ - reach, spawnX + reach, spawnZ + reach);
                 RiverPlannerSystem planner = sapi.ModLoader.GetModSystem<RiverPlannerSystem>();
-                SpawnFinder.Spot? spot = SpawnFinder.Find(ground, spawnX, spawnZ, land.SeaLevelTemperature, land.World.Valleys ? land.World.StreamAt : null, planner.Config.EffectiveThreads());
+                SpawnFinder.Spot? spot = SpawnFinder.Find(ground, spawnX, spawnZ, land.SeaLevelTemperature, land.World.Valleys ? land.World.StreamAt : null, planner.Config.EffectiveThreads(), climateLift: land.ClimateLift);
                 if (spot == null)
                 {
                     sapi.Logger.Notification("[realisticrivers] No low, level, dry ground within {0} km of the map's middle; the spawn stays there.", SpawnFinder.SearchRadius / 1000);
@@ -357,6 +389,11 @@ namespace RealisticRivers.Terrain
             try
             {
                 Fill(request.Chunks, request.ChunkX, request.ChunkZ);
+                if (land.Wetlands != null && AddedMangroves.Available(sapi))
+                {
+                    AddedMangroves.Claim(request.Chunks[0].MapChunk);
+                }
+
                 Interlocked.Increment(ref chunksFilled);
             }
             catch (Exception e)
@@ -459,7 +496,7 @@ namespace RealisticRivers.Terrain
             int chunksPerRegion = sapi.WorldManager.RegionSize / ChunkSize;
             var ocean = new Corners(region.OceanMap, chunkX, chunkZ, chunksPerRegion);
             var columns = new SimulatedLand.Built[ChunkSize * ChunkSize];
-            System.Threading.Tasks.Parallel.For(0, ChunkSize, new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = FillThreads }, localZ =>
+            ColumnRows.For(localZ =>
             {
                 for (int localX = 0; localX < ChunkSize; localX++)
                 {
@@ -492,7 +529,7 @@ namespace RealisticRivers.Terrain
             float value = wavyCoasts
                 ? OceanWarp.At(region.OceanMap, chunkX / chunksPerRegion * regionSize, chunkZ / chunksPerRegion * regionSize, regionSize, chunkX * ChunkSize + localX, chunkZ * ChunkSize + localZ, land.Seed)
                 : ocean.At(localX / (float)ChunkSize, localZ / (float)ChunkSize);
-            return value * (sapi.WorldManager.MapSizeY / 256 * 0.33333f);
+            return value * oceanBlocksPerUnit;
         }
 
         private void Fill(IServerChunk[] chunks, int chunkX, int chunkZ)
@@ -519,8 +556,10 @@ namespace RealisticRivers.Terrain
             var rockAll = new ushort[Columns];
             var missing = new bool[Columns];
             SimulatedLand.Built[] wet = land.Wetlands != null && land.MayHoldWetlands(chunkX * ChunkSize, chunkZ * ChunkSize, ChunkSize) ? System.Buffers.ArrayPool<SimulatedLand.Built>.Shared.Rent(Columns) : null;
+            SimulatedLand.Layers[] layers = land.MayHoldLayers(chunkX * ChunkSize, chunkZ * ChunkSize, ChunkSize) ? new SimulatedLand.Layers[Columns] : null;
             Exception readError = null;
-            (int X, int Z, int Radius)[] storyAreas = story.Current();
+            (int X, int Z, int Radius, int Ceiling)[] storyAreas = story.Current();
+            System.Func<int, int, int> storyHeightAt = StoryHeightAt;
 
             // Every column is read on its own, so the chunk's rows are read side by side on a few threads: this step is on
             // the chunk generation's critical path, and with the game's worldgen threads on it is the slowest stage.
@@ -539,6 +578,11 @@ namespace RealisticRivers.Terrain
                     wet[i] = column;
                 }
 
+                if (layers != null)
+                {
+                    layers[i] = land.LayersAt(x, z, column);
+                }
+
                 heights[i] = column.Ground;
                 lakeTops[i] = column.LakeTop;
                 bool seaWater = column.SeaWater;
@@ -553,10 +597,7 @@ namespace RealisticRivers.Terrain
                 }
                 if (storyAreas.Length > 0)
                 {
-                    // Story locations stand on land the game forced there, so their level comes from the land with no ocean.
-                    int levelled = storyShores
-                        ? StoryAreas.Level(x, z, heights[i], storyAreas, (sx, sz) => SurfaceAt(sx, sz), seaLevel + 2)
-                        : StoryAreas.Level(x, z, heights[i], storyAreas, (sx, sz) => land.HeightAt(sx, sz, 0, false), seaLevel + 2);
+                    int levelled = StoryAreas.Level(x, z, heights[i], storyAreas, storyHeightAt, seaLevel + LowestStoryGround);
                     if (levelled != heights[i])
                     {
                         // A lake beside a story location keeps its water over the ground easing down into it; on the
@@ -568,6 +609,10 @@ namespace RealisticRivers.Terrain
                         volcanic = Landscape.Volcanoes.Rock.None;
                         strataDepth = 0;
                         saltLake[i] = saltLake[i] && keepLake;
+                        if (layers != null)
+                        {
+                            layers[i] = default;
+                        }
                     }
                 }
 
@@ -637,28 +682,22 @@ namespace RealisticRivers.Terrain
                     sandAll[i] = 0;
                     shoreAll[i] = Landscape.Shores.Material.None;
                     rockAll[i] = 0;
+                    if (layers != null)
+                    {
+                        layers[i] = default;
+                    }
                 }
 
                 failures.Report("Building the land failed, so its shape is only rough here", chunkX, chunkZ, readError);
             }
 
-            if (FillThreads > 1)
+            ColumnRows.For(row =>
             {
-                System.Threading.Tasks.Parallel.For(0, ChunkSize, new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = FillThreads }, row =>
-                {
-                    for (int i = row * ChunkSize, end = i + ChunkSize; i < end; i++)
-                    {
-                        TryReadColumn(i);
-                    }
-                });
-            }
-            else
-            {
-                for (int i = 0; i < Columns; i++)
+                for (int i = row * ChunkSize, end = i + ChunkSize; i < end; i++)
                 {
                     TryReadColumn(i);
                 }
-            }
+            });
 
             if (readError != null)
             {
@@ -746,6 +785,16 @@ namespace RealisticRivers.Terrain
                 System.Buffers.ArrayPool<SimulatedLand.Built>.Shared.Return(wet);
             }
 
+            if (layers != null && Array.Exists(layers, l => l.River.Kind != Landscape.Alluvium.Kind.None || l.Frost.Frozen > 0))
+            {
+                if (groundLayers.Count > 200)
+                {
+                    groundLayers.Clear();
+                }
+
+                groundLayers[CellKey.Of(chunkX, chunkZ)] = layers;
+            }
+
             if (shore != null)
             {
                 if (shoreMaterials.Count > 20000)
@@ -816,6 +865,15 @@ namespace RealisticRivers.Terrain
         public ushort[] TakeVolcanicRock(int chunkX, int chunkZ)
         {
             return volcanicRock.TryRemove(CellKey.Of(chunkX, chunkZ), out ushort[] rock) ? rock : null;
+        }
+
+        /// <summary>
+        /// Takes what rivers and frost made of a chunk column's ground (indexed z * 32 + x), or null if there is nothing
+        /// (or it was not filled this session).
+        /// </summary>
+        public SimulatedLand.Layers[] TakeGroundLayers(int chunkX, int chunkZ)
+        {
+            return groundLayers.TryRemove(CellKey.Of(chunkX, chunkZ), out SimulatedLand.Layers[] layers) ? layers : null;
         }
 
         /// <summary>

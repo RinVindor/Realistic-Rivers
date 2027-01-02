@@ -161,7 +161,7 @@ namespace RealisticRivers.Gen
 
             IServerChunk[] chunks = request.Chunks;
             IMapChunk mapChunk = chunks[0].MapChunk;
-            ChunkClimate climate = ChunkClimate.Read(sapi, mapChunk, request.ChunkX, request.ChunkZ);
+            ChunkClimate climate = ChunkClimate.Read(sapi, mapChunk, request.ChunkX, request.ChunkZ, terrain?.Land);
             if (!climate.Found || climate.At(ChunkSize / 2, ChunkSize / 2, sapi.World.SeaLevel).Dryness < DryGround / 2)
             {
                 return;
@@ -278,7 +278,7 @@ namespace RealisticRivers.Gen
             }
 
             IMapChunk mapChunk = request.Chunks[0].MapChunk;
-            ChunkClimate climate = ChunkClimate.Read(sapi, mapChunk, request.ChunkX, request.ChunkZ);
+            ChunkClimate climate = ChunkClimate.Read(sapi, mapChunk, request.ChunkX, request.ChunkZ, terrain?.Land);
             Water water = WaterFor(request, tile);
             if (!climate.Found || !water.Any)
             {

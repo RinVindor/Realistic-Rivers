@@ -97,7 +97,7 @@ namespace RealisticRivers.Landscape
         /// </summary>
         public double RegionAt(double x, double z)
         {
-            return BlendAll(x + RegionShift, z + RegionShift, RegionCell, RegionCore, RegionBlend, RegionGridAt, (gx, gz) => Ready(regions, gx, gz), false).Ground;
+            return BlendAll(x + RegionShift, z + RegionShift, RegionCell, RegionCore, RegionBlend, regionAt, regionReady, false).Ground;
         }
 
         private Grid RegionGridAt(int rx, int rz)

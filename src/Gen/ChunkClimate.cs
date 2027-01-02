@@ -1,4 +1,6 @@
+using System;
 using RealisticRivers.Landscape;
+using RealisticRivers.Terrain;
 using Vintagestory.API.Common;
 using Vintagestory.API.Datastructures;
 using Vintagestory.API.MathTools;
@@ -17,9 +19,11 @@ namespace RealisticRivers.Gen
         private readonly int[] climate;
         private readonly int[] forest;
         private readonly int seaLevel;
+        private readonly double lift;
 
-        private ChunkClimate(int[] climate, int[] forest, int seaLevel)
+        private ChunkClimate(int[] climate, int[] forest, int seaLevel, double lift)
         {
+            this.lift = lift;
             this.climate = climate;
             this.forest = forest;
             this.seaLevel = seaLevel;
@@ -28,13 +32,15 @@ namespace RealisticRivers.Gen
         /// <summary>False where the region has no climate map; nothing is grown there.</summary>
         public bool Found => climate != null;
 
-        public static ChunkClimate Read(ICoreServerAPI api, IMapChunk mapChunk, int chunkX, int chunkZ)
+        /// <param name="land">The mod's own land the chunk stands on, or null on the game's.</param>
+        public static ChunkClimate Read(ICoreServerAPI api, IMapChunk mapChunk, int chunkX, int chunkZ, SimulatedLand land)
         {
             int regionSize = api.WorldManager.RegionSize;
             return new ChunkClimate(
                 Corners(mapChunk.MapRegion?.ClimateMap, chunkX, chunkZ, regionSize),
                 Corners(mapChunk.MapRegion?.ForestMap, chunkX, chunkZ, regionSize),
-                api.World.SeaLevel);
+                api.World.SeaLevel,
+                land?.ClimateLift((chunkX + 0.5) * ChunkSize, (chunkZ + 0.5) * ChunkSize) ?? 0);
         }
 
         /// <summary>A region map's values at a chunk's corners (top left, top right, bottom left, bottom right), or null without the map.</summary>
@@ -71,7 +77,7 @@ namespace RealisticRivers.Gen
                 Rain = Climate.GetRainFall(rain, y) / 255.0,
                 Warmth = warmth / 255.0,
                 Forest = GameMath.Clamp(trees, 0f, 1f),
-                Dryness = Aridity.Dryness(rain, Climate.GetScaledAdjustedTemperatureFloat(warmth, 0)),
+                Dryness = Aridity.Dryness(rain + lift * PlainsClimate.RainPerBlock, Climate.GetScaledAdjustedTemperatureFloat(warmth, (int)Math.Round(lift))),
             };
         }
 

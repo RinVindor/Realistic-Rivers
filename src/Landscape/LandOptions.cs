@@ -97,6 +97,12 @@ namespace RealisticRivers.Landscape
         public bool BoldRanges { get; init; }
 
         /// <summary>
+        /// Plains keep the climate at sea level (see <see cref="Planner.WorldRiverSettings.PlainsClimate"/>). Changes the
+        /// climate over the land, not the simulated grids, so it has no letter in <see cref="Signature"/>.
+        /// </summary>
+        public bool PlainsClimate { get; init; }
+
+        /// <summary>
         /// Gullies run on without steps (see <see cref="Planner.WorldRiverSettings.SeamlessGullies"/>). Only the columns
         /// differ, not the simulated grids, so it has no letter in <see cref="Signature"/>.
         /// </summary>
@@ -107,6 +113,12 @@ namespace RealisticRivers.Landscape
         /// <see cref="Signature"/> either.
         /// </summary>
         public bool GulliesEndAtWater { get; init; }
+
+        /// <summary>
+        /// Rock steps and dunes fade towards valleys without a break (see <see cref="Planner.WorldRiverSettings.SeamlessDryLand"/>). No
+        /// letter in <see cref="Letters"/>: they stand on the built land, not on the simulated grids.
+        /// </summary>
+        public bool SeamlessDryLand { get; init; }
 
         /// <summary>
         /// Rivers lay down the sediment they carry out of the mountains (see <see cref="Landscape.Sediment"/>): alluvial
@@ -184,6 +196,12 @@ namespace RealisticRivers.Landscape
         /// <see cref="Planner.WorldRiverSettings.PlateStrata"/>). Does not change the land's shape.
         /// </summary>
         public bool PlateStrata { get; init; }
+
+        /// <summary>Rivers leave gravel, soil and clay on the land they built (see <see cref="Planner.WorldRiverSettings.RiverSoils"/>). Does not change the land's shape.</summary>
+        public bool RiverSoils { get; init; }
+
+        /// <summary>Cold lowlands are frozen (see <see cref="Planner.WorldRiverSettings.Permafrost"/>); pingos stand on the built land, not on the simulated grids.</summary>
+        public bool Permafrost { get; init; }
 
         /// <summary>
         /// Swamps, marshes, fens and bogs lie on flat wet land and salt marshes or mangroves on sheltered coasts (see

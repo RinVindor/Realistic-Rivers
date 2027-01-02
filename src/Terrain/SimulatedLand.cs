@@ -12,7 +12,7 @@ namespace RealisticRivers.Terrain
     /// The mod's own land for the terrain filler: the simulated landscape (<see cref="LandscapeWorld"/>) with the sea
     /// taken from the game's ocean map (made from the plates on worlds that use <see cref="Continents"/>), fitted to the world's height, with a little block-scale roughness on top.
     /// </summary>
-    public sealed class SimulatedLand : IDisposable, Karst.IKarstGround, Wetlands.IWetlandGround
+    public sealed class SimulatedLand : IDisposable, Karst.IKarstGround, Wetlands.IWetlandGround, Alluvium.IAlluvialGround
     {
         /// <summary>Climate map cells kept before starting afresh; about 10 MB.</summary>
         private const int MostClimateCells = 200000;
@@ -77,8 +77,7 @@ namespace RealisticRivers.Terrain
             mapSizeY = settings.MapSizeY;
             verticalScale = mapSizeY / 256.0;
 
-            // The game scales its ocean value to blocks of depth by world height this way (integer division included).
-            oceanBlocksPerUnit = mapSizeY / 256 * 0.33333f;
+            oceanBlocksPerUnit = settings.OceanBlocksPerUnit;
             noiseSets = new ThreadLocal<WorldgenNoiseSet>(() => new WorldgenNoiseSet(settings), false);
             plateOceans = settings.PlateOceans;
             landRain = settings.LandRain;
@@ -131,6 +130,10 @@ namespace RealisticRivers.Terrain
             {
                 Wetlands = new Wetlands(settings.Seed, verticalScale, this);
             }
+
+            var lowlands = new LowlandMap(this);
+            Alluvium = options.RiverSoils && World.Valleys ? new Alluvium(settings.Seed, lowlands, this) : null;
+            FrozenGround = options.Permafrost && World.Valleys ? new FrozenGround(settings.Seed, verticalScale, lowlands, World.StreamAt) : null;
         }
 
         /// <summary>Whether any wetland may lie in a square of blocks: a quick look before every column is read.</summary>
@@ -163,6 +166,55 @@ namespace RealisticRivers.Terrain
 
         /// <summary>The swamps, marshes, fens, bogs, salt marshes and mangroves on the land, or null on worlds without them.</summary>
         public Wetlands Wetlands { get; }
+
+        /// <summary>The gravel, soil and clay rivers left on the land they built, or null on worlds without them.</summary>
+        public Alluvium Alluvium { get; }
+
+        /// <summary>The frozen ground of cold lowlands, or null on worlds without it.</summary>
+        public FrozenGround FrozenGround { get; }
+
+        /// <summary>What rivers and frost made of a column's ground, below its surface.</summary>
+        public struct Layers
+        {
+            /// <summary>Y of the top solid block the layers are counted from.</summary>
+            public int Ground;
+
+            public Alluvium.Column River;
+
+            public FrozenGround.Column Frost;
+        }
+
+        /// <summary>Whether any <see cref="Layers"/> may lie in a square of blocks: a quick look before every column is read.</summary>
+        public bool MayHoldLayers(int minX, int minZ, int size)
+        {
+            return (Alluvium?.MayTouch(minX, minZ, size) ?? false) || (FrozenGround?.MayTouch(minX, minZ, size) ?? false);
+        }
+
+        /// <summary>What rivers and frost made of a column's ground; nothing where another landform holds it.</summary>
+        /// <param name="x">Block x.</param>
+        /// <param name="z">Block z.</param>
+        /// <param name="column">The column as <see cref="Read"/> gives it.</param>
+        public Layers LayersAt(int x, int z, in Built column)
+        {
+            var layers = new Layers { Ground = column.Ground };
+            bool taken = column.Shore != Landscape.Shores.Material.None || column.Rock != Landscape.Volcanoes.Rock.None || column.Arid != DryLand.Form.None
+                || (column.StrataDepth > 0 && !column.Limestone) || column.SandDepth > 0 || column.Karst != Landscape.Karst.Kind.None
+                || column.Wetland.Kind != Landscape.Wetlands.Kind.None || column.LakeTop > column.Ground || column.SeaWater || column.Ground < seaLevel - 1;
+            if (!taken)
+            {
+                layers.River = Alluvium?.At(x, z) ?? default;
+                layers.Frost = FrozenGround?.At(x, z) ?? default;
+            }
+
+            return layers;
+        }
+
+        /// <summary>The land's height above sea level in blocks, without coasts and landforms laid over it, and the climate at sea level, at a block position.</summary>
+        public (double Height, double Rain, double Temperature) Site(int x, int z)
+        {
+            (double rain, double temperature) = SeaLevelClimate(x, z);
+            return (((Karst.IKarstGround)this).Look(x, z).Height, rain, temperature);
+        }
 
         /// <summary>Limestone country's landforms (sinkholes, towers, sinking streams), or null on worlds without them.</summary>
         public Karst Karst { get; }
@@ -432,11 +484,21 @@ namespace RealisticRivers.Terrain
                 }
             }
 
+            if (FrozenGround != null && !fjord && ground > 1 && lake <= ground + 0.01)
+            {
+                double pingo = FrozenGround.PingoAt(x, z).Raise;
+                fitted += pingo;
+                if (pingo > 0.5)
+                {
+                    wetland = default;
+                }
+            }
+
             // Dry land: layered rock stepped into cliffs and benches, dunes on the sand seas, closed basins' floors.
             DryLand.Column dry = default;
             if (Dry != null && !fjord && ground > 0.5)
             {
-                dry = Dry.At(x, z, ground, lake, relief, fitted, roughness);
+                dry = Dry.At(x, z, ground, lake, relief, fitted, roughness, options.SeamlessDryLand ? aboveWater : double.NaN);
                 fitted = dry.Height;
             }
 
@@ -642,6 +704,50 @@ namespace RealisticRivers.Terrain
         (double Rain, double Temperature) Wetlands.IWetlandGround.Climate(double x, double z)
         {
             return SeaLevelClimate(x, z);
+        }
+
+        /// <inheritdoc/>
+        double Wetlands.IWetlandGround.ClimateLift(double height)
+        {
+            return ClimateLift(height);
+        }
+
+        /// <inheritdoc/>
+        double Alluvium.IAlluvialGround.Sediment(double x, double z)
+        {
+            return World.SedimentAt(x, z);
+        }
+
+        /// <inheritdoc/>
+        double Alluvium.IAlluvialGround.Wide(double x, double z)
+        {
+            return World.WideAt(x, z);
+        }
+
+        /// <inheritdoc/>
+        double Alluvium.IAlluvialGround.Relief(double x, double z)
+        {
+            return World.Shaped(x, z).Relief;
+        }
+
+        /// <inheritdoc/>
+        (double Distance, double AreaKm2) Alluvium.IAlluvialGround.Stream(double x, double z)
+        {
+            return World.StreamAt(x, z);
+        }
+
+        /// <inheritdoc/>
+        RockLayers.Rock Alluvium.IAlluvialGround.Rock(double x, double z)
+        {
+            if (RockLayers == null)
+            {
+                return RockLayers.Rock.None;
+            }
+
+            int top = (int)Math.Clamp(seaLevel + ((Karst.IKarstGround)this).Look(x, z).Height, 1, mapSizeY - 1);
+            var rocks = new RockLayers.Rock[top + 1];
+            RockLayers.Fill(RockLayers.SquareAt((int)x, (int)z), (int)x, (int)z, seaLevel, rocks);
+            return rocks[top];
         }
 
         /// <inheritdoc/>
@@ -967,6 +1073,40 @@ namespace RealisticRivers.Terrain
             int temperature = (climate >> 16) & 0xFF;
             double rain = landRain != null ? landRain.RainAt(x, z) : (climate >> 8) & 0xFF;
             return (rain, Vintagestory.API.Common.Climate.GetScaledAdjustedTemperatureFloat(temperature, 0));
+        }
+
+        /// <summary>
+        /// Blocks of height above the sea the climate map makes up for on land of a height in blocks above the sea (see
+        /// <see cref="PlainsClimate"/>); 0 on worlds without it.
+        /// </summary>
+        public double ClimateLift(double height)
+        {
+            return options.PlainsClimate ? PlainsClimate.Lift(height, Relief.Scale(mapSizeY, Gentle) * 256 / Relief.PlainsWorldHeight) : 0;
+        }
+
+        /// <summary>
+        /// <see cref="ClimateLift(double)"/> at a block position. Reads the land itself: the wide layer's cells are 384
+        /// blocks across, so valleys beside hills came out as warm as if they stood as high as those. Where the land cannot
+        /// be built the wide layer still serves, as for <see cref="RoughHeight"/>.
+        /// </summary>
+        public double ClimateLift(double x, double z)
+        {
+            if (!options.PlainsClimate)
+            {
+                return 0;
+            }
+
+            double height;
+            try
+            {
+                height = ((Karst.IKarstGround)this).Look(x, z).Height;
+            }
+            catch (Exception)
+            {
+                height = RoughHeight((int)x, (int)z, plateOceans != null ? OceanDepthAt(x, z) : 0) - seaLevel;
+            }
+
+            return ClimateLift(height);
         }
 
         /// <summary>How deep the ocean map lowers the ground at a position, in blocks, read as the terrain filler reads it.</summary>

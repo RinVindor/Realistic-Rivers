@@ -3,7 +3,7 @@
 What someone new to the code needs to pick it up: where the mod stands, how to build and test it, and what is still open. `README.md` describes what the mod does, `CHANGELOG.md` what each version changed, `GLOSSARY.md` the words used in the code, `TUNING.md` every number that shapes the land, and `standards.md` the rules every change follows.
 
 ## Where the mod stands
-Version 0.9.79, world settings version 77. The next change takes 0.9.80, and settings version 78 if it needs a setting of its own.
+Version 0.9.92, world settings version 81. The next change takes 0.9.93, and settings version 82 if it needs a setting of its own.
 
 Since 0.9.58, in short (details in `CHANGELOG.md`):
 
@@ -18,8 +18,14 @@ Since 0.9.58, in short (details in `CHANGELOG.md`):
 | 0.9.76 | The mod is called Realistic World and every command starts with `/rw`. `/realisticrivers` is gone. |
 | 0.9.77 | Closing the game while land is being made no longer saves unfinished chunks. |
 | 0.9.78, 0.9.79 | No straight steps or straight-edged blocks of land on mountains. |
+| 0.9.80 | Gravel fans, floodplains with rich soil and clay of any mod, permafrost in cold lowlands. |
+| 0.9.88 | No sheer walls of rock and sand along dry rivers. |
+| 0.9.89 | Plains have the climate the world asks for, rivers reach salt lakes. |
+| 0.9.90 | Faster sunlight in new chunks. |
+| 0.9.91 | Less memory used while chunks are made. |
+| 0.9.92 | The two above in one build. |
 
-**Names that must stay.** The mod id `realisticrivers`, the zip's name, `ModConfig/realisticrivers.json`, the `VintagestoryData/RealisticRivers` folder and the code's namespaces keep the old name. Worlds store their blocks and settings under that id, so changing it breaks them.
+**Names that must stay.** The mod id `realisticrivers`, `ModConfig/realisticrivers.json`, the `VintagestoryData/RealisticRivers` folder and the code's namespaces keep the old name. Worlds store their blocks and settings under that id, so changing it breaks them. The zip is `realisticworlds_<version>.zip` from 0.9.89 on; its name does not matter to the game.
 
 ## Finding your way in the code
 | Folder | What is in it |
@@ -63,6 +69,12 @@ Everything since 0.9.59 was checked on servers without a screen, and by tests. P
 - Rock and ores of 0.9.70, and the gorges and river joins of 0.9.69.
 - Black willows and the order of riverside trees of 0.9.71.
 - `/rw goto ocean` with a player.
+- The story locations of 0.9.81 on raised ground: walking into the village and Tobias' cave, the way between the two times at the Devastation's tower, and its boss.
+- The look of frozen soil, and the fans, floodplains and permafrost of 0.9.80.
+- The warmer, drier plains of 0.9.89: their trees, grass and animals, and how the change to cold foothills looks. It was worked out for hot worlds; cool and temperate ones get warmer plains as well.
+
+## Working with other mods
+- **Mangroves.** In the terrain step every chunk column filled with the mod's own land gets the map chunk mod data `realisticrivers:mangroves` (one byte, 1) when another mod brings the tree generators `game:redmangrove` and `game:blackmangrove`, in worlds with wetlands. It means this mod decides about mangroves there, also where it plants none. Realistic Tree Heights reads it to skip its own planting, so neither the name nor the value may change (`Terrain/AddedMangroves.cs`).
 
 ## Open issues
 - **Mountain flanks** are gentler since 0.9.79: the median slope at one peak went from 0.52 to 0.38. If ranges look too soft, `DepthShare` and `MostCut` in `Gullies` are the numbers to try.

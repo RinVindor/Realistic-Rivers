@@ -102,6 +102,16 @@ namespace RealisticRivers.Vanilla
         }
 
         /// <summary>Same horizontal noise scale vanilla GenTerra derives from the world height.</summary>
+        /// <summary>The sea stands lower than the game puts it (see <see cref="Planner.WorldRiverSettings.LowSea"/>). Set before any land is made from these settings.</summary>
+        public bool LowSea { get; set; }
+
+        /// <summary>
+        /// Depth of the sea, in blocks, to one unit of the ocean map. The game deepens the sea with every full 256 blocks
+        /// of world height (an integer division); a low sea has the same room below it in every world, so there it
+        /// keeps the depth of a 256-high one.
+        /// </summary>
+        public float OceanBlocksPerUnit => (LowSea ? 1 : MapSizeY / 256) * 0.33333f;
+
         public float NoiseScale => System.Math.Max(1f, MapSizeY / 256f);
 
         public bool HasVanillaData => Landforms != null && Provinces != null;

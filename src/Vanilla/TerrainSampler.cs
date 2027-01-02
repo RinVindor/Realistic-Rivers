@@ -71,7 +71,7 @@ namespace RealisticRivers.Vanilla
             float oceanValue = wavyCoasts
                 ? OceanWarp.At(region.OceanMap, chunkX / regionChunks * Settings.RegionSize, chunkZ / regionChunks * Settings.RegionSize, Settings.RegionSize, worldX, worldZ, Settings.Seed)
                 : CornerLerp(region.OceanMap, chunkInRegionX, chunkInRegionZ, regionChunks, localX * (1f / 32f), localZ * (1f / 32f));
-            float oceanBlocks = oceanValue * (Settings.MapSizeY / 256 * 0.33333f);
+            float oceanBlocks = oceanValue * Settings.OceanBlocksPerUnit;
             int rain = (ClimateAt(region, chunkInRegionX, chunkInRegionZ, regionChunks, localX, localZ) >> 8) & 0xFF;
             return (oceanBlocks, rain);
         }

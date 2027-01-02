@@ -99,6 +99,12 @@ namespace RealisticRivers.Landscape
             /// <summary>The region's rain (0 to 255) and mean temperature at sea level (°C).</summary>
             (double Rain, double Temperature) Climate(double x, double z);
 
+            /// <summary>Blocks of height that do not cool the air on land of a height in blocks above the sea (see <see cref="PlainsClimate"/>).</summary>
+            double ClimateLift(double height)
+            {
+                return 0;
+            }
+
             /// <summary>Thickness of the ice-age ice over a block position, in simulated blocks (0 where there was none).</summary>
             double Ice(double x, double z);
         }
@@ -158,6 +164,9 @@ namespace RealisticRivers.Landscape
 
             /// <summary>On coasts, the column's new height in world blocks relative to sea level.</summary>
             public double Height;
+
+            /// <summary>On coasts, how far inland of the sea's edge the column is, in blocks; below 0 out over the sea.</summary>
+            public float Inland;
         }
 
         private readonly struct Spot
@@ -359,6 +368,7 @@ namespace RealisticRivers.Landscape
             var result = new Column { Temperature = weather.Temperature, Share = Smooth((share - Edge) / 0.3) };
             bool warm = weather.Temperature > MangroveTemperature + 2 * (ValueNoise.Sample(seed + 1729, x, z, 400) - 0.5);
             result.Kind = warm ? Kind.Mangrove : Kind.SaltMarsh;
+            result.Inland = (float)setting.Inland;
 
             // Creeks follow the level lines of noise, which wind and join as tidal creeks do; the largest reach farthest in.
             double narrowing = 1 - 0.6 * Math.Clamp(setting.Inland / MarshInland, 0, 1);
@@ -499,7 +509,7 @@ namespace RealisticRivers.Landscape
             }
 
             Spot here = SpotAt(cx, cz);
-            double temperature = weather.Temperature - Math.Max(0, here.Height) * Glaciers.LapseRate;
+            double temperature = weather.Temperature - (Math.Max(0, here.Height) - ground.ClimateLift(here.Height)) * Glaciers.LapseRate;
             if (here.Taken || here.Height < 0.5 || temperature < Coldest)
             {
                 return default;

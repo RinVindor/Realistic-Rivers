@@ -1,3 +1,4 @@
+using System;
 using RealisticRivers.Core;
 
 namespace RealisticRivers.Landscape
@@ -27,6 +28,30 @@ namespace RealisticRivers.Landscape
 
         /// <summary>Spacing of the points a mangrove's trees may stand at, in blocks.</summary>
         public const int MangroveSpacing = 6;
+
+        /// <summary>The same for the mangroves of another mod, which are about twice the size of this mod's own.</summary>
+        public const int AddedMangroveSpacing = 8;
+
+        /// <summary>Code of the red mangrove in mods that bring one (Realistic Tree Heights does).</summary>
+        public const string RedMangroveCode = "redmangrove";
+
+        /// <summary>Code of the black mangrove in mods that bring one.</summary>
+        public const string BlackMangroveCode = "blackmangrove";
+
+        /// <summary>Distance inland of the sea's edge, in blocks, up to which mangroves are nearly all red.</summary>
+        public const double RedMangroveOnly = 0;
+
+        /// <summary>Distance inland, in blocks, from which mangroves on ground out of the water are mostly black.</summary>
+        public const double BlackMangroveMostly = 40;
+
+        /// <summary>Smallest size a mangrove of another mod is grown at; 1 is its typical size.</summary>
+        public const double SmallestMangrove = 0.55;
+
+        /// <summary>Largest size a mangrove of another mod is grown at.</summary>
+        public const double LargestMangrove = 1.4;
+
+        /// <summary>Temperature at sea level, in °C, from which such mangroves reach their full size.</summary>
+        public const double TallMangroveTemperature = 25;
 
         /// <summary>Spacing of the points a bog's few stunted trees may stand at, in blocks.</summary>
         public const int BogSpacing = 13;
@@ -133,7 +158,13 @@ namespace RealisticRivers.Landscape
         /// Whether a tree of the column's wetland stands there. At most one in each square of the wetland's spacing, so
         /// trees never crowd into each other.
         /// </summary>
-        public static bool TreeAt(int seed, int x, int z, Wetlands.Column column)
+        /// <param name="seed">The world's seed.</param>
+        /// <param name="x">Block x.</param>
+        /// <param name="z">Block z.</param>
+        /// <param name="column">The wetland there.</param>
+        /// <param name="addedMangroves">Whether mangroves are those of another mod: they stand farther apart, and off the
+        /// tidal creeks, which their wide roots would close.</param>
+        public static bool TreeAt(int seed, int x, int z, Wetlands.Column column, bool addedMangroves = false)
         {
             int spacing;
             double share;
@@ -145,7 +176,12 @@ namespace RealisticRivers.Landscape
                     break;
 
                 case Wetlands.Kind.Mangrove:
-                    spacing = MangroveSpacing;
+                    if (addedMangroves && column.Surface == Wetlands.Surface.DeepPool)
+                    {
+                        return false;
+                    }
+
+                    spacing = addedMangroves ? AddedMangroveSpacing : MangroveSpacing;
                     share = 0.4 + 0.5 * column.Share;
                     break;
 
@@ -180,6 +216,24 @@ namespace RealisticRivers.Landscape
 
             double group = ValueNoise.Sample(seed + 1771, x, z, 45) - 0.5;
             return ValueNoise.Hash(seed + 1773, x, z) < WillowShare + 1.5 * group;
+        }
+
+        /// <summary>
+        /// The kind and size of a mangrove standing at a column, for worlds with a mod that brings mangroves of its own.
+        /// </summary>
+        /// <remarks>
+        /// Red mangroves stand on their stilt roots in the water and along the sea's edge, black mangroves on the wet
+        /// ground behind them: Tomlinson (2016), "The Botany of Mangroves", 2nd ed., ch. 3. They grow smaller towards the
+        /// cool edge of their range. The distances and sizes are chosen by eye.
+        /// </remarks>
+        /// <returns>The code of its tree generator, in the game's domain, and the size to grow it at (1 is typical).</returns>
+        public static (string Code, float Size) MangroveAt(int seed, int x, int z, Wetlands.Column column)
+        {
+            double behind = Math.Clamp((column.Inland - RedMangroveOnly) / (BlackMangroveMostly - RedMangroveOnly), 0, 1);
+            bool black = column.Surface == Wetlands.Surface.Ground && ValueNoise.Hash(seed + 1775, x, z) < 0.1 + 0.8 * behind;
+            double warmth = Math.Clamp((column.Temperature - Wetlands.MangroveTemperature) / (TallMangroveTemperature - Wetlands.MangroveTemperature), 0, 1);
+            double size = (SmallestMangrove + (LargestMangrove - SmallestMangrove) * ValueNoise.Hash(seed + 1777, x, z)) * (0.6 + 0.4 * warmth);
+            return (black ? BlackMangroveCode : RedMangroveCode, (float)Math.Max(SmallestMangrove, size));
         }
 
         private static Plant InWater(int seed, int x, int z, Wetlands.Column column, double chance, double reeds, double lilies)
