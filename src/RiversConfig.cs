@@ -92,6 +92,16 @@ namespace RealisticRivers
         /// </summary>
         public bool FastSunlight { get; set; } = true;
 
+        /// <summary>
+        /// Draws the minimap and the world map with the mod's own map layer: new land shows as soon as its chunks arrive,
+        /// and explored land opens from prepared pictures (see <see cref="WorldMap.PagedMapLayer"/>). Read by each player's
+        /// game; not locked into the world.
+        /// </summary>
+        public bool FastWorldMap { get; set; } = true;
+
+        /// <summary>How far the world map zooms out with <see cref="FastWorldMap"/>, in screen pixels a block; the game stops at 0.25.</summary>
+        public float WorldMapMinZoom { get; set; } = 0.1f;
+
         /// <summary>Planned 16 km tiles kept in memory.</summary>
         public int TileCacheSize { get; set; } = 12;
 
