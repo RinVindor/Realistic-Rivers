@@ -101,7 +101,8 @@ namespace RealisticRivers.Terrain
 
             if (aridity != null)
             {
-                Dry = new DryLand(World, settings.Seed, verticalScale, Fit);
+                Dry = new DryLand(World, settings.Seed, verticalScale, Fit, options.StepsOnBeds ? RockLayers : null);
+                StepsOnBeds = options.StepsOnBeds && RockLayers != null;
             }
             if (World.GlacialForms)
             {
@@ -224,6 +225,9 @@ namespace RealisticRivers.Terrain
 
         /// <summary>Dry land's landforms (stepped rock, dunes, closed basins' floors), or null on worlds without them.</summary>
         public DryLand Dry { get; }
+
+        /// <summary>Stepped layers take the place of bedded rock only; granite and other old rock under them stays.</summary>
+        public bool StepsOnBeds { get; }
 
         /// <summary>The stepped layers of dry land's flat-lying rock, or null on worlds without dry landforms.</summary>
         public Mesas Mesas => Dry?.Mesas;

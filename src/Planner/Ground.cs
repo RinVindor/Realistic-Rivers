@@ -126,7 +126,8 @@ namespace RealisticRivers.Planner
     public interface IDrainedGround
     {
         /// <summary>Where water from the land around flows into a block rectangle, and where the rectangle's own leaves it.</summary>
-        Landscape.SharedDrainage.Crossings FindCrossings(int originX, int originZ, int endX, int endZ, int threads, System.Threading.CancellationToken cancel);
+        /// <param name="courses">Whether to follow the large rivers through it too (see <see cref="Landscape.SharedDrainage.Crossings.Courses"/>).</param>
+        Landscape.SharedDrainage.Crossings FindCrossings(int originX, int originZ, int endX, int endZ, int threads, System.Threading.CancellationToken cancel, bool courses);
 
         /// <summary>Y of the ground where the simulated land stands the given number of blocks above sea level.</summary>
         double GroundY(double simulatedHeight);

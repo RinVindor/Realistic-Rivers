@@ -100,7 +100,7 @@ namespace RealisticRivers.Tests
         [Fact]
         public void WaterFromOutsideEntersWithItsWholeBasin()
         {
-            SharedDrainage.Crossings crossings = new Plain(simulated: ValleyToTheEast).FindCrossings(503808, 503808, 528384, 528384, 2, CancellationToken.None);
+            SharedDrainage.Crossings crossings = new Plain(simulated: ValleyToTheEast).FindCrossings(503808, 503808, 528384, 528384, 2, CancellationToken.None, false);
             Assert.All(crossings.Entries, entry => Assert.True(entry.X < 528000, $"enters at {entry.X}"));
             Assert.True(crossings.Entries.Sum(entry => entry.AreaKm2) > 500);
             Assert.Contains(crossings.Entries, entry => entry.Course.Count > 5);
@@ -124,6 +124,98 @@ namespace RealisticRivers.Tests
             Assert.False(old.SharedFlow);
             Assert.True(old.LevelShores);
             Assert.True(new WorldRiverSettings().SharedFlow);
+        }
+
+        /// <summary>
+        /// A ridge the shared map does not see bars the river's way. It has a gap in the north and a lower one in the south,
+        /// too far south for the lead tile to see. Each tile alone leads the river through the lowest gap it sees.
+        /// </summary>
+        [Fact]
+        public void ATilesLargeRiverComesToTheOneItsNeighbourPlanned()
+        {
+            var ground = new Plain(Barred, ValleyAcrossTheJoin);
+            WorldRiverSettings settings = Settings(true);
+            RiverTile lead = RiverTilePlanner.Build(ground, settings, 7, 31, 31, 2, CancellationToken.None);
+            var neighbours = new[] { null, null, lead, null };
+            Assert.True(RiverCellsLeftByTheNeighbour(Plan(neighbours), lead) > 0.6);
+            Assert.InRange(RiverCellsLeftByTheNeighbour(Plan(neighbours, true), lead), 0, 0.3);
+
+            PlanningGrid Plan(RiverTile[] beside, bool shared = false)
+            {
+                settings.SharedCourses = shared;
+                return RiverTilePlanner.Build(ground, settings, 7, 31, 32, 2, CancellationToken.None, beside).Grid;
+            }
+        }
+
+        [Fact]
+        public void WaterStillRunsInNoRingWhereRiversAreTakenOver()
+        {
+            var ground = new Plain(Barred, ValleyAcrossTheJoin);
+            RiverTile lead = RiverTilePlanner.Build(ground, Settings(true), 7, 31, 31, 2, CancellationToken.None);
+            PlanningGrid grid = RiverTilePlanner.Build(ground, Settings(true), 7, 31, 32, 2, CancellationToken.None, new[] { null, null, lead, null }).Grid;
+            for (int cell = 0; cell < grid.Receivers.Length; cell++)
+            {
+                int steps = 0;
+                for (int at = cell; grid.Receivers[at] != FlowRouting.NoReceiver; at = grid.Receivers[at])
+                {
+                    Assert.True(++steps < grid.Receivers.Length, "water runs in a ring");
+                }
+            }
+        }
+
+        [Fact]
+        public void CoursesRunUpstreamFromWhereTheWaterLeavesToWhereItCameIn()
+        {
+            SharedDrainage.Crossings crossings = new Plain(simulated: ValleyToTheEast).FindCrossings(503808, 503808, 528384, 528384, 2, CancellationToken.None, true);
+            SharedDrainage.Course main = crossings.Courses[0];
+            Assert.False(main.Joins);
+            Assert.True(main.Entered);
+            Assert.Contains(crossings.Entries, entry => entry.X == main.Entry.X && entry.Z == main.Entry.Z);
+            Assert.True(main.Points[0].X > 527000 && main.Points[main.Points.Count - 1].X < 504500);
+        }
+
+        [Fact]
+        public void ARiverThatLeavesAndComesBackCountsOnce()
+        {
+            // The valley bends out over the rectangle's north edge and back in.
+            double Valley(double x, double z) => x < CoastX ? 10 + Math.Min(5, Math.Abs(z - (504200 - 3000 * Math.Exp(-Math.Pow((x - 516000) / 2500, 2)))) / 5000) : -10;
+            var ground = new Plain(simulated: Valley);
+            double once = ground.FindCrossings(503808, 503808, 528384, 528384, 2, CancellationToken.None, true).Entries.Sum(entry => entry.AreaKm2);
+            double twice = ground.FindCrossings(503808, 503808, 528384, 528384, 2, CancellationToken.None, false).Entries.Sum(entry => entry.AreaKm2);
+            Assert.True(once < twice * 0.8, $"{once} and {twice} km²");
+        }
+
+        [Fact]
+        public void WorldsLockedBeforeCoursesWereSharedKeepTheirRivers()
+        {
+            var old = new WorldRiverSettings { Version = 83 };
+            WorldRiverSettings.Migrate(old);
+            Assert.False(old.SharedCourses);
+            Assert.True(old.SharedFlow);
+            Assert.True(new WorldRiverSettings().SharedCourses);
+        }
+
+        private static int Barred(int x, int z)
+        {
+            bool ridge = x > 516000 && x < 516400;
+            return !ridge || Math.Abs(z - 529500) < 300 ? 175 : Math.Abs(z - 521000) < 300 ? 177 : 190;
+        }
+
+        /// <summary>
+        /// Share of the cells of a neighbour's large rivers, where they are used, in which a tile has no large river. On land as
+        /// flat as this, some of the smaller ones stay apart.
+        /// </summary>
+        private static double RiverCellsLeftByTheNeighbour(PlanningGrid grid, RiverTile neighbour)
+        {
+            NeighbourRivers rivers = NeighbourRivers.Of(grid, new[] { neighbour }, 31, 32, 16384);
+            int[] cells = Enumerable.Range(0, grid.Receivers.Length).Where(cell => rivers.Theirs[cell] && rivers.RiverIn(cell)).ToArray();
+            Assert.True(cells.Length > 50, $"{cells.Length} cells");
+            return cells.Count(cell => grid.DrainageKm2[cell] < SharedDrainage.SharedCourseKm2) / (double)cells.Length;
+        }
+
+        private static double ValleyAcrossTheJoin(double x, double z)
+        {
+            return ValleyToTheEast(x, z - 8200);
         }
 
         private static double ValleyToTheEast(double x, double z)
@@ -193,9 +285,9 @@ namespace RealisticRivers.Tests
             {
             }
 
-            public SharedDrainage.Crossings FindCrossings(int originX, int originZ, int endX, int endZ, int threads, CancellationToken cancel)
+            public SharedDrainage.Crossings FindCrossings(int originX, int originZ, int endX, int endZ, int threads, CancellationToken cancel, bool courses)
             {
-                return drainage.Find(originX, originZ, endX, endZ, threads, cancel);
+                return drainage.Find(originX, originZ, endX, endZ, threads, cancel, courses);
             }
 
             public double GroundY(double simulatedHeight) => SeaLevel + simulatedHeight;

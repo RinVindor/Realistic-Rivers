@@ -16,7 +16,7 @@ PARTS = [
     ('The land', 'src/Landscape', None),
     ('Rivers', 'src/Planner', {
         'BraidedReaches', 'ChannelSettler', 'DeltaPlanner', 'InflowLevels', 'OxbowLakes', 'PlanningGrid', 'PlungePools', 'RiverForms',
-        'RiverGorges', 'RiverTilePlanner', 'TileStitcher'}),
+        'RiverGorges', 'RiverTilePlanner', 'SharedCourses', 'TileStitcher'}),
     ('Rivers: shapes and sizes', 'src/Core', {'ChannelHeads', 'ChannelShape', 'RiverHydraulics', 'StreamPowerErosion'}),
 ]
 

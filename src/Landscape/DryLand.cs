@@ -16,6 +16,12 @@ namespace RealisticRivers.Landscape
         /// <summary>Blocks below the surface down to which stepped land's rock is laid in its layers.</summary>
         public const int StrataReach = 48;
 
+        /// <summary>
+        /// As <see cref="StrataReach"/>, where only beds are laid (see <see cref="RockLayers.IsBedded"/>): down to sea level or
+        /// the old rock. Beds keep their levels, so their lower edge must not follow the ground.
+        /// </summary>
+        public const int WholeDepth = 4095;
+
         /// <summary>Spacing, in blocks, of the points sand supply is worked out at (see <see cref="SandSupply"/>).</summary>
         public const int SandCell = 256;
 
@@ -30,6 +36,7 @@ namespace RealisticRivers.Landscape
 
         private readonly LandscapeWorld world;
         private readonly Func<double, double> fit;
+        private readonly RockLayers rocks;
         private readonly int seed;
         private readonly ConcurrentDictionary<long, float> sandPoints = new ConcurrentDictionary<long, float>();
 
@@ -37,8 +44,10 @@ namespace RealisticRivers.Landscape
         /// <param name="seed">World seed.</param>
         /// <param name="verticalScale">World height / 256.</param>
         /// <param name="fit">Simulated height above sea level to world blocks above sea level, as the land is fitted.</param>
-        public DryLand(LandscapeWorld world, int seed, double verticalScale, Func<double, double> fit)
+        /// <param name="rocks">The rock under the land, so only its beds are stepped; null on worlds before 0.9.98, which are stepped whatever the rock.</param>
+        public DryLand(LandscapeWorld world, int seed, double verticalScale, Func<double, double> fit, RockLayers rocks = null)
         {
+            this.rocks = rocks;
             this.world = world ?? throw new ArgumentNullException(nameof(world));
             if (world.Aridity == null)
             {
@@ -154,6 +163,11 @@ namespace RealisticRivers.Landscape
             }
 
             double mesa = world.Aridity.MesaShareAt(x, z);
+            if (mesa > 0 && rocks != null)
+            {
+                mesa *= rocks.BedsAt((int)Math.Floor(x), (int)Math.Floor(z), fitted - roughness);
+            }
+
             (double sandLeft, double outside) = seamless ? world.ValleyEdgeAt(x, z) : (0, 0);
             double weight = mesa * Math.Max(Smooth((aboveStream - 0.8) / 2.5), outside);
             if (weight > 0)
@@ -179,7 +193,7 @@ namespace RealisticRivers.Landscape
                 result.StepWeight = weight;
                 if (weight > SteppedWeight)
                 {
-                    result.StrataDepth = StrataReach;
+                    result.StrataDepth = rocks == null ? StrataReach : WholeDepth;
                     result.Form = Form.Stepped;
                 }
             }

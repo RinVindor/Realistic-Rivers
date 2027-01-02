@@ -76,6 +76,49 @@ namespace RealisticRivers.Tests
         }
 
         [Fact]
+        public void LandIsSteppedOnBedsAndNotOnGranite()
+        {
+            RockLayers layers = World.Value.Layers;
+            int granite = 0;
+            int beds = 0;
+            int steppedGranite = 0;
+            int steppedBeds = 0;
+            foreach ((int x, int z, RockLayers.Geology geology) in World.Value.Places.Where(p => p.Geology.Craton > 0.8))
+            {
+                RockLayers.Rock[] rocks = Column(layers, x, z);
+                double stepped = layers.BedsAt(x, z, Ground - SeaLevel);
+                if (rocks.Skip(Ground - 20).All(rock => rock == RockLayers.Rock.Granite))
+                {
+                    granite++;
+                    steppedGranite += stepped > 0.35 ? 1 : 0;
+                }
+                else if (rocks.Skip(Ground - 39).All(RockLayers.IsBedded))
+                {
+                    beds++;
+                    steppedBeds += stepped > 0.5 ? 1 : 0;
+                }
+            }
+
+            Assert.True(granite > 50 && beds > 50, $"{granite} places on granite, {beds} on beds");
+            Assert.True(steppedGranite < 0.01 * granite, $"{steppedGranite} of {granite} places on granite are stepped");
+            Assert.True(steppedBeds > 0.9 * beds, $"only {steppedBeds} of {beds} places on beds are stepped");
+        }
+
+        [Fact]
+        public void WhereLandIsSteppedRunsOnWithoutABreak()
+        {
+            RockLayers layers = World.Value.Layers;
+            for (int z = 0; z < 20; z++)
+            {
+                for (int x = 1; x < 6000; x++)
+                {
+                    double change = Math.Abs(layers.BedsAt(x, z * 2111, 40) - layers.BedsAt(x - 1, z * 2111, 40));
+                    Assert.True(change < 0.05, $"jumps by {change} at {x}, {z * 2111}");
+                }
+            }
+        }
+
+        [Fact]
         public void RockGoesOnAcrossChunkBorders()
         {
             // Neighbouring columns differ no more over a chunk border than inside a chunk.

@@ -117,6 +117,10 @@ _Avoid_: planning grid cells, heightmap
 The map of the way to the sea that every **tile** of **own land** takes the direction of its rivers from (`Landscape/SharedDrainage.cs`), worked out over hundreds of kilometres so neighbouring tiles agree.
 _Avoid_: global routing, flow map
 
+**Shared course**:
+The way of a large river through a **tile**, laid on its **routing grid** before the other land is routed so that it comes to and goes on from the rivers of the neighbours that lead (`Planner/SharedCourses.cs`, `Planner/NeighbourRivers.cs`).
+_Avoid_: forced path, guide
+
 **Chain**:
 One unbranched stretch of river on the **routing grid**, from a source or a junction down to where it joins a larger river or reaches water.
 _Avoid_: segment, branch, reach
