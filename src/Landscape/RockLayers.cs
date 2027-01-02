@@ -28,7 +28,10 @@ namespace RealisticRivers.Landscape
     /// <remarks>
     /// The rocks of each setting follow the standard account (Kearey, Klepeis and Vine, "Global Tectonics", 3rd ed.,
     /// 2009, ch. 2, 7, 9, 10 and 11). Kimberlite in old cratons only: Clifford (1966), Earth and Planetary Science Letters
-    /// 1, 421-434. Thicknesses and shares are scaled to game heights and tuned on previews, not taken from the sources.
+    /// 1, 421-434. Dry land is stepped only where beds lie: granite wears into domes and boulders along its joints (Twidale
+    /// and Vidal Romani, "Landforms and Geology of Granite Terrains", 2005), while beds keep their own levels and thin out
+    /// against hills of older rock, as the Tapeats Sandstone does in the Grand Canyon (Middleton and Elliott, "Tonto
+    /// Group", in "Grand Canyon Geology", 2nd ed., 2003). Thicknesses and shares are scaled to game heights and tuned on previews, not taken from the sources.
     /// </remarks>
     public sealed class RockLayers
     {
@@ -68,6 +71,15 @@ namespace RealisticRivers.Landscape
 
         /// <summary>Kimberlite pipes are placed one or none in each square of this side, in blocks.</summary>
         public const int PipeSpacing = 700;
+
+        /// <summary>Thickness of beds over old rock from which land is stepped in full (see <see cref="BedsAt"/>), in blocks of a world 256 high: two of the thicker layers of <see cref="Mesas"/>.</summary>
+        public const double StepBeds = 26;
+
+        /// <summary>How far into a granite body (0 outside, 1 inside) steps are gone: a little before its granite starts.</summary>
+        private const double GraniteEdge = 0.45;
+
+        /// <summary>Stretch before <see cref="GraniteEdge"/> over which steps fade out.</summary>
+        private const double GraniteFade = 0.35;
 
         /// <summary>Share of those squares that hold a pipe, on an old continental interior.</summary>
         public const double PipeShare = 0.3;
@@ -387,21 +399,14 @@ namespace RealisticRivers.Landscape
             double wz = z + 160 * wave.ShiftZ - 12 * small;
 
             // Where the old rock under the cover starts, in blocks above sea level.
-            double bare = Math.Clamp((g.Shield + 0.9 * wave.Bare - 0.72) / 0.35, 0, 1);
-            double basement = scale * (320 * g.Core
-                + g.Craton * (180 * bare - 55 * (1 - bare))
-                - 60 * g.Flank
-                - 90 * g.Rift
-                - 65 * g.Coastal
-                - 55 * g.Plain
-                + 320 * g.Oceanic) + rough;
+            double basement = OldRockTop(g, wave) + rough;
             if (top < 0 && g.Oceanic < 0.5)
             {
                 // Shelves carry what the rivers brought down.
                 basement = Math.Min(basement, top - scale * Math.Min(28, -top) * (1 + 0.5 * broad) * Math.Min(1, 3 * (g.Coastal + g.Plain + g.Craton)));
             }
 
-            double pluton = g.Pluton * Math.Min(1, g.Flank + g.Craton + 0.25) + 0.12 * small;
+            double pluton = PlutonOf(g) + 0.12 * small;
             bool granite = pluton > 0.5 && g.Core < 0.5 && g.Oceanic < 0.5;
             bool baked = !granite && pluton > 0.25 && g.Oceanic < 0.5;
             if (granite)
@@ -488,6 +493,55 @@ namespace RealisticRivers.Landscape
             }
 
             Cap(g, wx, wz, top, rocks, broad, small);
+        }
+
+        /// <summary>Where the old rock under the cover starts, in blocks above sea level, before its surface's own unevenness.</summary>
+        private double OldRockTop(in Geology g, in Undulation wave)
+        {
+            double bare = Math.Clamp((g.Shield + 0.9 * wave.Bare - 0.72) / 0.35, 0, 1);
+            return scale * (320 * g.Core
+                + g.Craton * (180 * bare - 55 * (1 - bare))
+                - 60 * g.Flank
+                - 90 * g.Rift
+                - 65 * g.Coastal
+                - 55 * g.Plain
+                + 320 * g.Oceanic);
+        }
+
+        /// <summary>How far a place lies inside a granite body that broke through the rock around it: its granite starts about 0.5.</summary>
+        private static double PlutonOf(in Geology g)
+        {
+            return g.Pluton * Math.Min(1, g.Flank + g.Craton + 0.25);
+        }
+
+        /// <summary>Whether a rock was laid down in beds, which dry land wears into steps; the others are molten or baked rock.</summary>
+        public static bool IsBedded(Rock rock)
+        {
+            return rock >= Rock.Bauxite;
+        }
+
+        /// <summary>
+        /// How far the ground at a place is made of beds thick enough to wear into steps, 0 to 1: none inside granite bodies or
+        /// where old rock comes up to the ground, all where <see cref="StepBeds"/> of beds or more lie over it. Runs on
+        /// without a break, as the land's height may follow it.
+        /// </summary>
+        /// <param name="x">Block x.</param>
+        /// <param name="z">Block z.</param>
+        /// <param name="height">The ground's height in world blocks above sea level.</param>
+        public double BedsAt(int x, int z, double height)
+        {
+            Square square = SquareAt(x, z);
+            Geology g = square.At(x, z);
+            Undulation wave = square.WaveAt(x, z);
+            double outside = Fade((GraniteEdge - PlutonOf(g)) / GraniteFade);
+            double cover = height - OldRockTop(g, wave) - 30 * scale * wave.Contact;
+            return outside * Fade(cover / (StepBeds * scale));
+        }
+
+        private static double Fade(double t)
+        {
+            t = Math.Clamp(t, 0, 1);
+            return t * t * (3 - 2 * t);
         }
 
         /// <summary>What lies on top of everything: weathered crust on old land, and sediment and reefs on the sea's rock.</summary>

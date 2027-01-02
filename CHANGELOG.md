@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.98
+- Granite mountains in dry land are granite. Dry land wears into mesas, and the mod did that on any rock: it cut steps into granite and laid a coat of sandstone, shale and claystone 48 blocks deep over it, which followed the mountain's shape. Granite has no beds to wear into steps.
+  - Steps now form only where enough bedded rock lies under the ground, and fade out towards granite and other old rock.
+  - The layers of a mesa take the place of bedded rock only, and go down to sea level or to the old rock under them, so they keep their own heights instead of ending 48 blocks under the ground.
+  - Real mesas keep their thin layers.
+  - Needs a new world; worlds whose river settings were locked before 0.9.98 keep their mountains and rock, so new chunks still meet the old ones (`StepsOnBeds`, settings version 83).
+
 ## 0.9.96
 - Thin wisps of mist lie over rivers, lakes, ponds and swamps on cool, calm mornings, from before sunrise until about ten. Some mornings have hardly any, and there is none in rain, wind, frost or warm air, or while the weather already brings haze.
 - Whitecaps break on the open sea and on large lakes when the wind is strong, more of them the stronger it is.

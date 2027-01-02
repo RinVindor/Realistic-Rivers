@@ -211,6 +211,7 @@ made before it. Lengths are in blocks unless a line says otherwise.
 | Number | Value | What it does |
 | --- | --- | --- |
 | `StrataReach` | 48 | Blocks below the surface down to which stepped land's rock is laid in its layers. |
+| `WholeDepth` | 4095 | As `StrataReach`, where only beds are laid (see `IsBedded`): down to sea level or the old rock. Beds keep their levels, so their lower edge must not follow the ground. |
 | `SandCell` | 256 | Spacing, in blocks, of the points sand supply is worked out at (see `SandSupply`). |
 | `FloorTolerance` | 0.12 | Height, in simulated blocks, above a closed basin's flat level up to which ground is still its floor. |
 | `SteppedWeight` | 0.3 | Weight of the steps from which a column counts as stepped land (and its rock is laid in layers). |
@@ -476,6 +477,9 @@ made before it. Lengths are in blocks unless a line says otherwise.
 | `FoldedBeds` | 12 | Beds in one period of a folded belt (`BandPeriod`): the first half are its hard band, the rest its soft one. |
 | `DipRun` | 2.7 | Blocks a folded bed moves towards the range for each block down: about a 20 degree dip. |
 | `PipeSpacing` | 700 | Kimberlite pipes are placed one or none in each square of this side, in blocks. |
+| `StepBeds` | 26 | Thickness of beds over old rock from which land is stepped in full (see `BedsAt`), in blocks of a world 256 high: two of the thicker layers of `Mesas`. |
+| `GraniteEdge` | 0.45 | How far into a granite body (0 outside, 1 inside) steps are gone: a little before its granite starts. |
+| `GraniteFade` | 0.35 | Stretch before `GraniteEdge` over which steps fade out. |
 | `PipeShare` | 0.3 | Share of those squares that hold a pipe, on an old continental interior. |
 | `IslandArcReach` | 3 | What the strength of an arc between two oceanic plates is multiplied by to give how far a place belongs to it. Strengths run far below 1 on land (maps of four worlds: half of all island arc under 0.12, continental arcs 0.15 at most, rifts 0.5), where the volcanoes' own chances are raised the same way. |
 | `ContinentalArcReach` | 6 | As `IslandArcReach`, for arcs on a continent. |
