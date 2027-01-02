@@ -59,11 +59,6 @@ namespace RealisticRivers.Terrain
         private long prefetchListener;
         private int prefetching;
         private int prefetchFailuresLogged;
-        /// <summary>
-        /// Threads that read one chunk column's land side by side (see <see cref="Fill"/>): a quarter of the logical
-        /// processors, 1 to 4.
-        /// </summary>
-        private static readonly int FillThreads = Math.Clamp(Environment.ProcessorCount / 4, 1, 4);
 
         private Dictionary<string, (double X, double Z)> lastSeen = new Dictionary<string, (double X, double Z)>();
 
@@ -501,7 +496,7 @@ namespace RealisticRivers.Terrain
             int chunksPerRegion = sapi.WorldManager.RegionSize / ChunkSize;
             var ocean = new Corners(region.OceanMap, chunkX, chunkZ, chunksPerRegion);
             var columns = new SimulatedLand.Built[ChunkSize * ChunkSize];
-            System.Threading.Tasks.Parallel.For(0, ChunkSize, new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = FillThreads }, localZ =>
+            ColumnRows.For(localZ =>
             {
                 for (int localX = 0; localX < ChunkSize; localX++)
                 {
@@ -695,23 +690,13 @@ namespace RealisticRivers.Terrain
                 failures.Report("Building the land failed, so its shape is only rough here", chunkX, chunkZ, readError);
             }
 
-            if (FillThreads > 1)
+            ColumnRows.For(row =>
             {
-                System.Threading.Tasks.Parallel.For(0, ChunkSize, new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = FillThreads }, row =>
-                {
-                    for (int i = row * ChunkSize, end = i + ChunkSize; i < end; i++)
-                    {
-                        TryReadColumn(i);
-                    }
-                });
-            }
-            else
-            {
-                for (int i = 0; i < Columns; i++)
+                for (int i = row * ChunkSize, end = i + ChunkSize; i < end; i++)
                 {
                     TryReadColumn(i);
                 }
-            }
+            });
 
             if (readError != null)
             {

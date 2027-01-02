@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.86
+- Faster chunk generation on the mod's own land: laying the rock takes a fifth of the time it did. The game's own rock layers, which the plates' rock covered up right after, are no longer made there; the plates' rock is worked out on up to 4 threads, and rows of one rock are laid in one go. On a test server with 6 world generation threads, chunks were made about 10% faster.
+  - Existing worlds too. No land changes: every block comes out the same. Where another mod adds a rock to the game's layers, they are made as before.
+
 ## 0.9.84
 - Mangroves of the Realistic Tree Heights mod stand on this mod's warm coasts. With both mods installed, this one still picks where mangroves stand on its own land, and grows that mod's red and black mangroves there instead of the small ones it builds from kapok: red ones in the water and along the sea's edge, black ones mostly behind them, smaller where the coast is cooler. They stand farther apart than the kapok ones and leave the tidal creeks open. Without that mod nothing changes. Any mod whose trees are called `redmangrove` and `blackmangrove` works the same way.
   - Chunks where this mod picks the places of mangroves are marked, so that the other mod can leave them alone. Versions of Realistic Tree Heights that do not look for the mark yet plant theirs as well.
