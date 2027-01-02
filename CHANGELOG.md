@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.93
+- The mod draws the minimap and the world map itself, so the Fast Map mod is no longer needed. It works the same on game 1.22.7 and 1.23.
+  - New land shows on the map about 0.2 seconds after its chunks arrive, with the map open or closed and as far as you can see. Chunks are drawn again when the ones beside them arrive, so no faint lines stay along their edges, and when their blocks change.
+  - The explored map opens from prepared pictures, each 1024 by 1024 blocks, with small ones for the zoomed-out map. They are made from the game's own map file the first time a place is looked at, which can take some seconds for a large explored world. In a test, 40,000 chunks showed after 2.7 seconds the first time and 0.25 seconds from then on.
+  - The world map zooms out to 0.1 instead of 0.25 (`WorldMapMinZoom`), and map icons keep their smallest size there.
+  - The explored map is kept in the game's own map file as before, so nothing is lost by adding or removing the mod. `.map redraw` and `.map purgedb` work as they did, and `.map status` tells what the map is doing.
+  - While Fast Map is installed it keeps drawing the map, and the mod says so in the chat once a world is open. Take it out of the Mods folder to switch. Its preview of unexplored land and its climate maps are not included.
+  - It can be turned off with `FastWorldMap`. Each player needs the mod for it, as for the rest of the mod. Existing worlds too; no land changes.
+
 ## 0.9.92
 - The faster sunlight of 0.9.90 and the lower memory use of 0.9.91 in one build. Each was made on top of 0.9.89 without the other.
 
