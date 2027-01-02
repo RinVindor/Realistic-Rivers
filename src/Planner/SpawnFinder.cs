@@ -85,8 +85,8 @@ namespace RealisticRivers.Planner
         /// <param name="seaLevelTemperature">Mean temperature at sea level at a block position, in °C.</param>
         /// <param name="streams">The nearest stream valley to a position (distance in blocks, drainage in km²), or null.</param>
         /// <param name="threads">Threads that try points side by side.</param>
-        /// <param name="climateLift">Blocks of height that do not cool the air at a block position (see <see cref="Landscape.PlainsClimate"/>), or null for none.</param>
-        public static Spot? Find(IGround ground, int centreX, int centreZ, Func<double, double, double> seaLevelTemperature, Func<double, double, (double Distance, double AreaKm2)> streams, int threads, int radius = SearchRadius, int step = Step, Func<double, double, double> climateLift = null)
+        /// <param name="climateLift">Blocks of height that do not cool the air on land of a height (see <see cref="Landscape.PlainsClimate"/>), or null for none.</param>
+        public static Spot? Find(IGround ground, int centreX, int centreZ, Func<double, double, double> seaLevelTemperature, Func<double, double, (double Distance, double AreaKm2)> streams, int threads, int radius = SearchRadius, int step = Step, Func<double, double> climateLift = null)
         {
             double meant = seaLevelTemperature(centreX, centreZ);
             int reach = radius / step;
@@ -119,7 +119,7 @@ namespace RealisticRivers.Planner
                         continue;
                     }
 
-                    double temperature = seaLevelTemperature(x, z) - (height - (climateLift?.Invoke(x, z) ?? 0)) * LapseRate;
+                    double temperature = seaLevelTemperature(x, z) - (height - (climateLift?.Invoke(height) ?? 0)) * LapseRate;
                     found.Add(new Spot(x, z, here.Height, temperature, Math.Abs(temperature - meant) + DegreesPerKm * distance / 1000));
                 }
 

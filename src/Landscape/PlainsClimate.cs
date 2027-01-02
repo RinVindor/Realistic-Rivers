@@ -29,8 +29,8 @@ namespace RealisticRivers.Landscape
         /// <summary>Units of the climate map's rain (0 to 255) the game adds per block above the sea.</summary>
         public const double RainPerBlock = 0.5;
 
-        /// <summary>Blocks of height the climate map makes up for over broad land of a height.</summary>
-        /// <param name="height">Height of the broad land in blocks above the sea.</param>
+        /// <summary>Blocks of height the climate map makes up for over land of a height.</summary>
+        /// <param name="height">Height of the land in blocks above the sea.</param>
         /// <param name="scale">How tall plains are against those of a world 384 high (1 there).</param>
         public static double Lift(double height, double scale)
         {

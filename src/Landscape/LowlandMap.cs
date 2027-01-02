@@ -71,7 +71,7 @@ namespace RealisticRivers.Landscape
             double tiltX = (SpotAt(cx + 1, cz).Height - SpotAt(cx - 1, cz).Height) / (2.0 * Cell);
             double tiltZ = (SpotAt(cx, cz + 1).Height - SpotAt(cx, cz - 1).Height) / (2.0 * Cell);
             (double rain, double temperature) = ground.Climate((double)cx * Cell, (double)cz * Cell);
-            temperature -= (Math.Max(0, height) - ground.ClimateLift((double)cx * Cell, (double)cz * Cell)) * Glaciers.LapseRate;
+            temperature -= (Math.Max(0, height) - ground.ClimateLift(height)) * Glaciers.LapseRate;
             return points.GetOrAdd(key, new Point(height, (float)Math.Sqrt(tiltX * tiltX + tiltZ * tiltZ), (float)rain, (float)temperature, taken));
         }
 

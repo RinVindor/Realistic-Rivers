@@ -7,6 +7,10 @@
 - Rivers reach salt lakes. In a dry basin without a way to the sea a river used to end where the flat floor began, often a few hundred blocks short of the water. Where the basin holds a salt lake, rivers now cross the floor to it. In a basin without one they still run dry on the floor.
   - Needs a new world for both; worlds whose river settings were locked before 0.9.89 keep their climate and rivers (`PlainsClimate` and `RiversReachSaltLakes`, settings version 81).
 
+## 0.9.88
+- No more sheer walls of rock and sand along the rivers of hot, dry country, up to 20 blocks high. The steps of dry land's rock and its dunes ended abruptly where a river's valley does, or filled a strip along its edge. Now they fade out towards the river, dunes near a large river end in a slope, and the plains beside a river no longer lie below it. Buttes, mesas and dunes elsewhere stand where they did.
+  - Needs a new world; worlds whose river settings were locked before 0.9.88 keep their land, walls included, so new chunks still meet the old ones (`SeamlessDryLand`, settings version 80).
+
 ## 0.9.87
 - The faster chunks of 0.9.86 and the start-up fix of 0.9.85 in one build. A build of 0.9.86 was handed out without the fix, so this one has a number of its own.
 

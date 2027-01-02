@@ -498,7 +498,7 @@ namespace RealisticRivers.Terrain
             DryLand.Column dry = default;
             if (Dry != null && !fjord && ground > 0.5)
             {
-                dry = Dry.At(x, z, ground, lake, relief, fitted, roughness);
+                dry = Dry.At(x, z, ground, lake, relief, fitted, roughness, options.SeamlessDryLand ? aboveWater : double.NaN);
                 fitted = dry.Height;
             }
 
@@ -707,9 +707,9 @@ namespace RealisticRivers.Terrain
         }
 
         /// <inheritdoc/>
-        double Wetlands.IWetlandGround.ClimateLift(double x, double z)
+        double Wetlands.IWetlandGround.ClimateLift(double height)
         {
-            return ClimateLift(x, z);
+            return ClimateLift(height);
         }
 
         /// <inheritdoc/>
@@ -1076,8 +1076,18 @@ namespace RealisticRivers.Terrain
         }
 
         /// <summary>
-        /// Blocks of height above the sea the climate map makes up for at a block position (see
-        /// <see cref="PlainsClimate"/>), read from the broad land, which builds no tiles; 0 on worlds without it.
+        /// Blocks of height above the sea the climate map makes up for on land of a height in blocks above the sea (see
+        /// <see cref="PlainsClimate"/>); 0 on worlds without it.
+        /// </summary>
+        public double ClimateLift(double height)
+        {
+            return options.PlainsClimate ? PlainsClimate.Lift(height, Relief.Scale(mapSizeY, Gentle) * 256 / Relief.PlainsWorldHeight) : 0;
+        }
+
+        /// <summary>
+        /// <see cref="ClimateLift(double)"/> at a block position. Reads the land itself: the wide layer's cells are 384
+        /// blocks across, so valleys beside hills came out as warm as if they stood as high as those. Where the land cannot
+        /// be built the wide layer still serves, as for <see cref="RoughHeight"/>.
         /// </summary>
         public double ClimateLift(double x, double z)
         {
@@ -1086,8 +1096,17 @@ namespace RealisticRivers.Terrain
                 return 0;
             }
 
-            double height = Fit(Math.Max(World.WideAt(x, z), 0)) - (plateOceans != null ? OceanDepthAt(x, z) : 0);
-            return PlainsClimate.Lift(height, Relief.Scale(mapSizeY, Gentle) * 256 / Relief.PlainsWorldHeight);
+            double height;
+            try
+            {
+                height = ((Karst.IKarstGround)this).Look(x, z).Height;
+            }
+            catch (Exception)
+            {
+                height = RoughHeight((int)x, (int)z, plateOceans != null ? OceanDepthAt(x, z) : 0) - seaLevel;
+            }
+
+            return ClimateLift(height);
         }
 
         /// <summary>How deep the ocean map lowers the ground at a position, in blocks, read as the terrain filler reads it.</summary>

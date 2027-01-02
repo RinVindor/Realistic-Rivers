@@ -19,6 +19,7 @@ Since 0.9.58, in short (details in `CHANGELOG.md`):
 | 0.9.77 | Closing the game while land is being made no longer saves unfinished chunks. |
 | 0.9.78, 0.9.79 | No straight steps or straight-edged blocks of land on mountains. |
 | 0.9.80 | Gravel fans, floodplains with rich soil and clay of any mod, permafrost in cold lowlands. |
+| 0.9.88 | No sheer walls of rock and sand along dry rivers. |
 | 0.9.89 | Plains have the climate the world asks for, rivers reach salt lakes. |
 
 **Names that must stay.** The mod id `realisticrivers`, the zip's name, `ModConfig/realisticrivers.json`, the `VintagestoryData/RealisticRivers` folder and the code's namespaces keep the old name. Worlds store their blocks and settings under that id, so changing it breaks them.

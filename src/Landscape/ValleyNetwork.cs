@@ -93,6 +93,12 @@ namespace RealisticRivers.Landscape
         /// <summary>How much shorter, as a share, the valley sides' reach is on fully dry land, so canyon walls are steep.</summary>
         public const double DrySteepening = 0.5;
 
+        /// <summary>Drainage area, in km², from which a stream's floods sweep dunes off the ground beside it.</summary>
+        public const double SweepingAreaKm2 = 0.3;
+
+        /// <summary>Width, in blocks, over which the sand thickens from none to all of it beyond the strip floods keep clear.</summary>
+        public const double SweptEdge = 40;
+
         /// <summary>
         /// Most that the floor of a valley leaving a lake drops below the lake's level per grid corner by cutting into its
         /// own fill, in simulated blocks (see <see cref="LakeBases"/>); where the land itself falls faster, the floor does too.
@@ -128,6 +134,9 @@ namespace RealisticRivers.Landscape
         private readonly int[] cellStart;
         private readonly int[] cellSegments;
 
+        // The same for the wider strips the streams' floods keep clear of sand, made when dry land first asks.
+        private readonly Lazy<(int[] Start, int[] Segments)> swept;
+
         // Drainage area of each line's river, in km².
         private readonly float[] areas;
 
@@ -157,6 +166,7 @@ namespace RealisticRivers.Landscape
             }
             this.cellStart = cellStart;
             this.cellSegments = cellSegments;
+            swept = new Lazy<(int[] Start, int[] Segments)>(() => Index(size, ax, az, bx, bz, s => SweptReach(this.areas[s]) / cell));
         }
 
         /// <summary>Stream segments in the network.</summary>
@@ -347,7 +357,6 @@ namespace RealisticRivers.Landscape
             }
 
             var areas = new List<float>();
-            var touches = new List<(int Cell, int Segment)>();
             for (int i = 0; i < count; i++)
             {
                 int r = receivers[i];
@@ -364,7 +373,6 @@ namespace RealisticRivers.Landscape
                 float endH = intoWater ? Math.Max(0, Math.Min(startH, outlet[r] ? heights[r] : Math.Max(heights[r], lakes[r]))) : Math.Min(startH, level[r]);
                 double floorHere = floorWidth[i];
                 double floorThere = intoWater ? floorHere : floorWidth[r];
-                int segment = segments[0].Count;
                 areas.Add((float)area[i]);
                 segments[0].Add(px[i]);
                 segments[1].Add(pz[i]);
@@ -389,17 +397,32 @@ namespace RealisticRivers.Landscape
                 double steep = dryness == null ? 1 : 1 - DrySteepening * dryness[i];
                 segments[8].Add((float)(floorHere + bandHere + steep * SideReach(floorHere)));
                 segments[9].Add((float)(floorThere + bandThere + steep * SideReach(floorThere)));
+            }
 
-                double reachCells = Math.Max(segments[8][segment], segments[9][segment]) / cell;
-                int minX = Math.Max(0, (int)Math.Floor(Math.Min(px[i], endX) - reachCells));
-                int maxX = Math.Min(size - 1, (int)Math.Floor(Math.Max(px[i], endX) + reachCells));
-                int minZ = Math.Max(0, (int)Math.Floor(Math.Min(pz[i], endZ) - reachCells));
-                int maxZ = Math.Min(size - 1, (int)Math.Floor(Math.Max(pz[i], endZ) + reachCells));
+            List<float> nearReach = segments[8];
+            List<float> farReach = segments[9];
+            (int[] start, int[] list) = Index(size, segments[0], segments[1], segments[3], segments[4], s => Math.Max(nearReach[s], farReach[s]) / cell);
+            return new ValleyNetwork(size, cell, segments, areas, start, list, WaterLevels(size, heights, lakes, outlet, receivers, order, i => IsStream(i) ? level[i] : float.NegativeInfinity));
+        }
+
+        /// <summary>The segments that come within their reach of each cell: those of cell c are at start[c] up to start[c + 1] in the list.</summary>
+        /// <param name="reachCells">Reach of a segment, in cells.</param>
+        private static (int[] Start, int[] Segments) Index(int size, IReadOnlyList<float> fromX, IReadOnlyList<float> fromZ, IReadOnlyList<float> toX, IReadOnlyList<float> toZ, Func<int, double> reachCells)
+        {
+            int count = size * size;
+            var touches = new List<(int Cell, int Segment)>();
+            for (int s = 0; s < fromX.Count; s++)
+            {
+                double reach = reachCells(s);
+                int minX = Math.Max(0, (int)Math.Floor(Math.Min(fromX[s], toX[s]) - reach));
+                int maxX = Math.Min(size - 1, (int)Math.Floor(Math.Max(fromX[s], toX[s]) + reach));
+                int minZ = Math.Max(0, (int)Math.Floor(Math.Min(fromZ[s], toZ[s]) - reach));
+                int maxZ = Math.Min(size - 1, (int)Math.Floor(Math.Max(fromZ[s], toZ[s]) + reach));
                 for (int cz = minZ; cz <= maxZ; cz++)
                 {
                     for (int cx = minX; cx <= maxX; cx++)
                     {
-                        touches.Add((cz * size + cx, segment));
+                        touches.Add((cz * size + cx, s));
                     }
                 }
             }
@@ -422,7 +445,7 @@ namespace RealisticRivers.Landscape
                 list[start[c] + fill[c]++] = s;
             }
 
-            return new ValleyNetwork(size, cell, segments, areas, start, list, WaterLevels(size, heights, lakes, outlet, receivers, order, i => IsStream(i) ? level[i] : float.NegativeInfinity));
+            return (start, list);
         }
 
         /// <summary>
@@ -625,6 +648,83 @@ namespace RealisticRivers.Landscape
             }
 
             return (best, bestArea);
+        }
+
+        /// <summary>Farthest from its line, in blocks, a stream's floods sweep sand away.</summary>
+        private static double SweptReach(double areaKm2)
+        {
+            return areaKm2 > SweepingAreaKm2 ? SweptGap(areaKm2) + SweptEdge : 0;
+        }
+
+        /// <summary>Distance from a stream's line, in blocks, within which its floods leave no sand.</summary>
+        public static double SweptGap(double areaKm2)
+        {
+            return 10 + 4 * Math.Sqrt(areaKm2);
+        }
+
+        /// <summary>
+        /// Share of the sand that streams' floods leave at a point: 0 beside a stream, rising smoothly to 1 at the edge of
+        /// the strip it sweeps. Unlike <see cref="Nearest"/>, which knows a stream only as far as its valley's sides reach,
+        /// it follows each stream over the whole strip, so it has no steps.
+        /// </summary>
+        /// <param name="x">Position in grid cells.</param>
+        /// <param name="z">Position in grid cells.</param>
+        public double SandLeft(double x, double z)
+        {
+            (int[] start, int[] list) = swept.Value;
+            int cx = Math.Clamp((int)Math.Floor(x), 0, size - 1);
+            int cz = Math.Clamp((int)Math.Floor(z), 0, size - 1);
+            int c = cz * size + cx;
+            double least = 1;
+            for (int k = start[c]; k < start[c + 1]; k++)
+            {
+                int s = list[k];
+                if (areas[s] <= SweepingAreaKm2)
+                {
+                    continue;
+                }
+
+                double dx = bx[s] - ax[s];
+                double dz = bz[s] - az[s];
+                double lengthSquared = dx * dx + dz * dz;
+                double t = lengthSquared <= 0 ? 0 : Math.Clamp(((x - ax[s]) * dx + (z - az[s]) * dz) / lengthSquared, 0, 1);
+                double ox = x - (ax[s] + t * dx);
+                double oz = z - (az[s] + t * dz);
+                least = Math.Min(least, (Math.Sqrt(ox * ox + oz * oz) * cell - SweptGap(areas[s])) / SweptEdge);
+            }
+
+            least = Math.Max(0, least);
+            return least * least * (3 - 2 * least);
+        }
+
+        /// <summary>
+        /// How far out of the valleys a point lies: 0 on a valley's floor, rising smoothly over its sides to 1 where they
+        /// end, and 1 beyond.
+        /// </summary>
+        /// <param name="x">Position in grid cells.</param>
+        /// <param name="z">Position in grid cells.</param>
+        public double OutOfValley(double x, double z)
+        {
+            int cx = Math.Clamp((int)Math.Floor(x), 0, size - 1);
+            int cz = Math.Clamp((int)Math.Floor(z), 0, size - 1);
+            int c = cz * size + cx;
+            double least = 1;
+            for (int k = cellStart[c]; k < cellStart[c + 1]; k++)
+            {
+                int s = cellSegments[k];
+                double dx = bx[s] - ax[s];
+                double dz = bz[s] - az[s];
+                double lengthSquared = dx * dx + dz * dz;
+                double t = lengthSquared <= 0 ? 0 : Math.Clamp(((x - ax[s]) * dx + (z - az[s]) * dz) / lengthSquared, 0, 1);
+                double ox = x - (ax[s] + t * dx);
+                double oz = z - (az[s] + t * dz);
+                double floor = floorA[s] + t * (floorB[s] - floorA[s]);
+                double reach = reachA[s] + t * (reachB[s] - reachA[s]);
+                least = Math.Min(least, (Math.Sqrt(ox * ox + oz * oz) * cell - floor) / (reach - floor));
+            }
+
+            least = Math.Max(0, least);
+            return least * least * (3 - 2 * least);
         }
 
         /// <summary>

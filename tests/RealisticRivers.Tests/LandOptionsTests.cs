@@ -50,6 +50,19 @@ namespace RealisticRivers.Tests
         }
 
         [Fact]
+        public void WorldsFromBeforeDryLandWasSeamlessKeepTheirs()
+        {
+            var old = new WorldRiverSettings { Version = 79 };
+            WorldRiverSettings.Migrate(old);
+            LandOptions now = new WorldRiverSettings().LandOptions(true, true, 1);
+            Assert.False(old.LandOptions(true, true, 1).SeamlessDryLand);
+            Assert.True(now.SeamlessDryLand);
+
+            // The simulated grids are the same, so both read the same files.
+            Assert.Equal(old.LandOptions(true, true, 1).Signature(), now.Signature());
+        }
+
+        [Fact]
         public void OptionsThatNeedAnotherAreOffWithoutIt()
         {
             LandOptions flat = new WorldRiverSettings { Fjords = false, PlateRock = false, ValleyFloors = false }.LandOptions(true, true, 1);

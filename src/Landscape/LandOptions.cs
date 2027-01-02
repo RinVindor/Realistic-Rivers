@@ -115,6 +115,12 @@ namespace RealisticRivers.Landscape
         public bool GulliesEndAtWater { get; init; }
 
         /// <summary>
+        /// Rock steps and dunes fade towards valleys without a break (see <see cref="Planner.WorldRiverSettings.SeamlessDryLand"/>). No
+        /// letter in <see cref="Letters"/>: they stand on the built land, not on the simulated grids.
+        /// </summary>
+        public bool SeamlessDryLand { get; init; }
+
+        /// <summary>
         /// Rivers lay down the sediment they carry out of the mountains (see <see cref="Landscape.Sediment"/>): alluvial
         /// fans where streams leave their ranges, valley floors filled flat with alluvium in the lowlands, and terraces
         /// where rivers have cut back down into their fill. False gives the land of worlds made before 0.9.25. See

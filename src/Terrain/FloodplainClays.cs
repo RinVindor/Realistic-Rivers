@@ -81,7 +81,7 @@ namespace RealisticRivers.Terrain
         public List<Clay> At(int x, int z)
         {
             (double height, double rain, double temperature) = land.Site(x, z);
-            double lift = land.ClimateLift(x, z);
+            double lift = land.ClimateLift(height);
             int seaLevel = api.World.SeaLevel;
             int ground = seaLevel + (int)Math.Round(height);
             double rainShare = Vintagestory.API.Common.Climate.GetRainFall((int)Math.Round(rain - lift * Landscape.PlainsClimate.RainPerBlock), ground) / 255.0;

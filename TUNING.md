@@ -214,6 +214,7 @@ made before it. Lengths are in blocks unless a line says otherwise.
 | `SandCell` | 256 | Spacing, in blocks, of the points sand supply is worked out at (see `SandSupply`). |
 | `FloorTolerance` | 0.12 | Height, in simulated blocks, above a closed basin's flat level up to which ground is still its floor. |
 | `SteppedWeight` | 0.3 | Weight of the steps from which a column counts as stepped land (and its rock is laid in layers). |
+| `BasinSandRise` | 3 | Height, in simulated blocks, above a closed basin's flat floor over which its sides come to hold all their sand. |
 
 ### Dunes
 
@@ -602,6 +603,8 @@ made before it. Lengths are in blocks unless a line says otherwise.
 | `FillWidening` | 1.0 | How much wider a floor on thick sediment is, as a share of its width elsewhere. |
 | `DryNarrowing` | 0.6 | How much narrower, as a share, a valley floor is on fully dry land (see `Aridity`): rare floods cut down rather than spread, so dry-land rivers run in canyons and washes instead of across wide floodplains. |
 | `DrySteepening` | 0.5 | How much shorter, as a share, the valley sides' reach is on fully dry land, so canyon walls are steep. |
+| `SweepingAreaKm2` | 0.3 | Drainage area, in km², from which a stream's floods sweep dunes off the ground beside it. |
+| `SweptEdge` | 40 | Width, in blocks, over which the sand thickens from none to all of it beyond the strip floods keep clear. |
 | `OutletCut` | 0.5f | Most that the floor of a valley leaving a lake drops below the lake's level per grid corner by cutting into its own fill, in simulated blocks (see `LakeBases`); where the land itself falls faster, the floor does too. |
 | `LakeRimCells` | 2 | Corners around a lake over which valley floors stay at its level, so none lies below it at the shore. |
 | `LakeDepth` | 0.75f | Ground this much above its filled level is a lake, not a stream. |
