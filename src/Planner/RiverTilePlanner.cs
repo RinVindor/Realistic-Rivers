@@ -57,7 +57,8 @@ namespace RealisticRivers.Planner
             return world.LakesDrain ? MinOceanKm2 : MinOutletLakeKm2;
         }
 
-        public static RiverTile Build(IGround ground, WorldRiverSettings world, int seed, int tileX, int tileZ, int threads, CancellationToken cancel)
+        /// <param name="neighbours">The plans of the tiles beside it that lead (see <see cref="TileStitcher"/>), which its large rivers then follow, or null.</param>
+        public static RiverTile Build(IGround ground, WorldRiverSettings world, int seed, int tileX, int tileZ, int threads, CancellationToken cancel, RiverTile[] neighbours = null)
         {
             var watch = Stopwatch.StartNew();
             int tileSize = world.TileSize;
@@ -83,9 +84,13 @@ namespace RealisticRivers.Planner
             List<Landscape.UpstreamInflow.Entry> inflow = null;
             if (world.SharedFlow && world.RegionalLand && world.WholeBasins && ground is IDrainedGround drained)
             {
-                Landscape.SharedDrainage.Crossings crossings = drained.FindCrossings(originX, originZ, originX + width * cell, originZ + height * cell, threads, cancel);
+                Landscape.SharedDrainage.Crossings crossings = drained.FindCrossings(originX, originZ, originX + width * cell, originZ + height * cell, threads, cancel, world.SharedCourses);
                 inflow = crossings.Entries;
                 grid.LeaveOnlyAt(crossings.Exits, drained.GroundY, ground.SeaLevel);
+                if (world.SharedCourses && neighbours != null)
+                {
+                    grid.Follow(crossings.Courses, NeighbourRivers.Of(grid, neighbours, tileX, tileZ, tileSize));
+                }
             }
             else if (world.WholeBasins && ground is IUpstreamGround upstream)
             {

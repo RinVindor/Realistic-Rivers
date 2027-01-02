@@ -53,6 +53,15 @@ namespace RealisticRivers.Landscape
         /// <summary>Wide-layer cells a river's way is followed upstream: about the side of a river tile.</summary>
         private const int CourseCells = 43;
 
+        /// <summary>
+        /// Smallest basin, in km², of a river that is followed from tile to tile (see <see cref="Crossings.Courses"/>). Not
+        /// in a source: about the size from which a river is wide enough for a break to show.
+        /// </summary>
+        public const double SharedCourseKm2 = 100;
+
+        /// <summary>Most wide-layer cells a river may run outside a rectangle and still count as running along its edge.</summary>
+        private const int MostCellsOutside = 4;
+
         private readonly Func<double, double, double> regionHeight;
         private readonly Func<double, double, double> wideHeight;
         private readonly Func<double, double, double> rainWeight;
@@ -104,6 +113,36 @@ namespace RealisticRivers.Landscape
             public List<UpstreamInflow.Entry> Entries { get; } = new List<UpstreamInflow.Entry>();
 
             public List<Exit> Exits { get; } = new List<Exit>();
+
+            /// <summary>The large rivers of the rectangle, each after the one it joins.</summary>
+            public List<Course> Courses { get; } = new List<Course>();
+        }
+
+        /// <summary>The way one large river takes through a rectangle, or one of its large branches down to where it joins.</summary>
+        public sealed class Course
+        {
+            /// <param name="points">See <see cref="Points"/>.</param>
+            /// <param name="joins">See <see cref="Joins"/>.</param>
+            /// <param name="entry">Where the river comes into the rectangle, or null where it starts inside.</param>
+            public Course(IReadOnlyList<(double X, double Z)> points, bool joins, (double X, double Z)? entry)
+            {
+                Points = points;
+                Joins = joins;
+                Entered = entry.HasValue;
+                Entry = entry ?? default;
+            }
+
+            /// <summary>Middles of the wide-layer cells along the way, upstream from its end.</summary>
+            public IReadOnlyList<(double X, double Z)> Points { get; }
+
+            /// <summary>Whether the way ends on a larger river (its last cell is the first point) instead of where the water leaves.</summary>
+            public bool Joins { get; }
+
+            /// <summary>Whether the river comes in from outside, at <see cref="Entry"/>.</summary>
+            public bool Entered { get; }
+
+            /// <summary>Block position of the <see cref="UpstreamInflow.Entry"/> the river comes in by.</summary>
+            public (double X, double Z) Entry { get; }
         }
 
         /// <summary>Cost of a way over level ground.</summary>
@@ -116,7 +155,11 @@ namespace RealisticRivers.Landscape
         }
 
         /// <summary>Works out the crossings of the rectangle of blocks from the origin (inclusive) to the end (exclusive).</summary>
-        public Crossings Find(int originX, int originZ, int endX, int endZ, int threads, CancellationToken cancel)
+        /// <param name="courses">
+        /// Also follow the large rivers (see <see cref="Crossings.Courses"/>), and count a river that leaves the rectangle and
+        /// comes back in only once.
+        /// </param>
+        public Crossings Find(int originX, int originZ, int endX, int endZ, int threads, CancellationToken cancel, bool courses = false)
         {
             WideMap map = WideMapAt((originX + endX) / 2.0, (originZ + endZ) / 2.0, threads);
             cancel.ThrowIfCancellationRequested();
@@ -143,8 +186,8 @@ namespace RealisticRivers.Landscape
                 returns[cell] = inside[cell] || (receiver != FlowRouting.NoReceiver && returns[receiver]);
             }
 
-            double[] outside = FlowRouting.Accumulate(routing.Receivers, routing.Order, area);
-            double[] wetOutside = FlowRouting.Accumulate(routing.Receivers, routing.Order, wetArea);
+            double[] outside = courses ? SinceInside(routing, inside, area) : FlowRouting.Accumulate(routing.Receivers, routing.Order, area);
+            double[] wetOutside = courses ? SinceInside(routing, inside, wetArea) : FlowRouting.Accumulate(routing.Receivers, routing.Order, wetArea);
             var crossings = new Crossings();
             for (int i = 0; i < count; i++)
             {
@@ -167,7 +210,130 @@ namespace RealisticRivers.Landscape
                 }
             }
 
+            if (courses)
+            {
+                AddCourses(map, inside, (x, z) => (Math.Clamp(x, originX, endX - 1), Math.Clamp(z, originZ, endZ - 1)), crossings.Courses);
+            }
+
             return crossings;
+        }
+
+        /// <summary>
+        /// Sums what flows to each cell outside a rectangle since it last left the rectangle, so that a river which leaves
+        /// and comes back in is not counted twice.
+        /// </summary>
+        private static double[] SinceInside(SeawardRouting routing, bool[] inside, double[] amounts)
+        {
+            var sums = (double[])amounts.Clone();
+            for (int k = routing.Order.Length - 1; k >= 0; k--)
+            {
+                int cell = routing.Order[k];
+                int receiver = routing.Receivers[cell];
+                if (receiver != FlowRouting.NoReceiver && !inside[cell] && !inside[receiver])
+                {
+                    sums[receiver] += sums[cell];
+                }
+            }
+
+            return sums;
+        }
+
+        /// <summary>Follows the large rivers through the cells inside a rectangle, main stems first.</summary>
+        /// <param name="clamp">Moves a position to the rectangle's edge where it lies outside.</param>
+        private static void AddCourses(WideMap map, bool[] inside, Func<double, double, (double X, double Z)> clamp, List<Course> courses)
+        {
+            int[] receivers = map.Routing.Receivers;
+            var donors = new Dictionary<int, List<int>>();
+            var mouths = new List<int>();
+            var alongEdge = new HashSet<int>();
+            for (int cell = 0; cell < inside.Length; cell++)
+            {
+                if (!inside[cell] || map.Basins[cell] < SharedCourseKm2)
+                {
+                    continue;
+                }
+
+                // A river that leaves for a few cells only is taken to run along the edge.
+                var between = new List<int>();
+                int next = receivers[cell];
+                for (; between.Count < MostCellsOutside && next != FlowRouting.NoReceiver && !inside[next]; next = receivers[next])
+                {
+                    between.Add(next);
+                }
+
+                if (next != FlowRouting.NoReceiver && inside[next])
+                {
+                    AddDonor(next, cell);
+                    alongEdge.UnionWith(between);
+                }
+                else
+                {
+                    mouths.Add(cell);
+                }
+            }
+
+            // Large rivers that come in from outside.
+            for (int cell = 0; cell < inside.Length; cell++)
+            {
+                int next = receivers[cell];
+                if (!inside[cell] && map.Basins[cell] >= SharedCourseKm2 && next != FlowRouting.NoReceiver && inside[next] && !alongEdge.Contains(cell))
+                {
+                    AddDonor(next, cell);
+                }
+            }
+
+            void AddDonor(int to, int from)
+            {
+                donors.TryAdd(to, new List<int>());
+                donors[to].Add(from);
+            }
+
+            mouths.Sort((a, b) => map.Basins[b].CompareTo(map.Basins[a]));
+            var open = new Queue<(int Cell, int Joined)>();
+            mouths.ForEach(mouth => open.Enqueue((mouth, -1)));
+            while (open.Count > 0)
+            {
+                (int cell, int joined) = open.Dequeue();
+                var points = new List<(double X, double Z)>();
+                if (joined >= 0)
+                {
+                    points.Add(map.MiddleOf(joined));
+                }
+
+                (double X, double Z)? entry = null;
+                while (cell >= 0)
+                {
+                    (double x, double z) = map.MiddleOf(cell);
+                    points.Add(clamp(x, z));
+                    if (!inside[cell])
+                    {
+                        entry = clamp(x, z);
+                        break;
+                    }
+
+                    if (!donors.TryGetValue(cell, out List<int> branches))
+                    {
+                        break;
+                    }
+
+                    // On up the largest branch; the others are followed later, down to here.
+                    branches.Sort((a, b) => map.Basins[b].CompareTo(map.Basins[a]));
+                    for (int i = 1; i < branches.Count; i++)
+                    {
+                        open.Enqueue((branches[i], cell));
+                    }
+
+                    for (int between = receivers[branches[0]]; between != cell; between = receivers[between])
+                    {
+                        (x, z) = map.MiddleOf(between);
+                        points.Add(clamp(x, z));
+                    }
+
+                    cell = branches[0];
+                }
+
+                courses.Add(new Course(points, joined >= 0, entry));
+            }
         }
 
         private WideMap WideMapAt(double x, double z, int threads)
@@ -363,9 +529,6 @@ namespace RealisticRivers.Landscape
         /// <summary>The wide layer over one square of river tiles and the land around it, routed to the sea.</summary>
         private sealed class WideMap
         {
-            private double[] basins;
-            private int[] branches;
-
             /// <param name="startX">First wide-layer cell along x, counted from the world's corner.</param>
             /// <param name="startZ">First wide-layer cell along z.</param>
             /// <param name="side">Cells along each side.</param>
@@ -391,6 +554,12 @@ namespace RealisticRivers.Landscape
 
             public SeawardRouting Routing { get; private set; }
 
+            /// <summary>Basin of each cell, in km².</summary>
+            public double[] Basins { get; private set; }
+
+            /// <summary>The cell of the largest branch that flows into each cell, or -1.</summary>
+            public int[] Branches { get; private set; }
+
             /// <summary>Land in a cell of the given height, in km²: none in the sea.</summary>
             public static double LandKm2(float height)
             {
@@ -406,15 +575,15 @@ namespace RealisticRivers.Landscape
             public void Take(SeawardRouting routing)
             {
                 Routing = routing;
-                basins = FlowRouting.Accumulate(routing.Receivers, routing.Order, Array.ConvertAll(Heights, LandKm2));
-                branches = new int[basins.Length];
-                Array.Fill(branches, -1);
-                for (int cell = 0; cell < branches.Length; cell++)
+                Basins = FlowRouting.Accumulate(routing.Receivers, routing.Order, Array.ConvertAll(Heights, LandKm2));
+                Branches = new int[Basins.Length];
+                Array.Fill(Branches, -1);
+                for (int cell = 0; cell < Branches.Length; cell++)
                 {
                     int receiver = routing.Receivers[cell];
-                    if (receiver != FlowRouting.NoReceiver && (branches[receiver] < 0 || basins[cell] > basins[branches[receiver]]))
+                    if (receiver != FlowRouting.NoReceiver && (Branches[receiver] < 0 || Basins[cell] > Basins[Branches[receiver]]))
                     {
-                        branches[receiver] = cell;
+                        Branches[receiver] = cell;
                     }
                 }
             }
@@ -423,7 +592,7 @@ namespace RealisticRivers.Landscape
             public List<(double X, double Z)> CourseTo(int cell)
             {
                 var course = new List<(double X, double Z)>();
-                for (; cell >= 0 && course.Count < CourseCells && basins[cell] >= CourseFromKm2; cell = branches[cell])
+                for (; cell >= 0 && course.Count < CourseCells && Basins[cell] >= CourseFromKm2; cell = Branches[cell])
                 {
                     course.Add(MiddleOf(cell));
                 }

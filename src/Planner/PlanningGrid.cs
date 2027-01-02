@@ -263,6 +263,12 @@ namespace RealisticRivers.Planner
                 return -1;
             }
 
+            int start = laid == null ? -1 : laid.StartOf(blockX, blockZ);
+            if (start >= 0)
+            {
+                return start;
+            }
+
             int cx = Math.Clamp((int)Math.Floor((blockX - OriginX) / CellSize), 0, Width - 1);
             int cz = Math.Clamp((int)Math.Floor((blockZ - OriginZ) / CellSize), 0, Height - 1);
 
@@ -477,6 +483,15 @@ namespace RealisticRivers.Planner
         /// <summary>Where water leaves the grid (see <see cref="LeaveOnlyAt"/>), or null where every edge is a way out.</summary>
         private Ways ways;
 
+        /// <summary>The large rivers whose courses are given (see <see cref="Follow"/>), or null.</summary>
+        private IReadOnlyList<Landscape.SharedDrainage.Course> shared;
+
+        /// <summary>Those courses on this grid, once it is routed.</summary>
+        private SharedCourses laid;
+
+        /// <summary>The large rivers of the tiles beside this one that lead, which the courses follow.</summary>
+        private NeighbourRivers guides;
+
         /// <summary>
         /// Makes water leave the grid only over the given stretches of its edge, which lie on the way to the sea of the
         /// land as a whole, so that this grid and its neighbours lead the same river the same way.
@@ -511,6 +526,16 @@ namespace RealisticRivers.Planner
             }
         }
 
+        /// <summary>
+        /// Makes the large rivers run as the tiles beside this one have them (see <see cref="SharedCourses"/>). Only for grids
+        /// whose ways out are given (see <see cref="LeaveOnlyAt"/>).
+        /// </summary>
+        public void Follow(IReadOnlyList<Landscape.SharedDrainage.Course> courses, NeighbourRivers neighbours)
+        {
+            shared = courses;
+            guides = neighbours;
+        }
+
         /// <summary>Routes water over the given heights to the outlets and off the grid, by the ways given or over every edge.</summary>
         /// <param name="inflows">Drainage from beyond the grid, which decides with the grid's own which rivers are large (see <see cref="SharedRiverKm2"/>).</param>
         private void RouteOver(float[] heights, bool edgesAreOutlets, float[] preference, IReadOnlyList<Landscape.UpstreamInflow.Entry> inflows, out float[] filled, out int[] receivers, out int[] order)
@@ -537,10 +562,25 @@ namespace RealisticRivers.Planner
                 steps[i] = (float)(Landscape.SharedDrainage.StepCost(surface[i] - ways.SeaLevel, CellSize) * wander);
             }
 
+            float[] costs = ways.Costs;
+            if (shared != null)
+            {
+                costs = (float[])costs.Clone();
+                laid = new SharedCourses(this, surface, steps, lakes, LakeRise, guides);
+                laid.Lay(shared, ends, levels, costs);
+                foreach (int cell in laid.Cells)
+                {
+                    ends[cell] = true;
+                    surface[cell] = levels[cell] = laid.Beds[cell];
+                    costs[cell] = laid.Costs[cell];
+                }
+            }
+
             var land = new SeawardRouting.Land(Width, surface, steps, (float)Landscape.SharedDrainage.ClimbCost, lakes, LakeRise);
-            SeawardRouting routing = SeawardRouting.Route(land, ends, levels, ways.Costs);
+            SeawardRouting routing = SeawardRouting.Route(land, ends, levels, costs);
+            int[] reached = laid == null ? routing.Order : JoinCourses(routing);
             SumOwn(routing.Receivers, inflows, out double[] area, out _);
-            double[] basins = FlowRouting.Accumulate(routing.Receivers, routing.Order, area);
+            double[] basins = FlowRouting.Accumulate(routing.Receivers, reached, area);
             for (int i = 0; i < ends.Length; i++)
             {
                 ends[i] |= basins[i] >= SharedRiverKm2;
@@ -550,7 +590,7 @@ namespace RealisticRivers.Planner
             FlowRouting.Route(Width, Height, surface, ends, false, preference, out filled, out receivers, out int[] streams);
             order = new int[streams.Length];
             int at = 0;
-            foreach (int cell in routing.Order)
+            foreach (int cell in reached)
             {
                 if (ends[cell])
                 {
@@ -566,6 +606,24 @@ namespace RealisticRivers.Planner
                     order[at++] = cell;
                 }
             }
+        }
+
+        /// <summary>
+        /// Lets the shared courses, which the land was routed to as if they were outlets, run on to where they end.
+        /// Returns the cells in an order in which each comes after its receiver.
+        /// </summary>
+        private int[] JoinCourses(SeawardRouting routing)
+        {
+            var order = new List<int>(routing.Order.Length);
+            order.AddRange(Array.FindAll(routing.Order, cell => routing.Receivers[cell] == FlowRouting.NoReceiver && laid.Next[cell] == FlowRouting.NoReceiver));
+            order.AddRange(laid.Cells);
+            order.AddRange(Array.FindAll(routing.Order, cell => routing.Receivers[cell] != FlowRouting.NoReceiver));
+            foreach (int cell in laid.Cells)
+            {
+                routing.Receivers[cell] = laid.Next[cell];
+            }
+
+            return order.ToArray();
         }
 
         /// <summary>The edge cells water leaves a grid at, the level it needs there, and what the rest of its way costs.</summary>

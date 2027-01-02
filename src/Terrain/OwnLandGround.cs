@@ -108,9 +108,9 @@ namespace RealisticRivers.Terrain
             Land.World.Prepare(minX, minZ, maxX, maxZ, threads);
         }
 
-        public Landscape.SharedDrainage.Crossings FindCrossings(int originX, int originZ, int endX, int endZ, int threads, CancellationToken cancel)
+        public Landscape.SharedDrainage.Crossings FindCrossings(int originX, int originZ, int endX, int endZ, int threads, CancellationToken cancel, bool courses)
         {
-            return drainage.Value.Find(originX, originZ, endX, endZ, threads, cancel);
+            return drainage.Value.Find(originX, originZ, endX, endZ, threads, cancel, courses);
         }
 
         public double GroundY(double simulatedHeight)

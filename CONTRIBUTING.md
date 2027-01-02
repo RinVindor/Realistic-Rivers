@@ -3,7 +3,7 @@
 What someone new to the code needs to pick it up: where the mod stands, how to build and test it, and what is still open. `README.md` describes what the mod does, `CHANGELOG.md` what each version changed, `GLOSSARY.md` the words used in the code, `TUNING.md` every number that shapes the land, and `standards.md` the rules every change follows.
 
 ## Where the mod stands
-Version 0.9.98, world settings version 83. The next change takes 0.9.99, and settings version 84 if it needs a setting of its own. Version 0.9.97 and settings version 82 belong to the river fixes made at the same time.
+Version 0.9.99, world settings version 84. The next change takes 0.9.100, and settings version 85 if it needs a setting of its own. Version 0.9.97 and settings version 82 were never used.
 
 Since 0.9.58, in short (details in `CHANGELOG.md`):
 
@@ -27,6 +27,7 @@ Since 0.9.58, in short (details in `CHANGELOG.md`):
 | 0.9.93 | The mod draws the minimap and the world map. |
 | 0.9.94 to 0.9.96 | Spray, foam, surf and mist at falls, rivers, lakes and the sea. |
 | 0.9.98 | Mesas on bedded rock only, granite mountains without them. |
+| 0.9.99 | Large rivers stay whole from tile to tile. |
 
 **Names that must stay.** The mod id `realisticrivers`, `ModConfig/realisticrivers.json`, the `VintagestoryData/RealisticRivers` folder and the code's namespaces keep the old name. Worlds store their blocks and settings under that id, so changing it breaks them. The zip is `realisticworlds_<version>.zip` from 0.9.89 on; its name does not matter to the game.
 
@@ -77,6 +78,7 @@ Everything since 0.9.59 was checked on servers without a screen, and by tests. P
 - The look of frozen soil, and the fans, floodplains and permafrost of 0.9.80.
 - The warmer, drier plains of 0.9.89: their trees, grass and animals, and how the change to cold foothills looks. It was worked out for hot worlds; cool and temperate ones get warmer plains as well.
 - The map of 0.9.93 on a real screen. It was run with the game's own map and chunk classes and a stand-in for the graphics card: what would be drawn is right, but how it looks, and how long the card takes, is not known.
+- The joined rivers of 0.9.99, which were checked as plans and not as blocks.
 - The granite mountains of 0.9.98 in dry land, and where mesas end beside them.
 - The water effects of 0.9.94 and 0.9.96: how thick the mist under falls and the foam and spray along shores look, whether morning wisps and whitecaps look natural, and what they cost in frames a second. They were drawn outside the game with its own particle code. The numbers to try are the chances in `BlockRiverFall` and `BlockBehaviorSurf` and the sizes in `SprayParticles`.
 
@@ -88,6 +90,8 @@ Everything since 0.9.59 was checked on servers without a screen, and by tests. P
 - **Small lakeside corners.** In one place a lake's shore still has a straight-sided notch a few blocks across, where it meets the edge of a 64-block cell.
 - **Chunks cut off by closing the game.** A chunk past its terrain step when the game closes can lack trees, forest floor or riverside plants. Seen in one of several tries; the cause is not proven.
 - **Rivers through high ground.** Where land has no low way to the sea, a large river cuts a deep gorge, more often since 0.9.69. A few steps remain where rivers join.
+- **Valleys that end at a tile line.** The land is also made in 16 km tiles, and each cuts its own valleys. A large river's valley can end at the line between two of them, and the river goes on from there in a trench through the plain. Seen at 534700, 507900 on seed 141009142 and at 511800, 526900 on seed 4242.
+- **Rivers at tile corners.** Two tiles that touch only at a corner plan without each other, so a large river that runs through the corner can still differ between them (see `SharedCourses`). Of 14 tiles looked at on four seeds, two still have a large river that breaks off: at 492600, 509000 on seed 217953208 and at 508600, 539700 on seed 12345.
 - **Ice-age hills at lakes.** A drumlin or esker that reaches a lake ends in a bank a few blocks high.
 - **Dry swallow holes.** On seed 2024, 3 of 21 get no stream.
 - **Flat circles.** The game's story locations get level ground, which shows as a flat round area on high land.

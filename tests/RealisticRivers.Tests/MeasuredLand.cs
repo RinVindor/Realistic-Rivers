@@ -484,9 +484,9 @@ namespace RealisticRivers.Tests
                 throw new NotSupportedException();
             }
 
-            public SharedDrainage.Crossings FindCrossings(int originX, int originZ, int endX, int endZ, int threads, CancellationToken cancel)
+            public SharedDrainage.Crossings FindCrossings(int originX, int originZ, int endX, int endZ, int threads, CancellationToken cancel, bool courses)
             {
-                return drainage.Find(originX, originZ, endX, endZ, threads, cancel);
+                return drainage.Find(originX, originZ, endX, endZ, threads, cancel, courses);
             }
 
             public double GroundY(double simulatedHeight)

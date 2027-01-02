@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.99
+- Large rivers stay whole from one 16 km river tile to the next. Each tile plans its rivers by itself and sees only some of the land around it, so two neighbouring tiles could lead the same large river down different valleys. Near the line between them it then shrank to a stream at one point, while the other valley held a river a few blocks above its own floor that dropped into the main river further on. A tile now takes over the large rivers its neighbours planned: its own run to where theirs begin and go on from where theirs end.
+  - Where that would take a river over ground more than 3 blocks higher than its best way out or than the ground it came through, or up a river that runs the other way, it is left as it was. A break can remain there.
+  - A river that leaves a tile and comes back in no longer counts twice, which made some rivers wider than their land can feed.
+  - Needs a new world; worlds whose river settings were locked before 0.9.99 keep their rivers, so new chunks still meet the old ones (`SharedCourses`, settings version 84).
+- Holds the granite mountains of 0.9.98. There was no release numbered 0.9.97.
+
 ## 0.9.98
 - Granite mountains in dry land are granite. Dry land wears into mesas, and the mod did that on any rock: it cut steps into granite and laid a coat of sandstone, shale and claystone 48 blocks deep over it, which followed the mountain's shape. Granite has no beds to wear into steps.
   - Steps now form only where enough bedded rock lies under the ground, and fade out towards granite and other old rock.

@@ -307,7 +307,7 @@ namespace RealisticRivers.Planner
             EnterGate(entry);
             try
             {
-                tile = RiverTilePlanner.Build(ground, world, seed, tileX, tileZ, threads, cancel);
+                tile = RiverTilePlanner.Build(ground, world, seed, tileX, tileZ, threads, cancel, neighbours);
                 TilesBuilt++;
                 TotalBuildSeconds += tile.BuildSeconds;
             }

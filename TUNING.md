@@ -533,6 +533,8 @@ made before it. Lengths are in blocks unless a line says otherwise.
 | `MostKept` | 16 | Routed squares kept in memory of each kind; past that all are let go and those needed are routed again. |
 | `CourseFromKm2` | 20 | Smallest basin, in km², of a river whose way is followed upstream (see `Course`). Not in a source. |
 | `CourseCells` | 43 | Wide-layer cells a river's way is followed upstream: about the side of a river tile. |
+| `SharedCourseKm2` | 100 | Smallest basin, in km², of a river that is followed from tile to tile (see `Courses`). Not in a source: about the size from which a river is wide enough for a break to show. |
+| `MostCellsOutside` | 4 | Most wide-layer cells a river may run outside a rectangle and still count as running along its edge. |
 
 ### Shores
 
@@ -834,6 +836,17 @@ made before it. Lengths are in blocks unless a line says otherwise.
 | `OpenWaterPoints` | 8 | Planned points in a row that must lie over water for it to count as the open sea (64 blocks at the default spacing). |
 | `MouthCornerReach` | 120 | Reach of the curve that rounds the corner where a traced mouth leaves its river, in blocks along the line on each side of the corner. Real bends have a radius of about two to three channel widths (Leopold and Wolman 1960, "River meanders", GSA Bulletin 71(6)); this is long enough that even a 60 degree turn of a wide lowland river bends at least that gently. The value itself is not in the source. |
 | `SlopeWindow` | 8 | Points on each side used to measure the water surface slope (8 points = 64 blocks at the default spacing). |
+
+### SharedCourses
+
+| Number | Value | What it does |
+| --- | --- | --- |
+| `Reach` | 10 * LandscapeWorld.WideCell | Farthest a river may keep from its shared course along x and z, in blocks: a river follows the land's own valleys, which the shared map is too coarse to see. |
+| `EndReach` | 1.5 * LandscapeWorld.WideCell | Farthest a river may come in or leave from where its shared course does, in blocks: half the shared cell it runs through and the cell beside it. |
+| `Wall` | 100000 | Height given to land out of a river's reach, in blocks: above any world. |
+| `Bank` | 1000 | Height added to the land where a neighbour's rivers are used but has none, in blocks: crossed only where there is no other way. |
+| `MostRise` | 3 | How much higher than its best way out, or than the ground it came through, a river may be led to keep to its neighbours' rivers, in blocks. |
+| `GuideCost` | 0.05f | Share of the usual cost to follow a neighbour's river. |
 
 ### TileStitcher
 
