@@ -91,7 +91,7 @@ Everything since 0.9.59 was checked on servers without a screen, and by tests. P
 - **Chunks cut off by closing the game.** A chunk past its terrain step when the game closes can lack trees, forest floor or riverside plants. Seen in one of several tries; the cause is not proven.
 - **Rivers through high ground.** Where land has no low way to the sea, a large river cuts a deep gorge, more often since 0.9.69. A few steps remain where rivers join.
 - **Valleys that end at a tile line.** The land is also made in 16 km tiles, and each cuts its own valleys. A large river's valley can end at the line between two of them, and the river goes on from there in a trench through the plain. Seen at 534700, 507900 on seed 141009142 and at 511800, 526900 on seed 4242.
-- **Rivers at tile corners.** Two tiles that touch only at a corner plan without each other, so a large river that runs through the corner can still differ between them (see `SharedCourses`). Of 14 tiles looked at on four seeds, two still have a large river that breaks off: at 492600, 509000 on seed 217953208 and at 508600, 539700 on seed 12345.
+- **Rivers at tile corners.** Two tiles that touch only at a corner plan without each other, so a large river that runs through the corner can still differ between them (see `SharedCourses`). Of 13 tiles looked at on four seeds, two still have a large river that breaks off: at 492600, 509000 on seed 217953208 and at 508600, 539700 on seed 12345.
 - **Ice-age hills at lakes.** A drumlin or esker that reaches a lake ends in a bank a few blocks high.
 - **Dry swallow holes.** On seed 2024, 3 of 21 get no stream.
 - **Flat circles.** The game's story locations get level ground, which shows as a flat round area on high land.
