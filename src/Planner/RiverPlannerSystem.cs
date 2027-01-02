@@ -499,8 +499,31 @@ namespace RealisticRivers.Planner
             LandOptions options = World.LandOptions(Settings.PlateOceans != null, Settings.LandRain != null, Settings.GeologicActivity);
             var land = new SimulatedLand(Settings, options);
             land.World.Store = LandCache.For(sapi, Config.LandCacheLimitMB, Settings.Seed, Settings.LandformScale, options);
+            UsePlainsClimate(land);
             UseVolcanicHeat(land);
             return new OwnLandGround(Sampler, land, World.WavyCoasts, Config.EffectiveThreads(), World.RaisedLakes && World.WholeLakes);
+        }
+
+        /// <summary>
+        /// Gives the plains the climate the world is set to (see <see cref="WorldRiverSettings.PlainsClimate"/>) in the
+        /// regions the game makes from now on. The planner's own copies of the climate map stay at sea level: rivers are
+        /// sized by the region's rain, and the land is shaped by it.
+        /// </summary>
+        private void UsePlainsClimate(SimulatedLand land)
+        {
+            if (!World.PlainsClimate)
+            {
+                return;
+            }
+
+            GenMaps maps = sapi.ModLoader.GetModSystem<GenMaps>();
+            if (maps?.climateGen == null)
+            {
+                sapi.Logger.Warning("[realisticrivers] The game's climate map generator was not found; plains above the sea will be colder than the world is set to.");
+                return;
+            }
+
+            maps.climateGen = new PlainsClimateLayer(Settings.Seed + 2313, maps.climateGen, land.ClimateLift);
         }
 
         /// <summary>

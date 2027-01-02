@@ -410,6 +410,15 @@ made before it. Lengths are in blocks unless a line says otherwise.
 | `Richest` | 3 | Highest factor given. |
 | `Poorest` | 0.3 | Lowest factor given. |
 
+### PlainsClimate
+
+| Number | Value | What it does |
+| --- | --- | --- |
+| `PlainsTop` | 90 | Height above the sea, in blocks of a world 384 high or more, up to which land counts as plains and its whole height is lifted. |
+| `MountainFoot` | 190 | Height above the sea, in the same blocks, from which land counts as mountains and gets no lift. |
+| `WarmthPerBlock` | 1 / 1.5 | Units of the game's climate map's temperature (4.25 to a °C) the air cools per block. |
+| `RainPerBlock` | 0.5 | Units of the climate map's rain (0 to 255) the game adds per block above the sea. |
+
 ### Rainfall
 
 | Number | Value | What it does |

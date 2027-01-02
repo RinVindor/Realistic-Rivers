@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.89
+- Inland plains have the climate the world's settings ask for. The game cools the air by 1 °C for every 6 blocks above the sea and adds rain, as if plains stood at sea level, while the mod's inland plains stand some 50 to 80 blocks above it. They came out about 10 °C colder than the climate map says and wetter too, so a hot dry world grew maples and oaks, on its dunes as well. The climate map now makes up for the height of plains. Foothills cool quickly on the way up, and high mountains are as cold as before.
+  - This holds for every starting climate, so cool and temperate worlds also get warmer plains than before, with the trees and crops that go with them.
+  - The game's climate map ends at 40 °C at sea level, so the very hottest plains more than about 64 blocks up stay a few degrees short.
+- Rivers reach salt lakes. In a dry basin without a way to the sea a river used to end where the flat floor began, often a few hundred blocks short of the water. Where the basin holds a salt lake, rivers now cross the floor to it. In a basin without one they still run dry on the floor.
+  - Needs a new world for both; worlds whose river settings were locked before 0.9.89 keep their climate and rivers (`PlainsClimate` and `RiversReachSaltLakes`, settings version 81).
+
 ## 0.9.87
 - The faster chunks of 0.9.86 and the start-up fix of 0.9.85 in one build. A build of 0.9.86 was handed out without the fix, so this one has a number of its own.
 

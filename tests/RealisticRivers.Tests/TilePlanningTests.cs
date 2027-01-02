@@ -96,6 +96,11 @@ namespace RealisticRivers.Tests
         /// <summary>The coast valley with a closed basin's floor across the valley inland: rivers end there.</summary>
         private sealed class ClosedBasinValley : IGround
         {
+            internal const int LakeHalf = 100;
+
+            /// <summary>Whether a salt lake stands in the middle of the floor.</summary>
+            public bool Lake { get; init; }
+
             internal const int BasinX = 1600;
             internal const int BasinHalf = 300;
             private readonly CoastValley valley = new CoastValley();
@@ -112,7 +117,8 @@ namespace RealisticRivers.Tests
             {
                 GroundColumn column = valley.At(x, z);
                 bool closed = Math.Abs(x - BasinX) < BasinHalf && Math.Abs(z - ValleyZ) < BasinHalf;
-                return closed ? new GroundColumn(column.Height, false, 200, column.Height, true) : column;
+                bool lake = Lake && Math.Abs(x - BasinX) < LakeHalf && Math.Abs(z - ValleyZ) < LakeHalf;
+                return closed ? new GroundColumn(column.Height, false, 200, column.Height + (lake ? 2 : 0), true) : column;
             }
 
             public void Prepare(int minX, int minZ, int maxX, int maxZ)
@@ -159,6 +165,33 @@ namespace RealisticRivers.Tests
             }
 
             Assert.True(ending > 0, "no river ends in the basin");
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void RiversCrossTheFloorToASaltLake(bool reach)
+        {
+            WorldRiverSettings world = Settings();
+            world.RiversReachSaltLakes = reach;
+            RiverTile tile = Plan(new ClosedBasinValley { Lake = true }, world);
+
+            double Nearest(int p)
+            {
+                return Math.Max(Math.Abs(tile.X[p] - ClosedBasinValley.BasinX), Math.Abs(tile.Z[p] - ValleyZ));
+            }
+
+            int atLake = 0;
+            int atFloor = 0;
+            for (int chain = 0; chain < tile.ChainCount; chain++)
+            {
+                double end = Nearest(tile.ChainEnd(chain) - 1);
+                atLake += end <= ClosedBasinValley.LakeHalf + 8 ? 1 : 0;
+                atFloor += end > ClosedBasinValley.BasinHalf - 64 && end <= ClosedBasinValley.BasinHalf + 32 ? 1 : 0;
+            }
+
+            Assert.Equal(reach, atLake > 0);
+            Assert.True(reach || atFloor > 0, "no river ends where the floor begins");
         }
 
         [Fact]

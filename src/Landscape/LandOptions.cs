@@ -97,6 +97,12 @@ namespace RealisticRivers.Landscape
         public bool BoldRanges { get; init; }
 
         /// <summary>
+        /// Plains keep the climate at sea level (see <see cref="Planner.WorldRiverSettings.PlainsClimate"/>). Changes the
+        /// climate over the land, not the simulated grids, so it has no letter in <see cref="Signature"/>.
+        /// </summary>
+        public bool PlainsClimate { get; init; }
+
+        /// <summary>
         /// Gullies run on without steps (see <see cref="Planner.WorldRiverSettings.SeamlessGullies"/>). Only the columns
         /// differ, not the simulated grids, so it has no letter in <see cref="Signature"/>.
         /// </summary>

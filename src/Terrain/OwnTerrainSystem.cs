@@ -351,7 +351,7 @@ namespace RealisticRivers.Terrain
                 int reach = SpawnFinder.SearchRadius + SpawnFinder.SlopeReach;
                 ground.Prepare(spawnX - reach, spawnZ - reach, spawnX + reach, spawnZ + reach);
                 RiverPlannerSystem planner = sapi.ModLoader.GetModSystem<RiverPlannerSystem>();
-                SpawnFinder.Spot? spot = SpawnFinder.Find(ground, spawnX, spawnZ, land.SeaLevelTemperature, land.World.Valleys ? land.World.StreamAt : null, planner.Config.EffectiveThreads());
+                SpawnFinder.Spot? spot = SpawnFinder.Find(ground, spawnX, spawnZ, land.SeaLevelTemperature, land.World.Valleys ? land.World.StreamAt : null, planner.Config.EffectiveThreads(), climateLift: land.ClimateLift);
                 if (spot == null)
                 {
                     sapi.Logger.Notification("[realisticrivers] No low, level, dry ground within {0} km of the map's middle; the spawn stays there.", SpawnFinder.SearchRadius / 1000);

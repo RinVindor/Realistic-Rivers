@@ -99,6 +99,12 @@ namespace RealisticRivers.Landscape
             /// <summary>The region's rain (0 to 255) and mean temperature at sea level (°C).</summary>
             (double Rain, double Temperature) Climate(double x, double z);
 
+            /// <summary>Blocks of height that do not cool the air at a block position (see <see cref="PlainsClimate"/>).</summary>
+            double ClimateLift(double x, double z)
+            {
+                return 0;
+            }
+
             /// <summary>Thickness of the ice-age ice over a block position, in simulated blocks (0 where there was none).</summary>
             double Ice(double x, double z);
         }
@@ -503,7 +509,7 @@ namespace RealisticRivers.Landscape
             }
 
             Spot here = SpotAt(cx, cz);
-            double temperature = weather.Temperature - Math.Max(0, here.Height) * Glaciers.LapseRate;
+            double temperature = weather.Temperature - (Math.Max(0, here.Height) - ground.ClimateLift(x, z)) * Glaciers.LapseRate;
             if (here.Taken || here.Height < 0.5 || temperature < Coldest)
             {
                 return default;

@@ -707,6 +707,12 @@ namespace RealisticRivers.Terrain
         }
 
         /// <inheritdoc/>
+        double Wetlands.IWetlandGround.ClimateLift(double x, double z)
+        {
+            return ClimateLift(x, z);
+        }
+
+        /// <inheritdoc/>
         double Alluvium.IAlluvialGround.Sediment(double x, double z)
         {
             return World.SedimentAt(x, z);
@@ -1067,6 +1073,21 @@ namespace RealisticRivers.Terrain
             int temperature = (climate >> 16) & 0xFF;
             double rain = landRain != null ? landRain.RainAt(x, z) : (climate >> 8) & 0xFF;
             return (rain, Vintagestory.API.Common.Climate.GetScaledAdjustedTemperatureFloat(temperature, 0));
+        }
+
+        /// <summary>
+        /// Blocks of height above the sea the climate map makes up for at a block position (see
+        /// <see cref="PlainsClimate"/>), read from the broad land, which builds no tiles; 0 on worlds without it.
+        /// </summary>
+        public double ClimateLift(double x, double z)
+        {
+            if (!options.PlainsClimate)
+            {
+                return 0;
+            }
+
+            double height = Fit(Math.Max(World.WideAt(x, z), 0)) - (plateOceans != null ? OceanDepthAt(x, z) : 0);
+            return PlainsClimate.Lift(height, Relief.Scale(mapSizeY, Gentle) * 256 / Relief.PlainsWorldHeight);
         }
 
         /// <summary>How deep the ocean map lowers the ground at a position, in blocks, read as the terrain filler reads it.</summary>

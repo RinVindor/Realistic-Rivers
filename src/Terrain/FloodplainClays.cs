@@ -81,10 +81,11 @@ namespace RealisticRivers.Terrain
         public List<Clay> At(int x, int z)
         {
             (double height, double rain, double temperature) = land.Site(x, z);
+            double lift = land.ClimateLift(x, z);
             int seaLevel = api.World.SeaLevel;
             int ground = seaLevel + (int)Math.Round(height);
-            double rainShare = Vintagestory.API.Common.Climate.GetRainFall((int)rain, ground) / 255.0;
-            double warmth = temperature - Math.Max(0, height) * Landscape.Glaciers.LapseRate;
+            double rainShare = Vintagestory.API.Common.Climate.GetRainFall((int)Math.Round(rain - lift * Landscape.PlainsClimate.RainPerBlock), ground) / 255.0;
+            double warmth = temperature - (Math.Max(0, height) - lift) * Landscape.Glaciers.LapseRate;
 
             // As the game counts a deposit's heights: 0 to 1 up to sea level, 1 to 2 from there to the top of the world.
             int y = ground - Landscape.Alluvium.BedReach;
