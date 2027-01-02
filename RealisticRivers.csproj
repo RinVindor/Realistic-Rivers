@@ -41,6 +41,10 @@
       <HintPath>$(VintageStoryDir)\Lib\Newtonsoft.Json.dll</HintPath>
       <Private>false</Private>
     </Reference>
+    <Reference Include="Microsoft.Data.Sqlite">
+      <HintPath>$(VintageStoryDir)\Lib\Microsoft.Data.Sqlite.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
     <Reference Include="protobuf-net">
       <HintPath>$(VintageStoryDir)\Lib\protobuf-net.dll</HintPath>
       <Private>false</Private>

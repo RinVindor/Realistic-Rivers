@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.9.96
+- Thin wisps of mist lie over rivers, lakes, ponds and swamps on cool, calm mornings, from before sunrise until about ten. Some mornings have hardly any, and there is none in rain, wind, frost or warm air, or while the weather already brings haze.
+- Whitecaps break on the open sea and on large lakes when the wind is strong, more of them the stronger it is.
+- Large lakes have small, quick waves along their shores. Ponds stay still.
+- Rivers foam below steps and where walls squeeze them, and the foam of waterfalls floats off downstream.
+- All of it also in land that is already there, and it follows `WaterEffects` and the game's particle setting. Wide water has only a few blocks at work, and only while the weather is right.
+
+## 0.9.95
+- The waterfall, rapids and shore effects of 0.9.94 and the faster map of 0.9.93 in one build. Each was made on top of 0.9.92 without the other.
+
+## 0.9.94
+- Waterfalls spray and roar. The mod's falling water was of a kind for which the game makes no particles, and no sound where it lands on water. It now sprays from its sides and sounds like the game's own waterfalls, and where it lands it throws up droplets and mist, more the higher the fall.
+- Steep reaches of rivers foam like the game's rapid water, where they only had the faint specks of calm water.
+- Specks drift on the surface of a river only. They were also made all the way down to the bed, out of sight; by calculation a wide river alone could fill the game's limit for particles and leave no room for others, such as the spray of a fall. Calm water has fewer of them, and they stop where rivers take up 40% of the limit.
+- Waves along the sea: lines of foam come in every few seconds and run up beaches, and break into spray and mist against cliffs. The stronger the wind and the more open the water, the more there is; pools and narrow inlets stay calm. This works on any sea water, with or without the mod's own terrain, and around salt lakes.
+- All of it also in land that is already there. The new setting `WaterEffects` makes the mist, droplets and foam weaker or stronger, from 0 (none) to 3, and the game's particle setting applies too.
+
+## 0.9.93
+- The mod draws the minimap and the world map itself, so the Fast Map mod is no longer needed. It works the same on game 1.22.7 and 1.23.
+  - New land shows on the map about 0.2 seconds after its chunks arrive, with the map open or closed and as far as you can see. Chunks are drawn again when the ones beside them arrive, so no faint lines stay along their edges, and when their blocks change.
+  - The explored map opens from prepared pictures, each 1024 by 1024 blocks, with small ones for the zoomed-out map. They are made from the game's own map file the first time a place is looked at, which can take some seconds for a large explored world. In a test, 40,000 chunks showed after 2.7 seconds the first time and 0.25 seconds from then on.
+  - The world map zooms out to 0.1 instead of 0.25 (`WorldMapMinZoom`), and map icons keep their smallest size there.
+  - The explored map is kept in the game's own map file as before, so nothing is lost by adding or removing the mod. `.map redraw` and `.map purgedb` work as they did, and `.map status` tells what the map is doing.
+  - While Fast Map is installed it keeps drawing the map, and the mod says so in the chat once a world is open. Take it out of the Mods folder to switch. Its preview of unexplored land and its climate maps are not included.
+  - It can be turned off with `FastWorldMap`. Each player needs the mod for it, as for the rest of the mod. Existing worlds too; no land changes.
+
 ## 0.9.92
 - The faster sunlight of 0.9.90 and the lower memory use of 0.9.91 in one build. Each was made on top of 0.9.89 without the other.
 
