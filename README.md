@@ -28,6 +28,8 @@ On both, rivers:
 
 On any land, waves foam along the sea's beaches and break into spray against its cliffs, more in a strong wind.
 
+The mod also draws the minimap and the world map, in every world: new land shows as soon as its chunks arrive, a large explored map opens quickly, and it zooms out further. It takes the place of the Fast Map mod, which keeps drawing the map as long as it is installed.
+
 Rivers and land only appear in chunks generated after the mod is added. Do not remove the mod from a world without reading about `vanillawater` below. Mods that replace the game's terrain make rivers miss the land they were planned for, and do not work with `OwnTerrain`.
 
 `CHANGELOG.md` lists what each version changed, and which changes need a new world.
@@ -61,6 +63,14 @@ Every command starts with `/rw` (`/realisticrivers` before version 0.9.76).
 | `/rw profile [start\|stop\|save]` | Records where time goes while playing, to find what makes generation slow and what makes the game lag or stutter. `start` begins (the `ProfileGameplay` setting starts it with every world), `stop` saves the report, `save` saves it and keeps recording, nothing shows how it is going. Server ticks and each player's render frames are timed, and slow ones (50 ms or more) are broken down by the game's own frame profiler into what they spent their time on; garbage collection pauses, chunk generation (columns loaded and generated, the generation queue, the river planner's and own land's build times, and each world generation step when `ProfileGameplay` was on as the world loaded) are recorded too. Saves `<time>_server.txt` and `.csv` to `VintagestoryData/RealisticRivers/profile/`, and each player's `<time>_client.txt` and `.csv` there on their own computer, every 5 minutes and when the world closes. |
 | `/rw verify [radius]` | Compares predicted ground height (after erosion) and top rock with the loaded chunks within `radius` chunks (default 3). |
 
+These work on each player's own map and need no privilege:
+
+| Command | What it does |
+|---|---|
+| `.map status` | How many chunks were drawn on the map and how long they took, how many wait, and how much is on the graphics card. |
+| `.map redraw` | Makes the whole map again from the saved chunks. |
+| `.map purgedb` | The game's own command: forgets the explored map. |
+
 ## Config
 `ModConfig/realisticrivers.json`, created on first start. The river and erosion settings are copied into a world the first time the mod runs in it and stay fixed for that world, so rivers always line up across old and new chunks. Change them before creating a new world. The most used ones can also be picked for one world on the world creation screen (Customize, World generation): Land shape, Rivers and Volcanoes.
 
@@ -82,6 +92,8 @@ Every command starts with `/rw` (`/realisticrivers` before version 0.9.76).
 | `FastLavaLight` | true | Lights the lava on cave floors in one pass per chunk column. The game alone takes up to seconds there, during which no chunks are made. Other glowing blocks in new chunks are lit as the game does it, with less memory. Works on any terrain. Not locked into the world. |
 | `FastSunlight` | true | Works out the sunlight of new chunks several times faster than the game, with the same result. Works on any terrain. Not locked into the world. |
 | `WaterEffects` | 1.0 | How much mist and splashing water there is under waterfalls, and foam and spray along the sea's shores: 0 for none, up to 3. Also follows the game's particle setting. Read by each player's game. Not locked into the world. |
+| `FastWorldMap` | true | Draws the minimap and the world map with the mod's own map layer. Off leaves them to the game. Read by each player's game when a world is opened. Not locked into the world. |
+| `WorldMapMinZoom` | 0.1 | How far the world map zooms out with `FastWorldMap`, in screen pixels for each block: from 0.05 to 0.25, where the game stops. |
 | `LandCacheLimitMB` | 500 | Most disk space the simulated land kept for all worlds together may take (about 30 MB per explored world). When a world is opened, the land of the worlds not opened for longest is cleared beyond it, and built again if they are opened. Not locked into the world. |
 | `TileCacheSize` | 12 | Planned 16 km tiles kept in memory (each takes a few seconds to plan and roughly 5 to 10 MB). |
 | `PlanAheadOfPlayers` | true | Plans the tiles around players in the background so chunk generation rarely waits. |
